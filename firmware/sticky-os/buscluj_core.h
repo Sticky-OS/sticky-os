@@ -74,6 +74,16 @@ int linesOfArea(const Db &db, int area, uint16_t *out, int cap);
 // A line's two ends as listed for direction `dir` (0 tur, 1 retur), from the first day type that has them; false if none.
 bool termini(const Db &db, int line, int dir, int dayTypeFirst, int *from, int *to);
 
+// Layout decisions, apart from the fonts (the screen measures the text, these decide): a "from -> to" pair
+// fits one row when both names and the arrow (ARROW_W wide, ARROW_GAP either side) fit `room` pixels.
+static const int ARROW_W = 26, ARROW_GAP = 8;
+inline bool fitsOneRow(int wFrom, int wTo, int room) { return wFrom + ARROW_GAP + ARROW_W + ARROW_GAP + wTo <= room; }
+// The first of n widths (a list from the biggest font down) that fits `room`; else the last, the smallest.
+int firstFitting(const int *widths, int n, int room);
+// Rows of the given heights onto pages of `avail` pixels, in order, none split (a row taller than a page has one);
+// starts[k] is the first row of page k (room for n entries); returns the number of pages (1 for no rows).
+int paginate(const int *heights, int n, int avail, int *starts);
+
 // Names in alphabetical order the Romanian way: ă â î ș ț (and ş ţ) sort with a i s t, case ignored.
 int nameCmp(const char *a, const char *b);
 

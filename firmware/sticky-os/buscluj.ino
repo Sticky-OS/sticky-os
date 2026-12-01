@@ -179,8 +179,17 @@ static void bcRefreshIcon(int cx, int cy, int r) {
   }
 }
 
+// The biggest of the fonts (listed biggest first) in which `s` fits `room`: names are never cut with "...".
+static const GFXfont *bcFont(const GFXfont *const *fonts, int n, const char *s, int room) {
+  int w[4];
+  n = min(n, 4);
+  for (int i = 0; i < n; i++) w[i] = textW(fonts[i], s);
+  return fonts[bc::firstFitting(w, n, room)];
+}
+
 static void bcButton(int x, int y, int w, int h, const char *label, bool filled, int id, const GFXfont *f = &FreeSansBold12pt7b) {
-  pillButton(x, y, w, h, fitted(f, label, w - 20).c_str(), filled, f);
+  const GFXfont *sizes[3] = {f, &FreeSansBold12pt7b, &FreeSansBold9pt7b};
+  pillButton(x, y, w, h, label, filled, bcFont(sizes, 3, label, w - 20));
   bcTarget(x, y, w, h, id);
 }
 
@@ -229,44 +238,56 @@ static void bcPager(int x, int y, int w) {
 
 // ---------------------------------------------------------------- the table
 
-// Where the text of a row starts, and how wide the line's number box is, for the departures drawn.
+// The line's box is as wide as the widest label of the table (bold 12pt, 100 at most is not enough for "39 CREIC").
 static int bcPillWidth(const bc::Dep *d, int n) {
   int w = 48;
   for (int i = 0; i < n; i++) w = max(w, textW(&FreeSansBold12pt7b, bc::DB.lines[d[i].line].label) + 20);
-  return min(w, 100);
+  return w;
 }
 
-static const GFXfont *bcRowFont(const bc::Dep &d) { return bc::favHas(bcFavLines, d.line) ? &FreeSansBold12pt7b : &FreeSans12pt7b; }
+// The names are 9pt (bold for a favourite line): small, but a pair then fits one row for most of them, and the
+// longest name is under 230 px, which fits even the landscape column. A name wider than its room wraps, never "...".
+static const GFXfont *bcRowFont(const bc::Dep &d) { return bc::favHas(bcFavLines, d.line) ? &FreeSansBold9pt7b : &FreeSans9pt7b; }
 
-// The two ends fit one row with an arrow between them, or the row is two.
-static bool bcTwoRows(const bc::Dep &d, int room) {
+static const int BC_ROW1 = 44, BC_LINE_H = 20, BC_INDENT = bc::ARROW_W + 8;
+static const int BC_TIME_W = 62;
+
+// How many lines a name takes in `room` pixels.
+static int bcNameLines(const GFXfont *f, const char *name, int room) {
+  if (textW(f, name) <= room) return 1;
+  return max(1, (int)wrapped(f, name, room).size());
+}
+
+// A row's height: one row when the pair fits, else the names on their own lines (from; arrow and to).
+static int bcRowHeight(const bc::Dep &d, int room) {
   const GFXfont *f = bcRowFont(d);
-  return textW(f, bc::DB.termini[d.from]) + 8 + 26 + 8 + textW(f, bc::DB.termini[d.to]) > room;
+  const char *from = bc::DB.termini[d.from], *to = bc::DB.termini[d.to];
+  if (bc::fitsOneRow(textW(f, from), textW(f, to), room)) return BC_ROW1;
+  return max(64, (bcNameLines(f, from, room) + bcNameLines(f, to, room - BC_INDENT)) * BC_LINE_H + 24);
 }
-
-static const int BC_ROW1 = 48, BC_ROW2 = 78;
 
 // One departure: the time, the line's box, "from -> to"; bold when the line is a favourite.
-static void bcRow(int x, int y, int w, const bc::Dep &d, int pw, bool two) {
+static void bcRow(int x, int y, int w, const bc::Dep &d, int pw, int h) {
   const GFXfont *f = bcRowFont(d);
+  const GFXfont *tf = bc::favHas(bcFavLines, d.line) ? &FreeSansBold12pt7b : &FreeSans12pt7b;
   char hm[8];
   bc::formatHm(d.abs, hm);
-  int h = two ? BC_ROW2 : BC_ROW1, cy = two ? y + 24 : y + h / 2;
-  const int timeW = 62;
-  text(x, cy + 8, f, hm);
-  bcPill(x + timeW + 8, cy, pw, 32, bc::DB.lines[d.line].label);
-  int tx = x + timeW + 8 + pw + 12, room = x + w - tx;
+  int cy = y + h / 2;
+  text(x, cy + 8, tf, hm);
+  bcPill(x + BC_TIME_W + 8, cy, pw, 30, bc::DB.lines[d.line].label);
+  int tx = x + BC_TIME_W + 8 + pw + 12, room = x + w - tx;
   const char *from = bc::DB.termini[d.from], *to = bc::DB.termini[d.to];
-  if (!two) {
-    String a = fitted(f, from, room * 45 / 100 + 20);
-    int aw = textW(f, a.c_str());
-    text(tx, cy + 8, f, a.c_str());
-    bcArrow(tx + aw + 8, cy, 26);
-    text(tx + aw + 8 + 26 + 8, cy + 8, f, fitted(f, to, room - aw - 42).c_str());
+  if (h == BC_ROW1) {
+    int aw = textW(f, from);
+    text(tx, cy + 6, f, from);
+    bcArrow(tx + aw + bc::ARROW_GAP, cy, bc::ARROW_W);
+    text(tx + aw + bc::ARROW_GAP + bc::ARROW_W + bc::ARROW_GAP, cy + 6, f, to);
   } else {
-    text(tx, cy + 8, f, fitted(f, from, room).c_str());
-    bcArrow(tx, cy + 30, 26);
-    text(tx + 34, cy + 38, f, fitted(f, to, room - 34).c_str());
+    auto a = wrapped(f, from, room), b = wrapped(f, to, room - BC_INDENT);
+    int lines = (int)(a.size() + b.size()), ly = y + (h - lines * BC_LINE_H) / 2 + 14;
+    for (auto &l : a) text(tx, ly, f, l.c_str()), ly += BC_LINE_H;
+    bcArrow(tx, ly - 6, bc::ARROW_W);
+    for (size_t i = 0; i < b.size(); i++) text(tx + BC_INDENT, ly, f, b[i].c_str()), ly += BC_LINE_H;
   }
   canvas->drawFastHLine(x, y + h - 1, w, INK);
 }
@@ -314,26 +335,17 @@ static void bcDrawTable(int x, int y, int w, int h, const bc::Dep *d, int n, con
   bcRows = 0;
   if (!bcClockKnown()) return bcPages = 1, bcWaiting(x, y, w, h);
   if (!n) return bcPages = 1, bcEmpty(x, y, w, h, win, true);
-  const int pw = bcPillWidth(d, n), room = w - 62 - 8 - pw - 12;
-  std::vector<int> starts;  // the first row of each page
-  for (int pass = 0; pass < 2; pass++) {
-    int avail = pass ? h - BC_PAGER_H - 6 : h;
-    starts.assign(1, 0);
-    int used = 0;
-    for (int i = 0; i < n; i++) {
-      int rh = bcTwoRows(d[i], room) ? BC_ROW2 : BC_ROW1;
-      if (used + rh > avail && used > 0) starts.push_back(i), used = 0;
-      used += rh;
-    }
-    if (starts.size() == 1) break;
-  }
-  bcPages = starts.size();
+  const int pw = bcPillWidth(d, n), room = w - BC_TIME_W - 8 - pw - 12;
+  std::vector<int> heights(n), starts(n + 1);
+  for (int i = 0; i < n; i++) heights[i] = bcRowHeight(d[i], room);
+  int pages = bc::paginate(heights.data(), n, h, starts.data());
+  if (pages > 1) pages = bc::paginate(heights.data(), n, h - BC_PAGER_H - 6, starts.data());  // the pager takes room
+  bcPages = pages;
   bcPage = constrain(bcPage, 0, bcPages - 1);
   int end = bcPage + 1 < bcPages ? starts[bcPage + 1] : n, ry = y;
   for (int i = starts[bcPage]; i < end; i++) {
-    bool two = bcTwoRows(d[i], room);
-    bcRow(x, ry, w, d[i], pw, two);
-    ry += two ? BC_ROW2 : BC_ROW1;
+    bcRow(x, ry, w, d[i], pw, heights[i]);
+    ry += heights[i];
     bcRows++;
   }
   if (bcPages > 1) bcPager(x, y + h - BC_PAGER_H, w);
@@ -346,9 +358,11 @@ static void bcControls(int x, int y, int w) {
   const int h = 46, sw = 56;
   int cw = (w - sw - 10) / 3, segW = cw * 3;
   const char *labels[3] = {T(S_BC_ALL), T(S_BC_TUR), T(S_BC_RETUR)};
-  bool bold = true;
-  for (auto l : labels) bold = bold && textW(&FreeSansBold12pt7b, l) <= cw - 12;
-  const GFXfont *f = bold ? &FreeSansBold12pt7b : &FreeSans12pt7b;
+  const GFXfont *sizes[4] = {&FreeSansBold12pt7b, &FreeSans12pt7b, &FreeSansBold9pt7b, &FreeSans9pt7b};
+  int fit[4] = {0, 0, 0, 0};  // the biggest size in which every label fits with room round it
+  for (int k = 0; k < 4; k++)
+    for (auto l : labels) fit[k] = max(fit[k], textW(sizes[k], l));
+  const GFXfont *f = sizes[bc::firstFitting(fit, 4, cw - 20)];
   canvas->drawRoundRect(x, y, segW, h, 12, INK);
   canvas->drawRoundRect(x + 1, y + 1, segW - 2, h - 2, 11, INK);
   for (int i = 0; i < 3; i++) {
@@ -372,9 +386,12 @@ static int bcStatus(int x, int y, int w) {
   } else {
     strlcpy(hm, "--:--", sizeof hm);
   }
-  auto lines = wrapped(&FreeSans12pt7b, TF(S_BC_STATUS, hm), w - 48);
+  String status = TF(S_BC_STATUS, hm);
+  const GFXfont *sizes[2] = {&FreeSans12pt7b, &FreeSans9pt7b};
+  const GFXfont *sf = bcFont(sizes, 2, status.c_str(), w - 48);  // one line: the smaller type when the bigger doesn't fit
+  auto lines = wrapped(sf, status, w - 48);
   int ly = y + 18;
-  for (size_t i = 0; i < lines.size() && i < 2; i++, ly += 24) text(x, ly, &FreeSans12pt7b, lines[i].c_str());
+  for (size_t i = 0; i < lines.size() && i < 2; i++, ly += 24) text(x, ly, sf, lines[i].c_str());
   bcRefreshIcon(x + w - 22, y + 14, 12);
   bcTarget(x + w - 48, y - 8, 48, 44, BCP_REFRESH);
   return max(28, (int)min<size_t>(lines.size(), 2) * 24 + 4);
@@ -398,11 +415,13 @@ static void bcDrawAreaScreen(int area, bool home) {
   if (!home) bcBackButton(pad, y, 56, 48), tx = pad + 56 + 12;
   int rightEdge = pad + lw;
   if (home) {  // the title, and a star: it is the favourite
-    String t = fitted(&FreeSansBold18pt7b, name, rightEdge - tx - 44);
-    text(tx, y + 35, &FreeSansBold18pt7b, t.c_str());
-    bcStar(tx + textW(&FreeSansBold18pt7b, t.c_str()) + 24, y + 24, 14, true);
+    const GFXfont *sizes[2] = {&FreeSansBold18pt7b, &FreeSansBold12pt7b};
+    const GFXfont *tf = bcFont(sizes, 2, name, rightEdge - tx - 44);
+    text(tx, y + 35, tf, name);
+    bcStar(tx + textW(tf, name) + 24, y + 24, 14, true);
   } else {
-    text(tx, y + 35, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, name, rightEdge - tx - 64).c_str());
+    const GFXfont *sizes[2] = {&FreeSansBold18pt7b, &FreeSansBold12pt7b};
+    text(tx, y + 35, bcFont(sizes, 2, name, rightEdge - tx - 64), name);
     bcStarButton(rightEdge - 52, y, 52, 48, bcFavArea == area, BCP_STAR);
   }
   y += 48 + 4;
@@ -460,8 +479,8 @@ static int bcListHeader(const char *title) {
 }
 
 // How many rows a page holds: columns (two in landscape) of rows from `top`, with the pager's room when it takes several pages.
-static int bcPerPage(int total, int top, int pitch, int *cols, int *rows) {
-  *cols = TALL ? 1 : 2;
+static int bcPerPage(int total, int top, int pitch, int maxCols, int *cols, int *rows) {
+  *cols = TALL ? 1 : maxCols;
   *rows = max(1, (H - 8 - top + 6) / pitch);
   if (total > *cols * *rows) *rows = max(1, (H - 8 - top - BC_PAGER_H - 8 + 6) / pitch);
   return *cols * *rows;
@@ -481,7 +500,7 @@ static int bcAreaCount() {
 static void bcDrawAreas() {
   int top = bcListHeader(T(S_BC_AREAS)), n = bcAreaCount(), cols, rows;
   const int rowH = 54, pitch = 62, pad = 16;
-  int per = bcPerPage(n, top, pitch, &cols, &rows);
+  int per = bcPerPage(n, top, pitch, 2, &cols, &rows);
   bcPages = (n + per - 1) / per;
   bcPage = constrain(bcPage, 0, bcPages - 1);
   int colW = (W - 2 * pad - (cols - 1) * 16) / cols;
@@ -507,25 +526,34 @@ static int bcLineCount() {
   return n;
 }
 
+// The list of lines: the number in a box, the route's whole name (wrapped: two lines upright, one sideways, a smaller
+// type when it takes more), the kind of line under the box (upright) or at the right (sideways), and the star.
 static void bcDrawLines() {
   int top = bcListHeader(T(S_BC_LINES)), n = bcLineCount(), cols, rows;
-  const int rowH = 58, pitch = 66, pad = 16;
-  int per = bcPerPage(n, top, pitch, &cols, &rows);
+  const int pad = 16, boxW = 112;
+  const int rowH = TALL ? 68 : 52, pitch = rowH + 8;
+  int per = bcPerPage(n, top, pitch, 1, &cols, &rows);
   bcPages = (n + per - 1) / per;
   bcPage = constrain(bcPage, 0, bcPages - 1);
-  int colW = (W - 2 * pad - (cols - 1) * 16) / cols;
+  int colW = W - 2 * pad;
   for (int k = 0; k < per && bcPage * per + k < n; k++) {
-    int i = bcLineOrder[bcPage * per + k], x = pad + (k / rows) * (colW + 16), y = top + (k % rows) * pitch;
+    int i = bcLineOrder[bcPage * per + k], x = pad, y = top + k * pitch;
     const bc::Line &l = bc::DB.lines[i];
     bool fav = bc::favHas(bcFavLines, i);
-    int nw = colW - 52 - 8, cy = y + rowH / 2;
+    int nw = colW - 52 - 8;
     canvas->drawRoundRect(x, y, nw, rowH, 12, INK);
     canvas->drawRoundRect(x + 1, y + 1, nw - 2, rowH - 2, 11, INK);
-    bcPill(x + 8, cy, 88, 34, l.label);
-    int tx = x + 8 + 88 + 12;
-    const GFXfont *f = fav ? &FreeSansBold12pt7b : &FreeSans12pt7b;
-    text(tx, y + 25, f, fitted(f, l.name, x + nw - tx - 10).c_str());
-    text(tx, y + 48, &FreeSans9pt7b, bcModeName(l.mode));
+    int tx = x + 8 + boxW + 12, right = x + nw - 10;
+    const char *mode = bcModeName(l.mode);
+    if (TALL) bcPill(x + 8, y + 24, boxW, 30, l.label), textCentre(x + 8 + boxW / 2, y + rowH - 10, &FreeSans9pt7b, mode);
+    else bcPill(x + 8, y + rowH / 2, boxW, 30, l.label), textRight(right, y + rowH / 2 + 6, &FreeSans9pt7b, mode), right -= textW(&FreeSans9pt7b, mode) + 14;
+    const GFXfont *big = fav ? &FreeSansBold12pt7b : &FreeSans12pt7b, *small = fav ? &FreeSansBold9pt7b : &FreeSans9pt7b;
+    const GFXfont *f = big;
+    int lh = 24;
+    auto lines = wrapped(f, l.name, right - tx);
+    if ((int)lines.size() * lh > rowH - 8) f = small, lh = 20, lines = wrapped(f, l.name, right - tx);
+    int ly = y + (rowH - (int)lines.size() * lh) / 2 + (f == big ? 17 : 14);
+    for (auto &line : lines) text(tx, ly, f, line.c_str()), ly += lh;
     bcTarget(x, y, nw, rowH, BCP_LINE + i);
     bcStarButton(x + colW - 52, y, 52, rowH, fav, BCP_LINE_STAR + i);
   }
@@ -558,21 +586,22 @@ static void bcDrawLine() {
   bool fav = bc::favHas(bcFavLines, line);
   bcBackButton(pad, BODY_Y + 8, 56, 48);
   int pw = max(60, textW(&FreeSansBold18pt7b, l.label) + 24);
-  pw = min(pw, 140);
   canvas->drawRoundRect(pad + 68, BODY_Y + 8, pw, 48, 10, INK);
   canvas->drawRoundRect(pad + 69, BODY_Y + 9, pw - 2, 46, 9, INK);
-  textCentre(pad + 68 + pw / 2, BODY_Y + 8 + 35, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, l.label, pw - 8).c_str());
-  int nx = pad + 68 + pw + 12;
-  text(nx, BODY_Y + 8 + 22, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, l.name, W - nx - 52 - pad - 8).c_str());
-  text(nx, BODY_Y + 8 + 44, &FreeSans9pt7b, bcModeName(l.mode));
+  textCentre(pad + 68 + pw / 2, BODY_Y + 8 + 35, &FreeSansBold18pt7b, l.label);
+  text(pad + 68 + pw + 14, BODY_Y + 8 + 32, &FreeSans12pt7b, bcModeName(l.mode));
   bcStarButton(W - pad - 52, BODY_Y + 8, 52, 48, fav, BCP_STAR);
+  // The route's whole name under the header, wrapped.
+  auto nameLines = wrapped(&FreeSansBold12pt7b, l.name, W - 2 * pad);
+  int ny = BODY_Y + 8 + 48 + 24;
+  for (auto &nl : nameLines) text(pad, ny, &FreeSansBold12pt7b, nl.c_str()), ny += 24;
 
   uint16_t one[1] = {(uint16_t)line};
   int64_t t = bcNowUtc();
   bc::departures(bc::DB, t, one, 1, 0, bc::WINDOW_MIN, bcDeps, bcCap, &bcWin);
   bc::departures(bc::DB, t, one, 1, 1, bc::WINDOW_MIN, bcDepsB, bcCapB, &bcWinB);
   bcRows = 0;
-  int top = BODY_Y + 8 + 48 + 14, bottom = H - 8;
+  int top = ny - 12, bottom = H - 8;
   bool side = !TALL;  // landscape: the two tables side by side
   int colW = side ? (W - 2 * pad - 20) / 2 : W - 2 * pad;
   if (!bcClockKnown()) return bcPages = 1, bcWaiting(pad, top, W - 2 * pad, bottom - top);

@@ -212,6 +212,22 @@ static int foldNext(const char *&s) {
   return 0x500 + c;
 }
 
+int firstFitting(const int *widths, int n, int room) {
+  for (int i = 0; i < n; i++)
+    if (widths[i] <= room) return i;
+  return n > 0 ? n - 1 : 0;
+}
+
+int paginate(const int *heights, int n, int avail, int *starts) {
+  int pages = 1, used = 0;
+  starts[0] = 0;
+  for (int i = 0; i < n; i++) {
+    if (used > 0 && used + heights[i] > avail) starts[pages++] = i, used = 0;
+    used += heights[i];
+  }
+  return pages;
+}
+
 int nameCmp(const char *a, const char *b) {
   while (*a || *b) {
     int x = *a ? foldNext(a) : 0, y = *b ? foldNext(b) : 0;

@@ -362,6 +362,25 @@ static void testNames() {
   CHECK(!favHas(f, 101));
 }
 
+static void testLayout() {
+  CHECK(fitsOneRow(100, 100, 100 + 8 + 26 + 8 + 100)), CHECK(!fitsOneRow(100, 100, 100 + 8 + 26 + 8 + 100 - 1));
+  CHECK(!fitsOneRow(230, 230, 270)), CHECK(fitsOneRow(100, 90, 270));
+  int w[3] = {300, 200, 90};
+  CHECK_EQ(firstFitting(w, 3, 400), 0), CHECK_EQ(firstFitting(w, 3, 300), 0), CHECK_EQ(firstFitting(w, 3, 299), 1);
+  CHECK_EQ(firstFitting(w, 3, 100), 2), CHECK_EQ(firstFitting(w, 3, 10), 2), CHECK_EQ(firstFitting(w, 0, 10), 0);
+  int h[] = {44, 64, 44, 44, 64, 64, 44};
+  int starts[8];
+  CHECK_EQ(paginate(h, 7, 1000, starts), 1), CHECK_EQ(starts[0], 0);
+  CHECK_EQ(paginate(h, 7, 108, starts), 4);  // 44+64 | 44+44 | 64 | 64+44
+  CHECK_EQ(starts[1], 2), CHECK_EQ(starts[2], 4), CHECK_EQ(starts[3], 5);
+  CHECK_EQ(paginate(h, 7, 50, starts), 7);   // a row taller than the page has one to itself
+  CHECK_EQ(paginate(h, 0, 50, starts), 1);
+  // The longest names in the timetables still fit a row alone, at the sizes the screen uses (checked on the board).
+  size_t longest = 0;
+  for (int i = 0; i < DB.nTermini; i++) longest = strlen(DB.termini[i]) > longest ? strlen(DB.termini[i]) : longest;
+  CHECK(longest <= 25);
+}
+
 int main() {
   testTimeZone();
   testDayType();
@@ -369,6 +388,7 @@ int main() {
   testWindow();
   testData();
   testNames();
+  testLayout();
   printf("buscluj: %d checks passed, %d failed\n", passed, failed);
   return failed ? 1 : 0;
 }
