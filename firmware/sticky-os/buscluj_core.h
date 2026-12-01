@@ -1,0 +1,89 @@
+// BusCluj (buscluj.ino): Cluj-Napoca's buses, trams and trolleybuses from the
+// timetables in flash (buscluj_data.*, made by firmware/tools/gen_buscluj.py).
+// This is the logic, plain C++ with no Arduino includes, tested on a computer
+// (firmware/test/buscluj/run.sh): Romania's time zone, which departures fall in
+// the next 20 minutes, and the lists' order.
+#pragma once
+#include <stdint.h>
+
+namespace buscluj {
+
+static const uint16_t NO_TIME = 0xFFFF;  // a cell that is not a time
+static const int WINDOW_MIN = 20;        // the next 20 minutes, both ends included
+static const uint8_t DIR_ALL = 255;      // no direction filter (else 0 tur, 1 retur)
+enum DayType { DAY_LV, DAY_S, DAY_D };   // Monday to Friday, Saturday, Sunday
+enum Mode { MODE_BUS, MODE_MINIBUS, MODE_TRAM, MODE_TROLLEYBUS };
+
+// One day type of one line: the departures from its two ends, `a` from `from`, `b` from `to`.
+struct Day {
+  uint32_t validFrom;      // YYYYMMDD, as the operator gave it
+  uint16_t aOff, aN, bOff, bN;  // into Db::times
+  uint8_t from, to;        // indexes into Db::termini
+  uint8_t present;         // the line has this day type
+};
+struct Line {
+  const char *label, *name;
+  uint8_t mode, metro, swap;  // swap: the timetable lists the termini the other way round, so Tur and Retur swap
+  uint32_t areas;             // bit i: the neighbourhood AREAS[i]
+  Day day[3];
+};
+struct Area {
+  const char *slug, *en, *ro;  // ro: null when it is the English name
+};
+struct Db {
+  const Line *lines;
+  int nLines;
+  const char *const *termini;
+  int nTermini;
+  const uint16_t *times;
+};
+
+// Europe/Bucharest from UTC (EET, UTC+2; EEST, UTC+3 from the last Sunday of March 01:00 UTC to the last Sunday of October 01:00 UTC).
+struct Local {
+  int year, month, day, hour, minute, weekday;  // weekday 0 Sunday
+};
+bool summerTime(int64_t utc);
+Local bucharest(int64_t utc);
+int dayTypeOf(int weekday);  // 0 Sunday .. 6 Saturday
+
+// "HH:MM" (24:15 allowed) as minutes, or NO_TIME. formatHm wraps at 24 h; out holds 6.
+uint16_t parseHm(const char *s);
+void formatHm(int minutes, char *out);
+
+// One departure: abs is in minutes from midnight of today (Bucharest); negative is yesterday, 1440+ later days.
+struct Dep {
+  int32_t abs;
+  uint16_t line;
+  uint8_t from, to;  // termini it leaves and heads for
+  uint8_t dir;       // 0 tur, 1 retur (swap applied)
+};
+struct Window {
+  int asOf;       // minute of the day it was asked for
+  int dayType;
+  int n;          // departures returned
+  bool truncated; // more than fit
+  bool hasNext;   // none in the window: the next one within 3 days is in `next`
+  Dep next;
+};
+
+// The departures of `lines` (indexes) from `utc` to `utc` + windowMin minutes, sorted by time, line, terminus.
+void departures(const Db &db, int64_t utc, const uint16_t *lines, int nLines, uint8_t dir, int windowMin, Dep *out, int cap, Window *w);
+
+// The urban lines tagged with neighbourhood `area`; returns how many (up to cap).
+int linesOfArea(const Db &db, int area, uint16_t *out, int cap);
+// A line's two ends as listed for direction `dir` (0 tur, 1 retur), from the first day type that has them; false if none.
+bool termini(const Db &db, int line, int dir, int dayTypeFirst, int *from, int *to);
+
+// Names in alphabetical order the Romanian way: ă â î ș ț (and ş ţ) sort with a i s t, case ignored.
+int nameCmp(const char *a, const char *b);
+
+// Favourite lines are a bit set (13 bytes hold 104 lines).
+static const int FAV_BYTES = 13;
+inline bool favHas(const uint8_t *bits, int i) { return i >= 0 && i < FAV_BYTES * 8 && (bits[i >> 3] >> (i & 7)) & 1; }
+inline void favSet(uint8_t *bits, int i, bool on) {
+  if (i < 0 || i >= FAV_BYTES * 8) return;
+  if (on) bits[i >> 3] |= 1 << (i & 7);
+  else bits[i >> 3] &= ~(1 << (i & 7));
+}
+
+}  // namespace buscluj
