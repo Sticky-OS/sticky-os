@@ -100,6 +100,7 @@
 #include "card.h"
 #include "config.h"
 #include "buscluj_data.h"
+namespace bc = buscluj;  // BusCluj (buscluj.ino): here, so the sketch's generated prototypes know it
 #include "games.h"
 #include "tutor7_core.h"
 #include "tutor7_lessons.h"
