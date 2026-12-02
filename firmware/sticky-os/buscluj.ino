@@ -9,11 +9,10 @@
 //   home            the favourite neighbourhood's departures for the next 20
 //                   minutes (both ends of every line tagged with it), or, with
 //                   no favourite, a hint; the big buttons Lines, Neighborhoods
-//   neighborhoods   a paged list: the favourite on top, then A-Z; a name opens
+//   neighborhoods   a paged list, A-Z; a name opens
 //                   its table, a star makes it THE favourite (only one)
 //   neighborhood    the same table as home, with Back and the star in its header
-//   lines           a paged list of every line (urban, then metropolitan),
-//                   favourites on top; a star toggles (any number)
+//   lines           a paged list of every line (urban, then metropolitan, in number order); a star toggles (any number)
 //   line            two tables, one per end ("A -> B"), each for 20 minutes
 // The table's controls: All / Outbound / Return (Tur / Retur), and a star that
 // keeps only the favourite lines. Pages: Back / Next pills and vertical swipes.
@@ -391,7 +390,7 @@ static void bcControls(int x, int y, int w) {
   bcStarButton(x + w - sw, y, sw, h, bcFavOnly, BCP_FAVONLY);
 }
 
-// "08:50 . Schedule . next 20 minutes", wrapped to `w` (the refresh icon is at its right edge, in the touch box).
+// "08:50 . Schedule . next 20 minutes", wrapped to `w`.
 static int bcStatus(int x, int y, int w) {
   char hm[8] = "";
   if (bcClockKnown()) {
@@ -402,12 +401,10 @@ static int bcStatus(int x, int y, int w) {
   }
   String status = TF(S_BC_STATUS, hm);
   const GFXfont *sizes[2] = {&FreeSans12pt7b, &FreeSans9pt7b};
-  const GFXfont *sf = bcFont(sizes, 2, status.c_str(), w - 48);  // one line: the smaller type when the bigger doesn't fit
-  auto lines = wrapped(sf, status, w - 48);
+  const GFXfont *sf = bcFont(sizes, 2, status.c_str(), w);  // one line: the smaller type when the bigger doesn't fit
+  auto lines = wrapped(sf, status, w);
   int ly = y + 18;
   for (size_t i = 0; i < lines.size() && i < 2; i++, ly += 24) text(x, ly, sf, lines[i].c_str());
-  bcRefreshIcon(x + w - 22, y + 14, 12);
-  bcTarget(x + w - 48, y - 8, 48, 44, BCP_REFRESH);
   return max(28, (int)min<size_t>(lines.size(), 2) * 24 + 4);
 }
 
@@ -416,6 +413,23 @@ static void bcComputeArea(int area) {
   uint16_t ls[110];
   int n = bcAreaLines(area, ls, 110);
   bc::departures(bc::DB, bcNowUtc(), ls, n, bcDirFilter(), bc::WINDOW_MIN, bcDeps, bcCap, &bcWin);
+}
+
+// The refresh button on the title line: the sync arrows, in a 52 x 48 touch box.
+static void bcRefreshButton(int x, int y) {
+  bcRefreshIcon(x + 26, y + 24, 13);
+  bcTarget(x, y, 52, 48, BCP_REFRESH);
+}
+
+// A neighbourhood's name in bold, 18pt when it fits `room`, else 12pt, else 12pt on two lines (never "..."); returns its width.
+static int bcTitle(int x, int y, int room, const char *name) {
+  const GFXfont *sizes[2] = {&FreeSansBold18pt7b, &FreeSansBold12pt7b};
+  const GFXfont *f = bcFont(sizes, 2, name, room);
+  if (textW(f, name) <= room) return text(x, y + 35, f, name), textW(f, name);
+  auto lines = wrapped(&FreeSansBold12pt7b, name, room);
+  int w = 0, ly = y + (lines.size() > 1 ? 20 : 31);
+  for (size_t i = 0; i < lines.size() && i < 2; i++, ly += 24) text(x, ly, &FreeSansBold12pt7b, lines[i].c_str()), w = max(w, textW(&FreeSansBold12pt7b, lines[i].c_str()));
+  return w;
 }
 
 // A neighbourhood's table (home, or one opened from the list), in either orientation.
@@ -428,15 +442,13 @@ static void bcDrawAreaScreen(int area, bool home) {
   int y = BODY_Y + 8, tx = pad;
   if (!home) bcBackButton(pad, y, 56, 48), tx = pad + 56 + 12;
   int rightEdge = pad + lw;
+  bcRefreshButton(rightEdge - 52, y);  // on the title line, at its right end, away from the star under it
   if (home) {  // the title, and a star: it is the favourite
-    const GFXfont *sizes[2] = {&FreeSansBold18pt7b, &FreeSansBold12pt7b};
-    const GFXfont *tf = bcFont(sizes, 2, name, rightEdge - tx - 44);
-    text(tx, y + 35, tf, name);
-    bcStar(tx + textW(tf, name) + 24, y + 24, 14, true);
-  } else {
-    const GFXfont *sizes[2] = {&FreeSansBold18pt7b, &FreeSansBold12pt7b};
-    text(tx, y + 35, bcFont(sizes, 2, name, rightEdge - tx - 64), name);
-    bcStarButton(rightEdge - 52, y, 52, 48, bcFavArea == area, BCP_STAR);
+    int w = bcTitle(tx, y, rightEdge - tx - 52 - 44, name);
+    bcStar(tx + w + 24, y + 24, 14, true);
+  } else {  // the title, and the star that makes it the favourite
+    bcTitle(tx, y, rightEdge - tx - 52 - 8 - 52 - 8, name);
+    bcStarButton(rightEdge - 52 - 8 - 52, y, 52, 48, bcFavArea == area, BCP_STAR);
   }
   y += 48 + 4;
   y += bcStatus(pad, y, lw);
@@ -532,10 +544,7 @@ static int bcAreaCount() {
   int n = 0;
   for (int i = 0; i < bc::AREA_COUNT; i++)
     if (bc::textMatches(bcFolded.c_str(), bcAreaName(i))) bcAreaOrder[n++] = i;
-  std::sort(bcAreaOrder, bcAreaOrder + n, [](int a, int b) {
-    if ((a == bcFavArea) != (b == bcFavArea)) return a == bcFavArea;
-    return bc::nameCmp(bcAreaName(a), bcAreaName(b)) < 0;
-  });
+  std::sort(bcAreaOrder, bcAreaOrder + n, [](int a, int b) { return bc::nameCmp(bcAreaName(a), bcAreaName(b)) < 0; });  // A-Z; a favourite keeps its place
   return n;
 }
 
@@ -569,9 +578,8 @@ static bool bcLineMatches(int i) {
 }
 static int bcLineCount() {
   int n = 0;
-  for (int pass = 0; pass < 2; pass++)  // the favourites, then the rest, each in the timetables' order
-    for (int i = 0; i < bc::DB.nLines && n < 128; i++)
-      if (bc::favHas(bcFavLines, i) == (pass == 0) && bcLineMatches(i)) bcLineOrder[n++] = i;
+  for (int i = 0; i < bc::DB.nLines && n < 128; i++)  // the timetables' order (number, urban first); a favourite keeps its place
+    if (bcLineMatches(i)) bcLineOrder[n++] = i;
   return n;
 }
 
