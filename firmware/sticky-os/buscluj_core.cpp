@@ -212,6 +212,52 @@ static int foldNext(const char *&s) {
   return 0x500 + c;
 }
 
+// Copies of glyphs.cpp's tables: Latin-1 0xC0..0xFF and Latin Extended-A 0x100..0x17F.
+const char FOLD_LATIN[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+const char FOLD_EXT[] = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiJjJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+
+static uint32_t nextCp(const char *&p) {
+  unsigned char c = (unsigned char)*p++;
+  if (c < 0x80) return c;
+  int len = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+  uint32_t cp = len == 1 ? c & 0x1F : len == 2 ? c & 0x0F : c & 0x07;
+  if (!len) return 0xFFFD;  // a stray continuation byte
+  for (int k = 0; k < len; k++) {
+    if (((unsigned char)*p & 0xC0) != 0x80) return 0xFFFD;  // cut short
+    cp = cp << 6 | ((unsigned char)*p++ & 0x3F);
+  }
+  return cp;
+}
+
+int foldKey(const char *s, char *out, int cap) {
+  int n = 0;
+  auto put = [&](const char *t) {
+    for (; *t && n < cap - 1; t++) out[n++] = (*t >= 'A' && *t <= 'Z') ? *t + 32 : *t;
+  };
+  while (*s) {
+    uint32_t cp = nextCp(s);
+    char one[2] = {0, 0};
+    if (cp >= 0x20 && cp < 0x7F) one[0] = (char)cp, put(one);
+    else if (cp == '\t' || cp == '\n' || cp == '\r' || cp == 0xA0) put(" ");
+    else if (cp == 0xDF) put("ss");
+    else if (cp == 0xC6 || cp == 0xE6) put("ae");
+    else if (cp == 0x152 || cp == 0x153) put("oe");
+    else if (cp >= 0xC0 && cp <= 0xFF) one[0] = FOLD_LATIN[cp - 0xC0], put(one);
+    else if (cp >= 0x100 && cp <= 0x17F) one[0] = FOLD_EXT[cp - 0x100], put(one);
+    else if (cp == 0x218 || cp == 0x219) put("s");
+    else if (cp == 0x21A || cp == 0x21B) put("t");
+  }
+  out[n] = 0;
+  return n;
+}
+
+bool textMatches(const char *foldedQuery, const char *text) {
+  if (!*foldedQuery) return true;
+  char buf[160];
+  foldKey(text, buf, sizeof buf);
+  return strstr(buf, foldedQuery) != nullptr;
+}
+
 int firstFitting(const int *widths, int n, int room) {
   for (int i = 0; i < n; i++)
     if (widths[i] <= room) return i;

@@ -87,6 +87,15 @@ int paginate(const int *heights, int n, int avail, int *starts);
 // Names in alphabetical order the Romanian way: ă â î ș ț (and ş ţ) sort with a i s t, case ignored.
 int nameCmp(const char *a, const char *b);
 
+// Search: the text as lower case ASCII, accents folded the way the firmware folds text it can't draw (glyphs.cpp's
+// foldCodePoint: Latin-1 and Latin Extended-A letters to their plain letter, ă â î ș ț ş ţ among them; ß ss, æ ae, œ oe;
+// anything else unknown is dropped). Returns the length written (cap includes the final 0).
+int foldKey(const char *s, char *out, int cap);
+// `query`, already folded, is a substring of `text` (folded here). An empty query matches everything.
+bool textMatches(const char *foldedQuery, const char *text);
+// The tables foldKey shares with glyphs.cpp (the host test checks they are the same text).
+extern const char FOLD_LATIN[], FOLD_EXT[];
+
 // Favourite lines are a bit set (13 bytes hold 104 lines).
 static const int FAV_BYTES = 13;
 inline bool favHas(const uint8_t *bits, int i) { return i >= 0 && i < FAV_BYTES * 8 && (bits[i >> 3] >> (i & 7)) & 1; }

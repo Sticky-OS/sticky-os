@@ -19,3 +19,6 @@ S(S_BC_MODE_BUS, "Bus")  // a line's kind, in the list of lines, 9pt, ~80 px
 S(S_BC_MODE_MINIBUS, "Minibus")
 S(S_BC_MODE_TRAM, "Tram")
 S(S_BC_MODE_TROLLEYBUS, "Trolleybus")
+S(S_BC_SEARCH_LINE, "Search line")  // the Lines list's search field, 12pt, ~160 px; also the keyboard's hint
+S(S_BC_SEARCH_AREA, "Search neighborhood")  // the Neighborhoods list's search field, 12pt, ~230 px
+S(S_BC_NO_RESULTS, "No results")  // a list the search left empty, bold 18pt

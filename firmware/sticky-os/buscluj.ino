@@ -21,7 +21,7 @@
 // Targets, as `buscluj pick <id>` takes them (`buscluj` lists the ones on screen):
 //   1 refresh   2 All   3 Outbound   4 Return   5 favourite lines only
 //   6 Lines     7 Neighborhoods   8 back (a chevron)   9 the header's star
-//   10 page back   11 page next
+//   10 page back   11 page next   12 the search field (opens the keyboard)   13 clear the search
 //   100 + n     the neighborhood n (AREAS order) opens      200 + n   its star
 //   300 + n     the line n (list order of the timetables) opens   500 + n   its star
 // Kept in NVS (namespace "sticky"): bc_area (255 none), bc_lines (13 bytes, a bit
@@ -31,7 +31,7 @@
 enum { BC_HOME, BC_AREAS, BC_AREA, BC_LINES, BC_LINE };
 static const char *const BC_SCREENS[] = {"home", "neighborhoods", "neighborhood", "lines", "line"};
 enum : int {
-  BCP_REFRESH = 1, BCP_ALL, BCP_TUR, BCP_RETUR, BCP_FAVONLY, BCP_LINES, BCP_AREAS, BCP_BACK, BCP_STAR, BCP_PREV, BCP_NEXT,
+  BCP_REFRESH = 1, BCP_ALL, BCP_TUR, BCP_RETUR, BCP_FAVONLY, BCP_LINES, BCP_AREAS, BCP_BACK, BCP_STAR, BCP_PREV, BCP_NEXT, BCP_SEARCH, BCP_CLEAR,
   BCP_AREA = 100, BCP_AREA_STAR = 200, BCP_LINE = 300, BCP_LINE_STAR = 500
 };
 
@@ -53,6 +53,9 @@ static uint8_t bcRealArea, bcRealLines[bc::FAV_BYTES], bcRealDir, bcRealFavOnly;
 static bc::Dep *bcDeps, *bcDepsB;              // the departures drawn (PSRAM)
 static int bcCap, bcCapB;
 static bc::Window bcWin, bcWinB;
+static String bcQuery, bcFolded;               // the lists' search, as typed and as matched (lower case, no accents)
+static bool bcTyping;                          // the keyboard is up for the search
+static Keyboard bcKb;                          // its text; Done applies it, Cancel drops it
 static int bcRows;                             // rows on the page drawn last, for `buscluj`
 struct BcHit { int16_t x, y, w, h, id; };
 static std::vector<BcHit> bcHits;              // what can be tapped on the screen drawn last
@@ -133,7 +136,18 @@ static int bcAreaLines(int area, uint16_t *out, int cap) {
 
 static uint8_t bcDirFilter() { return bcDir == 0 ? bc::DIR_ALL : (uint8_t)(bcDir - 1); }
 
+static void bcSetQuery(String q) {
+  q.trim();
+  bcQuery = q;
+  char f[160];
+  bc::foldKey(q.c_str(), f, sizeof f);
+  bcFolded = f;
+  bcPage = 0;
+}
+
 static void bcGo(int screenNext) {
+  if (screenNext == BC_HOME) bcSetQuery("");  // the search goes when the list does
+  bcTyping = false;
   bcScreen = screenNext;
   bcPage = 0;
   Serial.printf("buscluj: screen %s\n", BC_SCREENS[bcScreen]);
@@ -471,11 +485,38 @@ static const char *bcModeName(int mode) {
   return T(IDS[constrain(mode, 0, 3)]);
 }
 
-// The header of a list: back, and the title.
-static int bcListHeader(const char *title) {
-  bcBackButton(16, BODY_Y + 8, 56, 48);
-  text(16 + 56 + 14, BODY_Y + 8 + 35, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, title, W - 100 - 32).c_str());
-  return BODY_Y + 8 + 48 + 12;
+// The header of a list: back, the title, and the search field (a magnifier, the query or what to search for, a clear
+// cross when there is a query); returns the y under it.
+static int bcListHeader(const char *title, const char *placeholder) {
+  const int pad = 16;
+  bcBackButton(pad, BODY_Y + 8, 56, 48);
+  text(pad + 56 + 14, BODY_Y + 8 + 35, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, title, W - 100 - 32).c_str());
+  int y = BODY_Y + 8 + 48 + 8, w = W - 2 * pad, h = 48;
+  canvas->drawRoundRect(pad, y, w, h, 12, INK);
+  canvas->drawRoundRect(pad + 1, y + 1, w - 2, h - 2, 11, INK);
+  int mx = pad + 24, my = y + 21;  // the magnifier
+  canvas->drawCircle(mx, my, 8, INK), canvas->drawCircle(mx, my, 7, INK);
+  thickLine(mx + 6, my + 6, mx + 13, my + 13, 3);
+  bcTarget(pad, y, bcQuery.length() ? w - 52 : w, h, BCP_SEARCH);
+  int tx = pad + 50, room = w - 50 - (bcQuery.length() ? 56 : 14);
+  if (bcQuery.length()) {
+    String q = bcQuery;  // too long for the field: its end, which is where you are typing
+    while (q.length() > 1 && textW(&FreeSansBold12pt7b, q.c_str()) > room) q.remove(0, 1);
+    while (q.length() && ((uint8_t)q[0] & 0xC0) == 0x80) q.remove(0, 1);
+    text(tx, y + h / 2 + 8, &FreeSansBold12pt7b, q.c_str());
+    int cx = pad + w - 28, cy = y + h / 2;  // clear: a cross
+    thickLine(cx - 8, cy - 8, cx + 8, cy + 8, 3), thickLine(cx - 8, cy + 8, cx + 8, cy - 8, 3);
+    bcTarget(pad + w - 52, y, 52, h, BCP_CLEAR);
+  } else {
+    text(tx, y + h / 2 + 8, &FreeSans12pt7b, placeholder);
+  }
+  return y + h + 10;
+}
+
+// "No results" where the list would be.
+static void bcNoResults(int top) {
+  bcPages = 1;
+  textCentre(W / 2, top + (H - top) / 3, &FreeSansBold18pt7b, T(S_BC_NO_RESULTS));
 }
 
 // How many rows a page holds: columns (two in landscape) of rows from `top`, with the pager's room when it takes several pages.
@@ -489,7 +530,8 @@ static int bcPerPage(int total, int top, int pitch, int maxCols, int *cols, int 
 static int bcAreaOrder[32];
 static int bcAreaCount() {
   int n = 0;
-  for (int i = 0; i < bc::AREA_COUNT; i++) bcAreaOrder[n++] = i;
+  for (int i = 0; i < bc::AREA_COUNT; i++)
+    if (bc::textMatches(bcFolded.c_str(), bcAreaName(i))) bcAreaOrder[n++] = i;
   std::sort(bcAreaOrder, bcAreaOrder + n, [](int a, int b) {
     if ((a == bcFavArea) != (b == bcFavArea)) return a == bcFavArea;
     return bc::nameCmp(bcAreaName(a), bcAreaName(b)) < 0;
@@ -498,7 +540,8 @@ static int bcAreaCount() {
 }
 
 static void bcDrawAreas() {
-  int top = bcListHeader(T(S_BC_AREAS)), n = bcAreaCount(), cols, rows;
+  int top = bcListHeader(T(S_BC_AREAS), T(S_BC_SEARCH_AREA)), n = bcAreaCount(), cols, rows;
+  if (!n) return bcNoResults(top);
   const int rowH = 54, pitch = 62, pad = 16;
   int per = bcPerPage(n, top, pitch, 2, &cols, &rows);
   bcPages = (n + per - 1) / per;
@@ -518,18 +561,25 @@ static void bcDrawAreas() {
 }
 
 static int bcLineOrder[128];
+// The query is in the line's number, its route name or its kind (in the language shown).
+static bool bcLineMatches(int i) {
+  const bc::Line &l = bc::DB.lines[i];
+  const char *q = bcFolded.c_str();
+  return bc::textMatches(q, l.label) || bc::textMatches(q, l.name) || bc::textMatches(q, bcModeName(l.mode));
+}
 static int bcLineCount() {
   int n = 0;
   for (int pass = 0; pass < 2; pass++)  // the favourites, then the rest, each in the timetables' order
     for (int i = 0; i < bc::DB.nLines && n < 128; i++)
-      if (bc::favHas(bcFavLines, i) == (pass == 0)) bcLineOrder[n++] = i;
+      if (bc::favHas(bcFavLines, i) == (pass == 0) && bcLineMatches(i)) bcLineOrder[n++] = i;
   return n;
 }
 
 // The list of lines: the number in a box, the route's whole name (wrapped: two lines upright, one sideways, a smaller
 // type when it takes more), the kind of line under the box (upright) or at the right (sideways), and the star.
 static void bcDrawLines() {
-  int top = bcListHeader(T(S_BC_LINES)), n = bcLineCount(), cols, rows;
+  int top = bcListHeader(T(S_BC_LINES), T(S_BC_SEARCH_LINE)), n = bcLineCount(), cols, rows;
+  if (!n) return bcNoResults(top);
   const int pad = 16, boxW = 112;
   const int rowH = TALL ? 68 : 52, pitch = rowH + 8;
   int per = bcPerPage(n, top, pitch, 1, &cols, &rows);
@@ -652,6 +702,7 @@ static void bcDrawLine() {
 static void drawBusCluj() {
   bcHits.clear();
   bcRows = 0;
+  if (bcTyping) return keyboardDraw(bcKb, BODY_Y + 4);
   switch (bcScreen) {
     case BC_AREAS: bcDrawAreas(); break;
     case BC_LINES: bcDrawLines(); break;
@@ -664,6 +715,8 @@ static void drawBusCluj() {
 }
 
 static void busClujOpen() {
+  bcSetQuery("");
+  bcTyping = false;
   bcScreen = BC_HOME, bcPage = 0;
   Serial.printf("buscluj: screen %s\n", BC_SCREENS[bcScreen]);
 }
@@ -674,6 +727,18 @@ static void bcPick(int id) {
   for (const BcHit &h : bcHits) known = known || h.id == id;
   if (!known) return (void)Serial.printf("buscluj: pick %d is not on screen\n", id);
   if (id == BCP_REFRESH) return render(false);
+  if (id == BCP_SEARCH) {  // the keyboard, with the query so far; Done applies what's typed
+    keyboardBegin(bcKb, bcQuery, bcScreen == BC_LINES ? T(S_BC_LINES) : T(S_BC_AREAS), bcScreen == BC_LINES ? T(S_BC_SEARCH_LINE) : T(S_BC_SEARCH_AREA), 40);
+    bcKb.plain = true, bcKb.shift = 0;
+    bcTyping = true;
+    Serial.println("buscluj: search keyboard");
+    return render(false);
+  }
+  if (id == BCP_CLEAR) {
+    bcSetQuery("");
+    Serial.println("buscluj: search cleared");
+    return render(false);
+  }
   if (id >= BCP_ALL && id <= BCP_RETUR) {
     if (bcDir == id - BCP_ALL) return;
     bcDir = id - BCP_ALL, bcPage = 0;
@@ -719,7 +784,20 @@ static void bcPick(int id) {
   render(false);
 }
 
+// What the keyboard answered: a key (redraw once the typing pauses), Cancel (the query as it was), Done (the new one).
+static void bcTypeResult(int r) {
+  if (r == KB_CHANGED) return redrawSoon();
+  if (r == KB_CANCEL) bcTyping = false;
+  else if (r == KB_DONE) {
+    bcTyping = false;
+    bcSetQuery(bcKb.text);
+    Serial.printf("buscluj: search %d characters\n", (int)bcQuery.length());  // not the words themselves
+  } else return;
+  render(false);
+}
+
 static void busClujTap(int x, int y) {
+  if (bcTyping) return bcTypeResult(keyboardTap(bcKb, x, y));
   int best = -1, bestDist = 1 << 20;
   for (const BcHit &h : bcHits) {  // the one under the finger, else the nearest within a finger's slack
     int dx = max(0, max(h.x - x, x - (h.x + h.w))), dy = max(0, max(h.y - y, y - (h.y + h.h)));
@@ -730,6 +808,7 @@ static void busClujTap(int x, int y) {
 
 // Up and down: the later and earlier pages. True when it was one.
 static bool busClujSwipe(int dx, int dy) {
+  if (bcTyping) return true;  // typing: a sloppy swipe mustn't change app
   if (abs(dx) >= abs(dy)) return false;
   int next = bcPage + (dy < 0 ? 1 : -1);
   if (next < 0 || next >= bcPages) return true;
@@ -741,6 +820,7 @@ static bool busClujSwipe(int dx, int dy) {
 
 // UP / DOWN turn the pages while there are some to turn; at the ends they change app as everywhere.
 static bool busClujMove(int move) {
+  if (bcTyping) return true;
   int next = bcPage + (move > 0 ? 1 : -1);
   if (bcPages < 2 || next < 0 || next >= bcPages) return false;
   bcPage = next;
@@ -749,7 +829,10 @@ static bool busClujMove(int move) {
   return true;
 }
 
-static void busClujOk() { render(true); }
+static void busClujOk() {
+  if (bcTyping) return bcTypeResult(KB_DONE);  // OK: Done
+  render(true);
+}
 
 // ---------------------------------------------------------------- serial
 
@@ -765,6 +848,7 @@ static String bcTimeText() {
 //   buscluj time <epoch|off>   the clock to use, test builds only (a dev-* version)
 //   buscluj pick <id>          press what has that id (see the top of this file)
 //   buscluj up | down          the page after / before
+//   buscluj search [<text>|-]  the lists' search (- clears), and how many match
 //   buscluj fav <slug|none>    the favourite neighborhood ("andrei-muresanu")
 //   buscluj lines <labels|none>  the favourite lines, "32,32B,21"
 //   buscluj open <home|areas|lines|area <slug>|line <label>>  a screen
@@ -790,6 +874,17 @@ void busClujCommand(String args) {
   }
   if (args == "up" || args == "down") {
     if (shown) busClujSwipe(0, args == "up" ? -100 : 100);
+    return;
+  }
+  if (args == "search" || args.startsWith("search ")) {
+    String v = args.substring(6);
+    v.trim();
+    if (v.length()) {
+      bcSetQuery(v == "-" ? "" : v);
+      if (shown) render(false);
+    }
+    Serial.printf("buscluj: search \"%s\": %d of %d lines, %d of %d neighborhoods match\n", bcQuery.c_str(), bcLineCount(), bc::DB.nLines, bcAreaCount(),
+                  bc::AREA_COUNT);
     return;
   }
   if (args.startsWith("fav ")) {

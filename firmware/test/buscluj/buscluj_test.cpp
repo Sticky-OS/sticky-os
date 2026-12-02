@@ -362,6 +362,53 @@ static void testNames() {
   CHECK(!favHas(f, 101));
 }
 
+static std::string folded(const char *s) {
+  char b[160];
+  foldKey(s, b, sizeof b);
+  return b;
+}
+static bool hit(const char *query, const char *text) { return textMatches(folded(query).c_str(), text); }
+
+static void testSearch() {
+  CHECK(folded("M\xC4\x82N\xC4\x82\xC8\x98TUR") == "manastur");           // MĂNĂȘTUR
+  CHECK(folded("\xC8\x99 \xC8\x9B \xC5\x9F \xC5\xA3 \xC3\xA2 \xC3\xAE \xC4\x83") == "s t s t a i a");
+  CHECK(folded("\xC3\x89" "cole \xC3\x9F \xC5\x93") == "ecole ss oe");
+  CHECK(folded("") == "" && folded("A-b 12") == "a-b 12");
+  CHECK(folded("\xE2\x86\x92x") == "x");  // an arrow is dropped
+  CHECK(hit("mure", "Andrei Mure\xC8\x99" "anu")), CHECK(hit("MURE\xC8\x98", "Andrei Mure\xC8\x99" "anu"));
+  CHECK(hit("mura", "Andrei Mure\xC8\x99" "anu") == false);
+  CHECK(hit("M\xC4\x82N\xC4\x82", "M\xC4\x83n\xC4\x83\xC8\x99tur"));
+  CHECK(hit("", "anything")), CHECK(hit("", ""));
+  CHECK(!hit("zzz", "Center"));
+  // Lines: "32" matches 32, 32B and M32 by label; by name and by the kind of line
+  int n32 = 0;
+  for (int i = 0; i < DB.nLines; i++) n32 += hit("32", DB.lines[i].label);
+  CHECK_EQ(n32, 3);
+  CHECK(hit("32", DB.lines[lineIdx("32B")].label)), CHECK(hit("32", DB.lines[lineIdx("M32")].label));
+  int flo = 0;
+  for (int i = 0; i < DB.nLines; i++) flo += hit("floresti", DB.lines[i].name) && DB.lines[i].metro;
+  CHECK(flo >= 4);  // the metropolitan lines to Floresti
+  int all = 0;
+  for (int i = 0; i < DB.nLines; i++) all += hit("", DB.lines[i].name);
+  CHECK_EQ(all, DB.nLines);
+  // Neighbourhoods by their Romanian and English names
+  int ro = 0;
+  for (int a = 0; a < AREA_COUNT; a++) ro += hit("gar", AREAS[a].ro ? AREAS[a].ro : AREAS[a].en);
+  CHECK(ro >= 1);
+  // The fold tables are glyphs.cpp's: the firmware folds what it can't draw the same way.
+  FILE *f = fopen("../../sticky-os/glyphs.cpp", "r");
+  CHECK(f != nullptr);
+  if (f) {
+    std::string src;
+    char buf[4096];
+    size_t got;
+    while ((got = fread(buf, 1, sizeof buf, f)) > 0) src.append(buf, got);
+    fclose(f);
+    CHECK(src.find(std::string("LATIN[] = \"") + FOLD_LATIN + "\";") != std::string::npos);
+    CHECK(src.find(std::string("EXT[] = \"") + FOLD_EXT + "\";") != std::string::npos);
+  }
+}
+
 static void testLayout() {
   CHECK(fitsOneRow(100, 100, 100 + 8 + 26 + 8 + 100)), CHECK(!fitsOneRow(100, 100, 100 + 8 + 26 + 8 + 100 - 1));
   CHECK(!fitsOneRow(230, 230, 270)), CHECK(fitsOneRow(100, 90, 270));
@@ -389,6 +436,7 @@ int main() {
   testData();
   testNames();
   testLayout();
+  testSearch();
   printf("buscluj: %d checks passed, %d failed\n", passed, failed);
   return failed ? 1 : 0;
 }

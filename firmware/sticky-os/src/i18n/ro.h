@@ -1068,3 +1068,6 @@
 {S_BC_MODE_MINIBUS, "Microbuz"},
 {S_BC_MODE_TRAM, "Tramvai"},
 {S_BC_MODE_TROLLEYBUS, "Troleibuz"},
+{S_BC_SEARCH_LINE, "Caută linie"},
+{S_BC_SEARCH_AREA, "Caută cartier"},
+{S_BC_NO_RESULTS, "Niciun rezultat"},

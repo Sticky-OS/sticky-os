@@ -334,6 +334,7 @@ struct Keyboard {
   int maxLen = 120;
   bool listening = false;
   bool masked = false;    // a password: dots, no capitals by itself, no microphone
+  bool plain = false;     // a search field: no microphone, no automatic capitals (BusCluj)
   bool reveal = false;    // masked, but shown for now (the Show key)
   int keysTop = 0, labelTop = -1;  // where it was last drawn, for taps; -1: no label row
   int cancelX = 0, showX = 0;      // where Cancel and Show / Hide start (they're as wide as their words)
@@ -1668,7 +1669,7 @@ static int keyboardKeys(const Keyboard &kb, int keysY, KeyBox *out) {
   add(2, H2 - side, H2, H2, K_BACK);
   int extra = i18nLang() == L_RU ? K_GLOBE : *kbAccents() ? K_ACCENTS : 0;
   add(3, 0, 3, 20, K_LAYER);
-  add(3, 3, 5, 20, kb.masked ? '_' : K_MIC);  // no dictating a password
+  add(3, 3, 5, 20, kb.masked || kb.plain ? '_' : K_MIC);  // no dictating a password
   add(3, 5, 7, 20, ',');
   add(3, 7, extra ? 12 : 14, 20, ' ');
   if (extra) add(3, 12, 14, 20, extra);
@@ -1699,7 +1700,7 @@ static void keyboardBegin(Keyboard &kb, const String &text, const char *label, c
   kb.maxLen = maxLen;
   kb.listening = false;
   kb.labelTop = -1;
-  kb.masked = kb.reveal = false;
+  kb.masked = kb.reveal = kb.plain = false;
 }
 
 // For a password: dots, a Show key, no capitals unless asked for.
@@ -1712,7 +1713,7 @@ static void keyboardSecret(Keyboard &kb) {
 
 // Capital after the start or the end of a sentence (caps lock stays as it is).
 static void keyboardAutoShift(Keyboard &kb) {
-  if (kb.shift == 2 || kb.masked) return;
+  if (kb.shift == 2 || kb.masked || kb.plain) return;
   String t = kb.text;
   kb.shift = !t.length() || t.endsWith(". ") || t.endsWith("? ") || t.endsWith("! ") ? 1 : 0;
   kb.shiftAt = 0;
