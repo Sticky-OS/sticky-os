@@ -1,5 +1,5 @@
 #!/bin/bash
-# The games' rules from CrossPlay (Solitaire, Mines, Four in a Row, Chess), Sudoku's and the Nonogram's,
+# The games' rules from CrossPlay (Solitaire, Mines, Four in a Row, Chess), Sudoku's, the Nonogram's and Bimaru's,
 # on this computer: ./run.sh
 # The test_*.cpp files are CrossPlay's own host tests (host-tests/<game>/),
 # with only their include paths changed; src/crossplay/README.md says from
@@ -32,6 +32,8 @@ run minesgrid -I../../sticky-os test_minesgrid.cpp
 run sudokugrid -I../../sticky-os test_sudokugrid.cpp
 # The Nonogram's puzzle of the day, line solver and hint (nonogrid.h): Sticky OS's own too.
 run nonogrid -I../../sticky-os test_nonogrid.cpp
+# Bimaru's puzzles, solver and play (bimarugrid.h): Sticky OS's own too.
+run bimarugrid -I../../sticky-os test_bimarugrid.cpp
 # Sticky OS's own logic around Four in a Row and Chess (boardgames.h), and the on-device test's scripted games.
 run boardgames -I../../sticky-os test_boardgames.cpp "$SRC/chess/ChessCore.cpp" "$SRC/chess/ChessEngine.cpp"
 echo "games: all passed"

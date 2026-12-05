@@ -35,6 +35,8 @@ CROSSPLAY_GAME(Solitaire, solitaire)
 CROSSPLAY_GAME(Mines, mines)
 CROSSPLAY_GAME(Four, four)
 CROSSPLAY_GAME(Chess, chess)
+CROSSPLAY_GAME(Bimaru, bimaru)  // not CrossPlay's: Sticky OS's own (games_bimaru.ino, bimarugrid.h), with the same entry points
+static bool bimaruAnswer(bool right);
 #undef CROSSPLAY_GAME
 // The Daily tile (games_sudoku.ino): its screen with Daily maths, Sudoku and the Nonogram. The same entry
 // points, and dailyLeave (going home stops Sudoku's clock), dailyAnswer (game right / wrong).
@@ -113,13 +115,14 @@ static void gamesUiBegin() {
 // screenshots, so a demo board can't be finished for real and save a made-up
 // best or tally; the one on screen deals afresh now. (Not static: sticky-os.ino calls it.)
 void crossplayDemoEnded() {
-  solitaireForget(), minesForget(), fourForget(), chessForget(), dailyForget();
+  solitaireForget(), minesForget(), fourForget(), chessForget(), bimaruForget(), dailyForget();
   switch (gs->gGame) {
     case GAME_DAILY: dailyOpen(); break;
     case GAME_SOLITAIRE: solitaireOpen(); break;
     case GAME_MINES: minesOpen(); break;
     case GAME_FOUR: fourOpen(); break;
     case GAME_CHESS: chessOpen(); break;
+    case GAME_BIMARU: bimaruOpen(); break;
   }
 }
 
@@ -297,6 +300,7 @@ static void gameIcon(int g, int cx, int cy, int s) {
     case GAME_MINES: minesIcon(cx, cy, s, t); break;
     case GAME_FOUR: fourIcon(cx, cy, s, t); break;
     case GAME_CHESS: chessIcon(cx, cy, s, t); break;
+    case GAME_BIMARU: bimaruIcon(cx, cy, s, t); break;
     case GAME_TUTOR7: {  // a right triangle with its right angle marked
       int x0 = cx - r + s / 8, x1 = cx + r - s / 8, y0 = cy + r - s / 8, y1 = cy - r + s / 8, m = max(6, s / 5);
       thickLine(x0, y0, x1, y0, t + 1);
@@ -1688,6 +1692,7 @@ static String launcherLine(int g) {
     case GAME_MINES: return minesLine();
     case GAME_FOUR: return fourLine();
     case GAME_CHESS: return chessLine();
+    case GAME_BIMARU: return bimaruLine();
   }
   return "";
 }
@@ -1698,9 +1703,9 @@ static void drawLauncher() {
     drawSetupCard(T(S_G_NO_GAMES), {T(S_G_NO_GAMES_1), "", T(S_G_NO_GAMES_2)});
     return;
   }
-  // As many columns and rows as the games need: 3 wide upright, up to 6 sideways; rows shrink
-  // (to no less than the tile, its name and its line) so twelve games still fit on one page.
-  int n = games.size(), cols = TALL ? 3 : constrain((n + 1) / 2, 4, 6), rows = (n + cols - 1) / cols;
+  // As many columns and rows as the games need: 3 wide upright (4 past twelve games), up to 7
+  // sideways; rows shrink (to no less than the tile, its name and its line) so all still fit on one page.
+  int n = games.size(), cols = TALL ? (n > 12 ? 4 : 3) : constrain((n + 1) / 2, 4, 7), rows = (n + cols - 1) / cols;
   int top = BODY_Y + (TALL ? 30 : 22), cellW = (W - 32) / cols;
   int cellH = constrain((BODY_Y + BODY_H - top - 8) / max(rows, 1), 162, TALL ? 196 : 186);
   const int TILE = 96;
@@ -1750,6 +1755,7 @@ static void gameOpen(int g) {
     case GAME_MINES: minesOpen(); break;
     case GAME_FOUR: fourOpen(); break;
     case GAME_CHESS: chessOpen(); break;
+    case GAME_BIMARU: bimaruOpen(); break;
   }
   render(true);
 }
@@ -1789,6 +1795,7 @@ static void drawGames() {
     case GAME_MINES: drawMines(); break;
     case GAME_FOUR: drawFour(); break;
     case GAME_CHESS: drawChess(); break;
+    case GAME_BIMARU: drawBimaru(); break;
     case GAME_DAILY: drawDaily(); break;
     default: drawLauncher(); break;
   }
@@ -1811,6 +1818,7 @@ static void gamesActivate(int id) {
     case GAME_MINES: return actMines(id);
     case GAME_FOUR: return actFour(id);
     case GAME_CHESS: return actChess(id);
+    case GAME_BIMARU: return actBimaru(id);
     case GAME_DAILY: return actDaily(id);
     default:
       if (id >= 0 && id < GAME_COUNT) gameOpen(id);
@@ -1864,6 +1872,7 @@ static void gamesOk() {
   if (gs->gGame == GAME_MINES && minesOk()) return;
   if (gs->gGame == GAME_FOUR && fourOk()) return;
   if (gs->gGame == GAME_CHESS && chessOk()) return;
+  if (gs->gGame == GAME_BIMARU && bimaruOk()) return;
   if (gs->gGame == GAME_DAILY && dailyOk()) return;
   for (int id : {ID_NEXT, ID_AGAIN, ID_PLAY, ID_OFFLINE, ID_NEW})  // an end screen: its main button
     if (gHas(id)) return gamesActivate(id);
@@ -1913,10 +1922,11 @@ static void gamesAiArrived(const String &say, const String &raw) {
 
 // game                  the launcher
 // game <n>              open game n (0 2048, 1 Memory, 2 Maths Quest, 3 Daily (Daily maths, Sudoku, Nonogram), 4 Quiz, 5 Adventure, 6 X and O, 7 Tutor,
-//                       8 Solitaire, 9 Mines, 10 Four in a Row, 11 Chess)
+//                       8 Solitaire, 9 Mines, 10 Four in a Row, 11 Chess, 12 Bimaru)
 // game peek             what's on the screen, as text: the board, the cards, the right answer
 // game right / wrong    answer the question on screen right (or wrong): Maths, Quiz; Memory: a pair (or a miss);
-//                       Sudoku: the next square's number (or a wrong one); Nonogram: the next square's mark (or the other)
+//                       Sudoku: the next square's number (or a wrong one); Nonogram: the next square's mark (or the other);
+//                       Bimaru: the next square's mark (or the other)
 // game slide <0-3>      2048: left, right, up, down
 // game pick <n>         press target n (a card, an answer, a choice, a level, a square)
 // game type <words>     Quiz or Adventure: <words> as if typed for "Your own theme" / "Your own idea"
@@ -1967,6 +1977,8 @@ static void gamesCommand(const String &arg) {
       fourPeek(s);
     } else if (gs->gGame == GAME_CHESS) {
       chessPeek(s);
+    } else if (gs->gGame == GAME_BIMARU) {
+      bimaruPeek(s);
     } else if (gs->gGame == GAME_DAILY) {
       dailyPeek(s);
     } else {
@@ -1987,6 +1999,7 @@ static void gamesCommand(const String &arg) {
   bool right = arg == "right";
   if (!right && arg != "wrong") return;
   if (gs->gGame == GAME_DAILY) return (void)dailyAnswer(right);
+  if (gs->gGame == GAME_BIMARU) return (void)bimaruAnswer(right);
   if (gs->gGame == GAME_MATHS && gs->mScreen == MS_PLAY) {
     for (int i = 0; i < 4; i++)
       if ((gs->mQ.options[i] == gs->mQ.answer) == right && !gs->mCrossed[i]) return mAnswer(i);

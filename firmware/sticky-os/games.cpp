@@ -13,9 +13,9 @@
 #include "recipes.h"  // aiText(), aiJsonObject()
 
 const char *const GAME_NAMES[GAME_COUNT] = {"2048", "Memory", "Maths Quest", "Daily", "Quiz", "Adventure", "X and O", "Tutor",
-                                           "Solitaire", "Mines", "Four in a Row", "Chess"};
+                                           "Solitaire", "Mines", "Four in a Row", "Chess", "Bimaru"};
 static const StrId GAME_STR[GAME_COUNT] = {S_G_2048, S_G_MEMORY, S_G_MATHS, S_G_DAILY_TILE, S_G_QUIZ, S_G_ADVENTURE, S_G_XO, S_G_TUTOR7,
-                                           S_G_SOLITAIRE, S_G_MINES, S_G_FOUR, S_G_CHESS};
+                                           S_G_SOLITAIRE, S_G_MINES, S_G_FOUR, S_G_CHESS, S_G_BIMARU};
 const char *gameName(int g) { return g >= 0 && g < GAME_COUNT ? T(GAME_STR[g]) : ""; }
 
 // ---------------------------------------------------------------- random numbers
@@ -168,6 +168,11 @@ void gamesBegin() {
              &p.minesBest[0], &p.minesBest[1], &p.minesBest[2]);
     else if (k == "four") sscanf(v.c_str(), "%d %d %d %d", &p.fourWins, &p.fourDraws, &p.fourLosses, &p.fourLevel);
     else if (k == "chess") sscanf(v.c_str(), "%d %d %d %d", &p.chessWins, &p.chessDraws, &p.chessLosses, &p.chessLevel);
+    else if (k == "bimaru")
+      // won x3, size, hard's bests x3 (the first puzzles were all hard), difficulty, easy's x3, medium's x3
+      sscanf(v.c_str(), "%d %d %d %d %d %d %d %d %d %d %d %d %d %d", &p.bimaruWon[0], &p.bimaruWon[1], &p.bimaruWon[2], &p.bimaruLevel,
+             &p.bimaruBest[2][0], &p.bimaruBest[2][1], &p.bimaruBest[2][2], &p.bimaruDiff, &p.bimaruBest[0][0], &p.bimaruBest[0][1],
+             &p.bimaruBest[0][2], &p.bimaruBest[1][0], &p.bimaruBest[1][1], &p.bimaruBest[1][2]);
     else if (k == "sudoku")
       sscanf(v.c_str(), "%ld %d %d %d %d %d", &p.sdkDay, &p.sdkStreak, &p.sdkBest[0], &p.sdkBest[1], &p.sdkBest[2], &p.sdkLevel);
     else if (k == "nonogram") sscanf(v.c_str(), "%ld %d %d %d %d", &p.nonDay, &p.nonStreak, &p.nonBest[0], &p.nonBest[1], &p.nonSize);
@@ -197,6 +202,8 @@ void gamesBegin() {
   store->progress.minesLevel = constrain(store->progress.minesLevel, 0, 2);
   store->progress.fourLevel = constrain(store->progress.fourLevel, 0, 2);
   store->progress.chessLevel = constrain(store->progress.chessLevel, 0, 2);
+  store->progress.bimaruLevel = constrain(store->progress.bimaruLevel, 0, 2);
+  store->progress.bimaruDiff = constrain(store->progress.bimaruDiff, 0, 2);
   store->progress.sdkLevel = constrain(store->progress.sdkLevel, 0, 2);
   store->progress.nonSize = constrain(store->progress.nonSize, 0, 1);
   {  // counts and bests from a damaged file: never negative (a negative best could never be beaten)
@@ -205,6 +212,10 @@ void gamesBegin() {
                    &p.chessDraws, &p.chessLosses})
       *v = max(*v, 0);
     for (int i = 0; i < 3; i++) p.minesWon[i] = max(p.minesWon[i], 0), p.minesBest[i] = max(p.minesBest[i], 0);
+    for (int i = 0; i < 3; i++) {
+      p.bimaruWon[i] = max(p.bimaruWon[i], 0);
+      for (int d = 0; d < 3; d++) p.bimaruBest[d][i] = max(p.bimaruBest[d][i], 0);
+    }
     for (int i = 0; i < 3; i++) p.sdkBest[i] = max(p.sdkBest[i], 0);
     p.sdkStreak = max(p.sdkStreak, 0);
     for (int i = 0; i < 2; i++) p.nonBest[i] = max(p.nonBest[i], 0);
@@ -264,6 +275,9 @@ void gamesSave() {
            p.fourWins, p.fourDraws, p.fourLosses, p.fourLevel, p.chessWins, p.chessDraws, p.chessLosses, p.chessLevel);
   f.printf("sudoku %ld %d %d %d %d %d\n", p.sdkDay, p.sdkStreak, p.sdkBest[0], p.sdkBest[1], p.sdkBest[2], p.sdkLevel);
   f.printf("nonogram %ld %d %d %d %d\n", p.nonDay, p.nonStreak, p.nonBest[0], p.nonBest[1], p.nonSize);
+  f.printf("bimaru %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", p.bimaruWon[0], p.bimaruWon[1], p.bimaruWon[2], p.bimaruLevel,
+           p.bimaruBest[2][0], p.bimaruBest[2][1], p.bimaruBest[2][2], p.bimaruDiff, p.bimaruBest[0][0], p.bimaruBest[0][1],
+           p.bimaruBest[0][2], p.bimaruBest[1][0], p.bimaruBest[1][1], p.bimaruBest[1][2]);
   f.close();
   f = LittleFS.open(PRACTICE, "w");
   if (f) {
@@ -299,6 +313,8 @@ void gamesDemo(bool on) {
   p.minesWon[0] = 7, p.minesWon[1] = 2, p.minesLost = 5, p.minesLevel = 1, p.minesBest[0] = 64, p.minesBest[1] = 241;
   p.fourWins = 6, p.fourDraws = 1, p.fourLosses = 4, p.fourLevel = 1;
   p.chessWins = 2, p.chessDraws = 1, p.chessLosses = 5, p.chessLevel = 0;
+  p.bimaruWon[0] = 5, p.bimaruWon[1] = 3, p.bimaruWon[2] = 1, p.bimaruLevel = 1, p.bimaruDiff = 1;
+  p.bimaruBest[0][0] = 41, p.bimaruBest[1][0] = 95, p.bimaruBest[1][1] = 318, p.bimaruBest[1][2] = 742, p.bimaruBest[2][1] = 655;
   time_t t = time(nullptr) - 86400;  // done yesterday: today's still to do, the streak alive
   struct tm d = *localtime(&t);
   p.dailyDay = (d.tm_year + 1900) * 10000L + (d.tm_mon + 1) * 100 + d.tm_mday;
