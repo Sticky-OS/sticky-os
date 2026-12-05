@@ -1,4 +1,5 @@
 #include "config.h"
+#include "qr.h"
 #include <Preferences.h>
 #include "esp_heap_caps.h"
 #ifndef CFG_HOST_TEST
@@ -37,6 +38,11 @@ static const CfgKey KEYS[] = {
   {"bus.stops",           "bus_stops",   CFG_STR,    false, CHK_TEXT,   0,    200,   "",                       "Bus stops, up to 2: ATCO codes or bustimes.org stop links"},
   {"bus.tapi_id",         "bus_tapi_id", CFG_STR,    false, CHK_TOKEN,  0,    64,    "",                       "TransportAPI app ID (NextBuses: stops outside London)"},
   {"bus.tapi_key",        "bus_tapi_key",CFG_STR,    true,  CHK_TOKEN,  0,    128,   "",                       "TransportAPI app key"},
+  {"qr.wifi_ssid",        "qr_wifi_ssid",CFG_STR,    false, CHK_TEXT,   0,    QR_WIFI_SSID_MAX, "",            "Guest WiFi network name (SSID)"},
+  {"qr.wifi_pass",        "qr_wifi_pass",CFG_STR,    true,  CHK_TEXT,   0,    QR_WIFI_PASS_MAX, "",            "Guest WiFi password"},
+  {"qr.wifi_auth",        "qr_wifi_auth",CFG_STR,    false, CHK_QRAUTH, 3,    6,     "WPA",                    "Guest WiFi security (WPA, WEP, nopass)"},
+  {"qr.wifi_hidden",      "qr_wifi_hid", CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Guest WiFi network is hidden"},
+  {"qr.cards",            "qr_cards",    CFG_STR,    false, CHK_QRCARDS,0,    1500,  "",                       "QR cards, up to 6, one a line: label | text or URL"},
   {"calendar.ics",      "cal_ics",     CFG_STR,    true,  CHK_ICS,    0,    1300,  "",                       "Calendar links (iCal), one a line: [label ]https://..."},
   {"influx.url",          "ifx_url",     CFG_STR,    false, CHK_URL,    0,    200,   "",                       "InfluxDB URL (calendar)"},
   {"influx.org",          "ifx_org",     CFG_STR,    false, CHK_TEXT,   0,    64,    "",                       "InfluxDB organisation"},
@@ -437,6 +443,17 @@ static bool checkString(const CfgKey &k, const String &v, String &err) {
       ok = false;
       for (const char *code : LANGUAGE_CODES) ok |= v == code;
       break;
+    case CHK_QRAUTH:
+      ok = qrValidWifiAuth(v.c_str());
+      break;
+    case CHK_QRCARDS: {
+      char buf[96];
+      if (!qrValidateCards(v.c_str(), buf, sizeof buf)) {
+        err = buf;
+        return false;
+      }
+      return true;
+    }
     case CHK_PEM: ok = v.startsWith("-----BEGIN CERTIFICATE-----") && v.indexOf("-----END CERTIFICATE-----") > 0 &&
                        validUtf8(v, true) && allChars(v, "+/=- \n\r"); break;
   }
@@ -470,7 +487,17 @@ static bool convert(const CfgKey &k, const pj::Val &v, String &text, std::vector
     case CFG_STR: {
       if (!pj::str(v, text)) return err = String(k.name) + ": expected a string", false;
       if (k.check == CHK_ICS) text = normalizeIcs(text);
-      return checkString(k, text, err);
+      if (!checkString(k, text, err)) return false;
+      if (k.check == CHK_QRCARDS && text.length()) {
+        size_t cap = text.length() + QR_MAX_CARDS + 2;
+        char *buf = (char *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!buf) buf = (char *)malloc(cap);
+        if (buf) {
+          if (qrNormalizeCards(text.c_str(), buf, cap)) text = buf;
+          free(buf);
+        }
+      }
+      return true;
     }
     case CFG_INT: {
       long n;

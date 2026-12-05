@@ -219,6 +219,11 @@ input:disabled { opacity: .55; }
 .ics-row input[type="text"] { flex: 0 1 10rem; min-width: 7rem; }
 .ics-row input:not([type="text"]) { flex: 1 1 16rem; }
 .ics-wrap { display: grid; gap: .5rem; }
+/* QR cards: a label and a URL or text a row */
+.qr-cards { display: grid; gap: .5rem; width: 100%; max-width: 44rem; }
+.qr-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.qr-row input:first-of-type { flex: 0 1 11rem; min-width: 7rem; }
+.qr-row input:last-of-type { flex: 1 1 18rem; max-width: none; }
 .ics-where summary { cursor: pointer; font-size: .9rem; }
 .ics-where ul { margin: .4rem 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .state { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; margin-right: .3rem; }

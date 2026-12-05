@@ -23,6 +23,8 @@ jobs:
         run: firmware/test/ics/run.sh
       - name: Bus app parsers (stops, TfL, NextBuses)
         run: firmware/test/bus/run.sh
+      - name: QR encoder, WiFi payload, and cards config
+        run: firmware/test/qr/run.sh
       - name: Translations
         run: firmware/test/i18n/run.sh
       - name: Books (readers, pager, library, fonts)

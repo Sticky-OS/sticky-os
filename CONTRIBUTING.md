@@ -38,10 +38,10 @@ without touching the board:
 
 | Command | Does |
 |---|---|
-| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
+| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus, 14 QR). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
 | `home`, `quick`, `ok`, `move <n>` | home screen, quick settings, the OK button, UP / DOWN |
-| `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos and Quote: full screen on or off). In Photos and Quote a single tap acts 0.35 s later, once no second one came |
-| `full` | which apps are full screen: `full: photos on/off, quote on/off, on screen yes/no` |
+| `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos, Quote and QR: full screen on or off). In Photos, Quote and QR a single tap acts 0.35 s later, once no second one came |
+| `full` | which apps are full screen: `full: photos on/off, quote on/off, qr on/off, on screen yes/no` |
 | `turn <0-4>` | rotation: 0 automatic, 1 landscape, 2 landscape flipped, 3 portrait, 4 portrait flipped |
 | `sleep`, `sleep preview` | deep sleep now, as Quick settings → Sleep now (the screen stays as it was, with a moon in the status bar); or draw that screen without sleeping, for `shot` |
 | `demo on` / `demo off` | made-up events, notes, town and network, for screenshots |
@@ -58,6 +58,7 @@ without touching the board:
 | `note ai <lines>` | applies `<lines>` to the Notes list as if the AI had answered them, `\|` between lines, e.g. `note ai TASK: Buy eggs\|TASK: Buy bread\|DONE: 1\|SAY: Added eggs and bread.` (numbers count from 1 in the order the items were added, as the AI sees the list, not the order shown). The new items get their *NEW* pill; in demo mode nothing is saved. Prints `note: <the SAY line>` |
 | `fetch <n>` | fetch now for app n (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does |
 | `bus`, `bus next` | the Bus app's stops: `bus: <n> stops, showing <i>; <n> NextBuses requests today`, then each stop's code, source, name, departures and age, its last error, and a line a departure (`bus:   214 20:22 live Highgate Village`); `next` switches to the other stop, as a tap does; `up` and `down` turn the later pages, as a swipe does. `demo on` shows a made-up stop |
+| `qr`, `qr next`, `qr prev`, `qr <n>`, `qr full` | the QR app's cards: `qr: <n> cards, showing <i>, full on/off`, then each card (Guest WiFi prints SSID and auth type only, never the password); `next`, `prev` and `<n>` (1-based) open and switch cards; `full` toggles full screen. `demo on` shows made-up cards |
 | `cal` | the Calendar's sources: InfluxDB and each link (its label and host, never the address), how many events, the last read (status, bytes, time, ETag) and why it failed |
 | `wifi scan` | Settings → WiFi → Add network (the network task scans) |
 | `hours <n>` | Weather: the hours of day n of the forecast (0 the first) |
@@ -107,6 +108,7 @@ What each section needs:
 |---|---|---|
 | Translations | every translation: ids, placeholders, plurals, letters the fonts can draw | `firmware/test/i18n/run.sh` |
 | Calendar | the iCalendar parser and repeating events | `firmware/test/ics/run.sh` |
+| QR codes | the QR encoder (V1–V10, RS syndromes), WiFi QR escaping, and QR cards config | `firmware/test/qr/run.sh` |
 | Books | the readers (EPUB, MOBI, AZW3, PDF), pages, library, fonts | `firmware/test/ebook/run.sh`, `firmware/test/ebook/fonts.sh` |
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them: Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
@@ -154,7 +156,7 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
 ## How the code is laid out
 
 - `firmware/sticky-os/sticky-os.ino`: the apps, the home screen, input and drawing.
-- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `notes.*` notes and
+- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `notes.*` notes and
   voice, and the network part of a recipe; `recipes.*` the recipe JSON (the
   schema the AI answers in, the defensive parser, the saved ones);
   `quotes.*` ZenQuotes, the built-in quotes and today's cache; `games.h` /

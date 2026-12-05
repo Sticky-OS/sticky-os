@@ -126,6 +126,7 @@
 #include "pins.h"
 #include "provcore.h"
 #include "provserial.h"
+#include "qr.h"
 #include "qrcode.h"
 #include "quotes.h"
 #include "recipes.h"
@@ -255,16 +256,16 @@ static Readings now;
 // "app <n>" uses them): a new app takes the next number, and APP_ORDER says
 // where it goes on the home screen.
 enum App { APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS, APP_CLAUDE, APP_SETTINGS, APP_ABOUT,
-           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_COUNT };
+           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_COUNT };
 // English, for the log; the screens use appName().
 static const char *const APP_NAMES[] = {"Clock", "Weather", "Calendar", "Notes", "Timer", "Photos", "Claude", "Settings", "About",
-                                        "Quote", "Recipes", "Games", "Books", "Bus"};
+                                        "Quote", "Recipes", "Games", "Books", "Bus", "QR"};
 static const StrId APP_LABELS[] = {S_APP_CLOCK, S_APP_WEATHER, S_APP_CALENDAR, S_APP_NOTES, S_APP_TIMER, S_APP_PHOTOS,
                                    S_APP_CLAUDE, S_APP_SETTINGS, S_APP_ABOUT, S_APP_QUOTE, S_APP_RECIPES, S_APP_GAMES, S_APP_BOOKS,
-                                   S_APP_BUS};
+                                   S_APP_BUS, S_APP_QR};
 #define appName(a) T(APP_LABELS[a])  // a macro: Arduino puts its prototypes above the first function
 static const int APP_ORDER[APP_COUNT] = {APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS,
-                                         APP_BOOKS, APP_BUS, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
+                                         APP_BOOKS, APP_BUS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
 
 // What fills the screen: the home screen, an app, the quick settings over
 // either, or the welcome screen of a board with no WiFi saved.
@@ -838,8 +839,20 @@ static void settingsLoad() {
     prefs.putUInt("hidden", settings.hidden);
     prefs.putBool("bus_shown", true);
   }
+  // QR starts hidden until Guest WiFi or a card is set: the first start after
+  // that shows it once (Settings can hide it again).
+  if (!prefs.getBool("qr_def", false)) {
+    if (!qrConfigured()) settings.hidden |= 1u << APP_QR;
+    prefs.putUInt("hidden", settings.hidden);
+    prefs.putBool("qr_def", true);
+  }
+  if (qrConfigured() && !prefs.getBool("qr_shown", false)) {
+    settings.hidden &= ~(1u << APP_QR);
+    prefs.putUInt("hidden", settings.hidden);
+    prefs.putBool("qr_shown", true);
+  }
   settings.gamesHidden = prefs.getUInt("ghidden", 0);
-  settings.fullScreen = prefs.getUInt("full", 0) & (1u << APP_PHOTOS | 1u << APP_QUOTE);
+  settings.fullScreen = prefs.getUInt("full", 0) & (1u << APP_PHOTOS | 1u << APP_QUOTE | 1u << APP_QR);
   settings.fullTried = prefs.getBool("fulltried", false);
 }
 
@@ -1029,11 +1042,11 @@ static void hourglassIcon(int x, int y) {  // 14 x 20
 static String fitted(const GFXfont *font, String s, int width);
 static int timerSecondsLeft() { return timerRunning ? max(0L, ((long)(timerRingsAt - millis()) + 999) / 1000) : 0; }
 
-// Full screen: Photos and Quote, after a double tap on the picture or the
-// words, leave out the status bar and their buttons; another double tap
-// brings them back. Kept per app (settings.fullScreen). Home is still a
+// Full screen: Photos, Quote and QR, after a double tap on the picture, the
+// words or the code, leave out the status bar and their buttons; another double
+// tap brings them back. Kept per app (settings.fullScreen). Home is still a
 // swipe up from the bottom edge, or UP and DOWN together.
-static bool fullScreenApp(int a) { return a == APP_PHOTOS || a == APP_QUOTE; }
+static bool fullScreenApp(int a) { return a == APP_PHOTOS || a == APP_QUOTE || a == APP_QR; }
 // Going to sleep: the screen stays as it was, with a small moon to say the
 // board is asleep (see deepSleep()). A full-screen photo gets its status bar
 // back for that: the four-grey picture would cover a badge.
@@ -3550,6 +3563,7 @@ static void appIcon(int a, int cx, int cy, int s) {
     case APP_GAMES: gamesFolderIcon(cx, cy, s * 135 / 100); break;  // a folder: four of its games, small
     case APP_BOOKS: booksIcon(cx, cy, s); break;
     case APP_BUS: busIcon(cx, cy, s, t); break;
+    case APP_QR: qrIcon(cx, cy, s, t); break;
     case APP_ABOUT: {
       ring(cx, cy, r, t);
       canvas->fillCircle(cx, cy - r * 45 / 100, t, INK);
@@ -5215,6 +5229,7 @@ static void render(bool full) {
       break;
     case APP_CLAUDE: xSemaphoreTake(dataLock, portMAX_DELAY); drawClaude(); xSemaphoreGive(dataLock); break;
     case APP_BUS: xSemaphoreTake(dataLock, portMAX_DELAY); drawBus(); xSemaphoreGive(dataLock); break;
+    case APP_QR: drawQrApp(); break;
     case APP_CALENDAR: xSemaphoreTake(dataLock, portMAX_DELAY); drawCalendar(); xSemaphoreGive(dataLock); break;
     case APP_NOTES: drawNotes(); break;
     case APP_SETTINGS: drawSettings(); break;
@@ -5885,6 +5900,7 @@ static void moveBy(int move) {
   if (screen == SCREEN_HOME) return homeMove(move);
   if (app == APP_GAMES) return gamesMove(move);  // as at home: the ring (2048: the tiles)
   if (app == APP_BOOKS) return booksMove(move);  // the pages, or the ring in the library
+  if (app == APP_QR && qrCardCount() > 1) return qrStep(move);  // multiple QR cards: previous / next card
   if (app == APP_NOTES && noteOpen >= 0 && !notesTyping) {
     noteStep(move);
     render(false);
@@ -5933,6 +5949,7 @@ static void swipe(int x0, int y0, int dx, int dy) {
   if (vertical && dy < 0 && y0 > H - 70) return goHome();
   if (app == APP_CALENDAR && calendarSwipe(dx, dy)) return;  // up / down: the agenda's pages
   if (app == APP_BUS && busSwipe(dx, dy)) return;            // up / down: later and earlier buses
+  if (app == APP_QR && qrSwipe(dx, dy)) return;              // next / previous QR card
   if (app == APP_WEATHER && hourlyDate) return hourlySwipe(dx, dy);  // a day's hours: sideways the next day
   if (app == APP_RECIPES && recipesSwipe(dx, dy)) return;
   if (app == APP_NOTES && notesTyping) return;            // typing: a sloppy tap mustn't change app
@@ -6022,6 +6039,11 @@ static void action() {  // OK, or a tap in the middle of the screen
   if (app == APP_RECIPES) return recipesAction();
   if (app == APP_GAMES) return gamesOk();
   if (app == APP_BOOKS) return booksOk();
+  if (app == APP_QR) {
+    if (qrCardCount() > 1) qrStep(1);
+    else render(true);
+    return;
+  }
   if (app == APP_BUS) busPage = 0;  // OK: back to now, and fetch
   readSensors();
   fetchFor(app, true);
@@ -6066,7 +6088,8 @@ static void tap(int x, int y) {
   if (screen == SCREEN_HOME) return homeTap(x, y);
   bool full = fullScreenOn();
   if (y < BAR_H + 10 && !full) return goHome();  // the status bar, with its house: home (full screen has none)
-  if (fullScreenApp(app) && !(app == APP_QUOTE && !full && onQuoteButton(x, y))) return contentTap(x, y);
+  if (fullScreenApp(app) && !(app == APP_QUOTE && !full && onQuoteButton(x, y)) && !(app == APP_QR && !full && onQrButton(x, y)))
+    return contentTap(x, y);
   if (app == APP_BOOKS) return booksTap(x, y);
   if (app == APP_TIMER) return timerTap(x, y);
   if (app == APP_SETTINGS && wifiTyping) return wifiTypeResult(keyboardTap(wifiKb, x, y));
@@ -6078,6 +6101,7 @@ static void tap(int x, int y) {
   if (app == APP_WEATHER && weatherTap(x, y)) return;  // a day: its hours
   if (app == APP_QUOTE) return quoteTap(x, y);
   if (app == APP_BUS) return busTap(x, y);
+  if (app == APP_QR) return qrTap(x, y);
   if (app == APP_RECIPES) return recipesTap(x, y);
   if (app == APP_GAMES) return gamesTap(x, y);
   if (app == APP_NOTES && notesTyping) return typedNoteTap(x, y);
@@ -6111,6 +6135,7 @@ static void setDemo(bool on) {
   recipesDemo(on);
   gamesDemo(on);
   busDemo(on);
+  qrDemo(on);
   if (!on) crossplayDemoEnded();
   if (recipeMode == RM_OPEN) recipeMode = RM_LIST;
   quoteReset();
@@ -6433,6 +6458,8 @@ static void devCommands() {
       gaugeDump();
     } else if (line == "bus" || line.startsWith("bus ")) {  // the Bus app's stops and what each last got (busapp.ino)
       busCommand(line.substring(3));
+    } else if (line == "qr" || line.startsWith("qr ")) {  // the QR app's cards (qrapp.ino; never prints WiFi passwords)
+      qrCommand(line.substring(2));
     } else if (line.startsWith("fetch ")) {  // fetch now for that app (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does
       fetchFor(constrain(line.substring(6).toInt(), 0, APP_COUNT - 1), true);
     } else if (line == "wifi scan") {  // Settings -> WiFi -> Add network: the network task scans
@@ -6533,8 +6560,9 @@ static void devCommands() {
         tap(line.substring(at, space).toInt(), line.substring(space + 1).toInt());
       }
     } else if (line == "full") {  // which apps are full screen
-      Serial.printf("full: photos %s, quote %s, on screen %s\n", settings.fullScreen >> APP_PHOTOS & 1 ? "on" : "off",
-                    settings.fullScreen >> APP_QUOTE & 1 ? "on" : "off", fullScreenOn() ? "yes" : "no");
+      Serial.printf("full: photos %s, quote %s, qr %s, on screen %s\n", settings.fullScreen >> APP_PHOTOS & 1 ? "on" : "off",
+                    settings.fullScreen >> APP_QUOTE & 1 ? "on" : "off", settings.fullScreen >> APP_QR & 1 ? "on" : "off",
+                    fullScreenOn() ? "yes" : "no");
     }
     line = "";
   }
@@ -6604,6 +6632,7 @@ void setup() {
   booksBegin();
   hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
   busBegin();
+  qrBegin();
   photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
   netBegin();  // before the network task: what both tasks read is loaded once, here
   if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
