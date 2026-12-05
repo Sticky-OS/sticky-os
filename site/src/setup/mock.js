@@ -60,6 +60,13 @@ const KEYS = [
   { key: 'update.url', type: 'string', secret: false, max_len: 200 },
   { key: 'quotes.online', type: 'bool', secret: false, default: true },
   { key: 'games.ai', type: 'bool', secret: false, default: true },
+  { key: 'refresh.interval', type: 'string', secret: false, default: 'off', max_len: 8,
+    options: ['off', '30m', '1h', '2h', '3h', '6h', 'daily'] },
+  { key: 'refresh.start_hour', type: 'int', secret: false, min: 0, max: 23, default: 7 },
+  { key: 'refresh.end_hour', type: 'int', secret: false, min: 0, max: 23, default: 22 },
+  { key: 'refresh.target', type: 'string', secret: false, default: 'weather', max_len: 20,
+    options: ['weather', 'weather_calendar'] },
+  { key: 'refresh.min_battery', type: 'int', secret: false, min: 5, max: 50, default: 15 },
 ];
 
 const AIR = [   // what the "scan" sees

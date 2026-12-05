@@ -16,9 +16,10 @@ Secure Connections, passkey shown on the screen).
 
 A key with a fixed set of values lists them as `options`: `device.language`
 (the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro"]`,
-and `set` refuses anything else (`device.language: not a valid value`). An
-older board has no `device.language`; the setup app then shows no
-Language step.
+`refresh.interval` has `["off","30m","1h","2h","3h","6h","daily"]`, and
+`refresh.target` has `["weather","weather_calendar"]`; `set` refuses anything
+else (`<key>: not a valid value`). An older board has no `device.language`
+(the setup app then shows no Language step) or `refresh.*` keys.
 
 `keys` never returns a secret's value. Two secret keys say a little about
 theirs: `wifi.networks` lists its `ssids`, and `calendar.ics` (the calendar

@@ -552,6 +552,8 @@ export const GROUPS = [
     blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
   { id: 'games', title: 'Games', prefixes: ['games'], optional: true,
     blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key above) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
+  { id: 'refresh', title: 'Background refresh', prefixes: ['refresh'], optional: true,
+    blurb: 'Wake silently while asleep to update the screen on a schedule, then go straight back to sleep. Off by default; also in Settings → Background refresh on the board.' },
   { id: 'update', title: 'Software updates', prefixes: ['update'], optional: true,
     blurb: 'New versions come from the project’s GitHub releases. The board checks once a day and shows when there is one; it installs them by itself only if you turn that on.' },
 ];
@@ -590,6 +592,17 @@ export const KEY_INFO = {
   'telemetry.enabled': { label: 'Send readings to my broker' },
   'quotes.online':     { label: 'Quotes from ZenQuotes', help: 'Once a day, and when you tap New quote, the board asks zenquotes.io for a quote. Without WiFi, or when ZenQuotes asks for a pause, the board’s own list stands in.' },
   'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an OpenAI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
+  'refresh.interval':  { label: 'Frequency', options: {
+    off: 'Off', '30m': 'Every 30 minutes', '1h': 'Every hour', '2h': 'Every 2 hours',
+    '3h': 'Every 3 hours', '6h': 'Every 6 hours', daily: 'Once a day',
+  }, help: 'How often the board wakes silently while asleep. Off by default. If WiFi fails, the gap doubles up to 6 hours until it connects again.' },
+  'refresh.start_hour': { label: 'Active from', type: 'hour', help: 'Start of the active refresh window (local time). In Once a day mode, this is the hour the board wakes.' },
+  'refresh.end_hour':  { label: 'Active until', type: 'hour', help: 'End of the active refresh window (local time). Quiet hours outside this range are skipped. Set equal to Active from for 24/7.' },
+  'refresh.target':    { label: 'What to refresh', options: {
+    weather: 'Weather only (Home and Weather, ~5 s wake)',
+    weather_calendar: 'Weather and calendar (also Calendar and Home events)',
+  }, help: 'Weather only is fastest and lightest on the battery. Weather and calendar also fetches your iCal links.' },
+  'refresh.min_battery': { label: 'Minimum battery (%)', help: 'Skip timer wakes when battery is below this percentage (5–50%). Ignored while on USB power.' },
   'update.auto':       { label: 'Install updates automatically', help: 'Off at first. On: only when the board is idle, on USB power or above half its battery, and never while a timer runs. Off: Settings → Software update shows when there is one, and Install puts it on.' },
   'update.url':        { label: 'Release feed URL', advanced: true, placeholder: 'empty: GitHub', help: 'For a fork: the address of a releases/latest JSON like GitHub’s. Leave it empty for the official releases.' },
 };
@@ -1533,11 +1546,15 @@ class App {
       const codes = Array.isArray(k.options) && k.options.length ? k.options : Object.keys(LANGUAGES);
       control = h('select', { id, lang: cur, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, e.target.value) },
         ...codes.map((o) => h('option', { value: o, lang: o, selected: o === cur }, languageName(o))));
-    }
-    else if (Array.isArray(k.options)) {
+    } else if (type === 'hour') {
+      const cur = Number(edit?.kind === 'set' ? edit.value : (k.value ?? 0));
+      control = h('select', { id, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, Number(e.target.value)) },
+        ...Array.from({ length: 24 }, (_, hr) => h('option', { value: String(hr), selected: hr === cur }, `${String(hr).padStart(2, '0')}:00`)));
+    } else if (Array.isArray(k.options)) {
       const cur = edit?.kind === 'set' ? edit.value : k.value;
+      const labels = info.options || {};
       control = h('select', { id, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, e.target.value) },
-        ...k.options.map((o) => h('option', { value: o, selected: o === cur }, String(o))));
+        ...k.options.map((o) => h('option', { value: o, selected: o === cur }, labels[o] || String(o))));
     } else if (type === 'pem') {
       const cur = edit?.kind === 'set' ? edit.value : (k.value ?? '');
       control = h('textarea.pem', { id, rows: 6, spellcheck: false, placeholder: info.placeholder || '', 'aria-describedby': describedBy, maxlength: k.max_len,

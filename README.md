@@ -63,7 +63,7 @@ The board itself: **<https://www.seeedstudio.com/sticky/>** (Seeed Studio)
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI key) |
 | Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels) |
 | Claude | Your weekly Claude Code usage, from your own MQTT broker |
-| Settings | Language, rotation, sound, sleep, WiFi, which apps show, software update |
+| Settings | Language, rotation, sound, sleep, background refresh, WiFi, which apps show, software update |
 | About | The project's website (with a QR code), source and videos; then firmware, memory, network, battery, sensors |
 
 Everything is described in the [guide](docs/guide.md).
@@ -228,7 +228,8 @@ core 3.3.11 and three libraries:
 flash layout, how updates and releases work. The setup protocol is in
 [docs/protocol.md](docs/protocol.md); the website and setup app are in
 `site/` (`node test/run.mjs` runs the setup app's tests); the calendar
-parser's tests run on your computer with `firmware/test/ics/run.sh`, and
+parser's tests run on your computer with `firmware/test/ics/run.sh`,
+the background refresh schedule's with `firmware/test/refresh/run.sh`, and
 the rules of Solitaire, Mines, Four in a Row, Chess and the daily Sudoku and Nonogram with
 `firmware/test/games/run.sh`.
 

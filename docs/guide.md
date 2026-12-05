@@ -109,6 +109,10 @@ then 1, 2, 4 and every 5 minutes.
 | `update.url` | The release feed, for a fork: a `releases/latest` JSON like GitHub's. Empty: GitHub. Must be https (plain `http://` only in a test build, see [development](development.md)) | none |
 | `quotes.online` | Quote of the Day from ZenQuotes (zenquotes.io); off: only the board's own list, and the board never asks ZenQuotes. Also a switch in Settings | on |
 | `games.ai` | Quiz and Adventure ask the AI (`notes.ai_model`, with the OpenAI key) for a quiz on any theme and each scene of a story; off: only their built-in questions and story, and nothing is sent. Also a switch in Settings (*AI in games*) | on |
+| `refresh.interval` | Silent timer-wake refresh while asleep: `off`, `30m`, `1h`, `2h`, `3h`, `6h` or `daily` (once a day at `refresh.start_hour`). Also in Settings → Background refresh on the board | `off` |
+| `refresh.start_hour`, `refresh.end_hour` | Active window for background refresh (`0` to `23`, local time). Quiet hours outside `[start_hour, end_hour)` are skipped; equal values mean 24/7 with no quiet hours, and `start_hour > end_hour` wraps overnight. In `daily` mode, `start_hour` is the wake hour | `7`, `22` |
+| `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar) | `weather` |
+| `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
 
 The board's own preferences (rotation, sound, temperature unit, sleep,
 hidden apps and games) stay in the board's Settings. *Erase settings* in the setup app
@@ -248,7 +252,7 @@ timer adds an hourglass and its minutes left when there is room.
 | Bus | The next buses at your stop, for Great Britain. A black card on top: the next bus's route, how many minutes until it comes (*Due* under a minute) and where it goes, the time it's due and the two after it. Beside it (under it, held upright) the stop's name and which way its buses go, then the rest of the departures: route, destination, minutes and clock time. Bold minutes are live; plain ones are the timetable's. The minutes count down by themselves. Swipe up for later buses from the timetable: the rest of today, then tomorrow, a page at a time with the day as a heading ("Later today", "Tomorrow, Wednesday 25 November"); swipe down for earlier, OK for now again. With two stops, tap the screen for the other one; with one, a tap or OK fetches now. The app starts hidden on the home screen and shows itself the first time the board starts with a stop set | London's stops (ATCO codes starting `490`): TfL's live arrivals (`api.tfl.gov.uk`, free, no key), every minute while the app is on screen. Other stops: NextBuses through TransportAPI (`transportapi.com`, your own free key: 30 requests a day), every 10 minutes while the app is on screen and by itself at most 24 times a day, so OK still works after that. Nothing is fetched while the app isn't on screen. The later pages: TfL's timetable of each route from the stop (`Line/<route>/Timetable/<stop>`), read once a day when you first swipe up; NextBuses' timetable (`stop_timetables`, the next 30 within 24 hours), a page at a time as you swipe (each one of the day's 30 requests) |
 | Games | A folder of twelve games (see Games below): 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku and a Nonogram of the day), Quiz, Adventure, X and O, Tutor, Solitaire, Mines, Four in a Row, Chess | The board; Quiz and Adventure also the model in `notes.ai_model` when there's a key, WiFi and `games.ai` is on. Progress in the board's flash (`/games.txt`, `/games-practice.txt`, today's sudoku and nonogram in `/daily.txt`) |
 | Claude | This week's Claude Code usage, all models and Fable alone, with reset times | Retained numbers under `claude.topic` on your MQTT broker: `…/seven_day/percent`, `…/seven_day/resets_at_unix`, `…/weekly_scoped/percent`, `…/age_seconds` |
-| Settings | Laid out like Android's: headings (Display, Sound and power, Connections, Apps, System), an icon, title and summary on each row. Tap a row with `>` for a page of choices (rotation, temperature, sleep on battery, which apps the home screen shows); tap a switch to turn it on or off; WiFi has the saved networks and adds new ones; *Connect to the setup app* starts Bluetooth setup | Kept in the board's flash |
+| Settings | Laid out like Android's: headings (Display, Sound and power, Connections, Apps, System), an icon, title and summary on each row. Tap a row with `>` for a page of choices (rotation, temperature, sleep on battery, background refresh, which apps the home screen shows); tap a switch to turn it on or off; WiFi has the saved networks and adds new ones; *Connect to the setup app* starts Bluetooth setup | Kept in the board's flash |
 | About | First, the project: the Sticky OS logo, that it's free, open-source firmware not made by or affiliated with Seeed Studio, and where it lives: the website (sticky-os.space.fast, with a QR code to scan), the source code (github.com/Sticky-OS/sticky-os) and the videos (youtube.com/@stickyosapp). Then, a page at a time: firmware, chip, memory, network, screen, touch, battery, sensors, card, uptime, in large type with each value under its label | The board itself; OK also prints it on the serial port |
 
 Controls inside an app:
@@ -341,7 +345,19 @@ Controls inside an app:
 - **Hold UP and DOWN for 2 seconds:** deep sleep. OK wakes it. The screen
   stays as it was (a quote, a photo, your list), with a small moon in the
   status bar, or in the top corner in full screen, to say the board is asleep
-  and the screen isn't updating.
+  and the screen isn't updating. The last forecast and located town stay in
+  RTC memory across sleep, so waking shows them at once.
+- **Background refresh while asleep** (Settings → Background refresh, or the
+  setup app's *Background refresh* section; off by default): when sleeping on
+  Home, Weather, or (with *Weather and calendar*) Calendar, the board sets a
+  timer wake alongside OK. On a timer wake there is no boot screen and no
+  beep: it joins WiFi with a tight timeout, fetches only the configured
+  target (no AI, OTA or telemetry), redraws the same screen with the moon, and
+  goes straight back to sleep. Quiet hours outside `[start_hour, end_hour)`
+  are skipped, failed wakes double their gap up to 6 hours and reset on
+  success, and wakes are skipped below `refresh.min_battery`% on battery
+  (USB power is always allowed). Pressing a button during a silent wake turns
+  it smoothly into a normal interactive wake.
 
 ## Games
 
@@ -529,6 +545,6 @@ from the full picture, at the exact size it's shown. So the browser does it
 and the board only copies bytes to the screen (a photo is on screen about
 1.7 s after the swipe, the four-grey refresh itself).
 
-Not done yet: waking on a timer to refresh while asleep, the board's
-clock chip (time comes from WiFi), and photo rotation from EXIF.
+Not done yet: the board's clock chip (time comes from WiFi), and photo
+rotation from EXIF.
 

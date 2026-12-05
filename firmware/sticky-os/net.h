@@ -54,6 +54,9 @@ void netBegin();
 // inRange: set true when some saved network answered at all (it is in
 // range, even if it refused), false when none was found.
 bool netConnect(bool *inRange = nullptr);
+// Faster join for silent timer wakes: tighter per-network and NTP waits,
+// and stops early when `abortFn()` returns true (e.g. a button was pressed).
+bool netConnectFast(uint32_t perNetMs = 6000, uint32_t ntpMs = 3000, bool (*abortFn)() = nullptr);
 bool netUp();
 int netBars();            // 0 (no link) to 4
 int rssiBars(int rssi);   // the same for a signal strength in dBm

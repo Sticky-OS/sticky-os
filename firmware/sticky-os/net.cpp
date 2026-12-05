@@ -11,6 +11,7 @@
 #include "i18n.h"
 #include "esp_heap_caps.h"
 #include "esp_mac.h"
+#include "esp_sleep.h"
 #include "esp_sntp.h"
 #include "letsencrypt_ca.h"
 #include "ota.h"
@@ -31,19 +32,38 @@ bool timeKnown() { return time(nullptr) > 1700000000; }
 // Without device.timezone the clock follows the weather's place: open-meteo
 // answers (timezone=auto) with that place's offset from UTC, and it's fetched
 // every 30 minutes, so a change to or from summer time shows within the hour.
+// Kept in RTC memory so deep-sleep wakes keep the local offset before WiFi.
 // Written and read on the network task only (and in setup, before it starts).
-static char autoTz[24];
+RTC_DATA_ATTR static char autoTz[24];
+RTC_DATA_ATTR static char rtcPlace[48], rtcLat[12], rtcLon[12];
+RTC_DATA_ATTR static bool rtcLocated;
+static bool rtcInited = false;
+
+static void initRtcOnce() {
+  if (rtcInited) return;
+  rtcInited = true;
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) {
+    autoTz[0] = 0;
+    rtcPlace[0] = rtcLat[0] = rtcLon[0] = 0;
+    rtcLocated = false;
+  }
+}
 
 static const char *timezoneNow() {
+  initRtcOnce();
   static String tz;  // setenv copies it, but configTzTime keeps the pointer
   tz = cfg::isSet("device.timezone") || !autoTz[0] ? cfg::str("device.timezone") : String(autoTz);
   return tz.c_str();
 }
 
 // The same choice as timezoneNow(), without touching the string the clock keeps a pointer to.
-String netTimezone() { return cfg::isSet("device.timezone") || !autoTz[0] ? cfg::str("device.timezone") : String(autoTz); }
+String netTimezone() {
+  initRtcOnce();
+  return cfg::isSet("device.timezone") || !autoTz[0] ? cfg::str("device.timezone") : String(autoTz);
+}
 
 void netApplyTimezone() {
+  initRtcOnce();
   setenv("TZ", timezoneNow(), 1);
   tzset();
 }
@@ -227,9 +247,12 @@ void netUnlockWifi() { xSemaphoreGive(wifiMutex); }
 // Waits for the link. Not cut short by a refusal: the driver tries again by
 // itself, and a first refusal is often only that (the router busy); after
 // the wait, lastReason says why it never worked.
-static bool waitJoined(uint32_t timeoutMs) {
+static bool waitJoined(uint32_t timeoutMs, bool (*abortFn)() = nullptr) {
   uint32_t start = millis();
-  while (!netUp() && millis() - start < timeoutMs) delay(50);
+  while (!netUp() && millis() - start < timeoutMs) {
+    if (abortFn && abortFn()) return false;
+    delay(50);
+  }
   return netUp();
 }
 
@@ -265,10 +288,11 @@ static bool notFound(uint8_t r) {
 
 // Each saved network in turn, the radio's lock held for one try at a time
 // (10 s at most) so the setup protocol's scan and test get in between.
-static bool connectEach(bool *inRange) {
+static bool connectEach(bool *inRange, uint32_t perNetMs = 10000, uint32_t ntpMs = 5000, bool (*abortFn)() = nullptr) {
   std::vector<WifiCred> nets = cfg::wifiNetworks();
   bool seen = false;
   for (const WifiCred &n : nets) {
+    if (abortFn && abortFn()) return false;
     if (!netLockWifi(5000)) break;  // the setup app is using the radio: the next round
     if (netUp()) {
       netUnlockWifi();
@@ -278,7 +302,7 @@ static bool connectEach(bool *inRange) {
     WiFi.mode(WIFI_STA);
     Serial.printf("wifi: trying %s\n", n.ssid.c_str());
     beginJoin(n.ssid, n.pass);
-    bool ok = waitJoined(10000);
+    bool ok = waitJoined(perNetMs, abortFn);
     if (ok) joined();
     else {
       if (lastReason && !notFound(lastReason)) seen = true;
@@ -287,9 +311,14 @@ static bool connectEach(bool *inRange) {
     netUnlockWifi();
     if (ok) {
       if (inRange) *inRange = true;
-      for (int i = 0; i < 50 && !timeKnown(); i++) delay(100);  // NTP, outside the lock
+      uint32_t ntpStart = millis();
+      while (!timeKnown() && millis() - ntpStart < ntpMs) {
+        if (abortFn && abortFn()) break;
+        delay(100);  // NTP, outside the lock
+      }
       return true;
     }
+    if (abortFn && abortFn()) return false;
     delay(100);
   }
   if (inRange) *inRange = seen;
@@ -301,6 +330,12 @@ bool netConnect(bool *inRange) {
   if (netUp()) return true;
   if (cfg::wifiNetworks().empty()) return false;
   return connectEach(inRange);
+}
+
+bool netConnectFast(uint32_t perNetMs, uint32_t ntpMs, bool (*abortFn)()) {
+  if (netUp()) return true;
+  if (cfg::wifiNetworks().empty()) return false;
+  return connectEach(nullptr, perNetMs, ntpMs, abortFn);
 }
 
 bool netReconnect() {
@@ -428,10 +463,17 @@ static int numbersAfter(const String &json, const char *key, int from, float *ou
 static char place[48], latitude[12], longitude[12];
 
 static void loadWhere() {
+  initRtcOnce();
   utf8Copy(place, cfg::str("weather.place").c_str(), sizeof place);
+  latitude[0] = longitude[0] = 0;
   if (cfg::isSet("weather.lat") && cfg::isSet("weather.lon")) {
     snprintf(latitude, sizeof latitude, "%.2f", cfg::real("weather.lat"));
     snprintf(longitude, sizeof longitude, "%.2f", cfg::real("weather.lon"));
+  }
+  if (cfg::flag("weather.locate") && rtcLocated && rtcLat[0] && rtcLon[0]) {
+    utf8Copy(place, rtcPlace, sizeof place);
+    strlcpy(latitude, rtcLat, sizeof latitude);
+    strlcpy(longitude, rtcLon, sizeof longitude);
   }
 }
 
@@ -489,6 +531,10 @@ bool weatherLocate() {
   strlcpy(latitude, la, sizeof latitude);
   strlcpy(longitude, lo, sizeof longitude);
   utf8Copy(place, city.c_str(), sizeof place);
+  strlcpy(rtcLat, la, sizeof rtcLat);
+  strlcpy(rtcLon, lo, sizeof rtcLon);
+  utf8Copy(rtcPlace, city.c_str(), sizeof rtcPlace);
+  rtcLocated = true;
   Serial.printf("weather: the address is in %s\n", place);
   return true;
 }
