@@ -984,7 +984,7 @@
 {S_NONO_HOW_CROSS, "Boş olduğunu bildiğin kareyi işaretlemek için dokun."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Otobüs"},
+{S_APP_BUS, "Otobüs UK"},
 {S_BUS_SETUP_TITLE, "Otobüs durağı"},
 {S_BUS_SETUP, "Otobüs, durağınızdaki sıradaki otobüsleri gösterir. Durağın kodu gerekir: duraktaki tabeladan ya da bustimes.org sayfasından."},
 {S_BUS_NEEDS_KEY, "Londra dışındaki duraklar saatlerini TransportAPI üzerinden NextBuses'tan alır. Bir TransportAPI anahtarı gerekir: günde 30 istek ücretsiz."},

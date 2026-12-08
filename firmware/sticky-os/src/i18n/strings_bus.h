@@ -1,6 +1,6 @@
 // The Bus app (busapp.ino; issue #22): the next buses at a stop. Ids S_BUS_*; see strings.h for the
 // format. "TfL", "TransportAPI" and "NextBuses" are names: they stay as they are in every language.
-S(S_APP_BUS, "Bus")  // the app's name: under its icon (12pt, ~180 px), the status bar
+S(S_APP_BUS, "Bus UK")  // the app's name: under its icon (12pt, ~180 px), the status bar
 S(S_BUS_SETUP_TITLE, "Bus stop")  // the setup card's title, bold 18pt
 S(S_BUS_SETUP, "Bus shows the next buses at your stop. It needs the stop's code, from the sign at the stop or its bustimes.org page.")
 S(S_BUS_NEEDS_KEY, "Stops outside London get their times from NextBuses, through TransportAPI. It needs a TransportAPI key: free for 30 requests a day.")

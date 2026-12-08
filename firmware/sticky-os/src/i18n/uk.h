@@ -991,7 +991,7 @@
 {S_BOOKS_TOTAL_PAGES, "Усього сторінок"},
 {S_BOOKS_LAST_7, "Останні 7 днів"},
 // Bus (busapp.ino)
-{S_APP_BUS, "Автобус"},
+{S_APP_BUS, "Автобус UK"},
 {S_BUS_SETUP_TITLE, "Зупинка"},
 {S_BUS_SETUP, "Автобус показує найближчі автобуси на вашій зупинці. Потрібен код зупинки: з її знака або зі сторінки на bustimes.org."},
 {S_BUS_NEEDS_KEY, "Розклад для зупинок поза Лондоном надходить від NextBuses через TransportAPI. Потрібен ключ TransportAPI: безкоштовно 30 запитів на день."},

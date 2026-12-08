@@ -59,7 +59,7 @@ The board itself: **<https://www.seeedstudio.com/sticky/>** (Seeed Studio)
 | Photos | Photos sent from the setup app, and JPEGs from a microSD card; double-tap for full screen |
 | Quote | Quote of the Day from ZenQuotes, or the board's own list offline; double-tap for full screen |
 | Books | An e-reader for the books on a microSD card: EPUB, MOBI and AZW3 without DRM, FB2, PDF (as text), plain text and HTML; a library with each book's page (cover, description, chapters, progress), justified serif pages in seven sizes, contents, bookmarks and reading statistics |
-| Bus | The next buses at one or two stops in Great Britain, counting down, and the timetable for the rest of today and tomorrow (swipe up): London's live from TfL (no key), elsewhere from NextBuses (a free TransportAPI key). Hidden until a stop is set |
+| Bus UK | The next buses at one or two stops in Great Britain, counting down, and the timetable for the rest of today and tomorrow (swipe up): London's live from TfL (no key), elsewhere from NextBuses (a free TransportAPI key). Hidden until a stop is set |
 | QR codes | A Guest WiFi QR code (password kept secret and never shown on screen) and up to six website, link or text QR cards; double-tap for full screen. Hidden until configured |
 | ClujBus | Cluj-Napoca's buses, trams and trolleybuses from the timetables in the firmware (no network or key): the departures of your favorite neighborhood for the next 20 minutes, all lines or each end's, or only your favorite lines; every neighborhood, and every line's own page. Romanian too. Live arrivals on the map: [clujbus.live](https://clujbus.live/en/) |
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI key) |

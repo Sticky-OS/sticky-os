@@ -986,7 +986,7 @@
 {S_NONO_HOW_CROSS, "Tocca una casella che sai vuota per segnarla con una croce."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Bus"},
+{S_APP_BUS, "Bus UK"},
 {S_BUS_SETUP_TITLE, "Fermata"},
 {S_BUS_SETUP, "Bus mostra i prossimi autobus alla tua fermata. Serve il codice della fermata, dal cartello alla fermata o dalla sua pagina su bustimes.org."},
 {S_BUS_NEEDS_KEY, "Le fermate fuori Londra prendono gli orari da NextBuses, tramite TransportAPI. Serve una chiave TransportAPI: gratis per 30 richieste al giorno."},

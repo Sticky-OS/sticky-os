@@ -986,7 +986,7 @@
 {S_NONO_HOW_CROSS, "Touche une case que tu sais vide pour la barrer."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Bus"},
+{S_APP_BUS, "Bus UK"},
 {S_BUS_SETUP_TITLE, "Arrêt de bus"},
 {S_BUS_SETUP, "Bus affiche les prochains bus à votre arrêt. Il lui faut le code de l'arrêt, sur le panneau de l'arrêt ou sa page bustimes.org."},
 {S_BUS_NEEDS_KEY, "Hors de Londres, les horaires viennent de NextBuses, via TransportAPI. Il faut une clé TransportAPI : gratuite pour 30 requêtes par jour."},
