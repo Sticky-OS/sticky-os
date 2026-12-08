@@ -523,3 +523,4 @@ S(S_KB_ABC, "ABC")  // the key back to the letters, ~110 px, bold 12pt (Russian:
 #include "strings_books.h"  // the Books app
 #include "strings_bus.h"  // the Bus app
 #include "strings_qr.h"   // the QR codes app
+#include "strings_clujbus.h"  // the ClujBus app

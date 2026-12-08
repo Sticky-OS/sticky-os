@@ -27,6 +27,8 @@ jobs:
         run: firmware/test/bus/run.sh
       - name: QR encoder, WiFi payload, and cards config
         run: firmware/test/qr/run.sh
+      - name: ClujBus (Romania's time, the 20 minute window, the timetables)
+        run: firmware/test/clujbus/run.sh
       - name: Translations
         run: firmware/test/i18n/run.sh
       - name: Books (readers, pager, library, fonts)

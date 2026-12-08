@@ -38,7 +38,7 @@ without touching the board:
 
 | Command | Does |
 |---|---|
-| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus, 14 QR). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
+| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus, 14 QR, 15 ClujBus). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
 | `home`, `quick`, `ok`, `move <n>` | home screen, quick settings, the OK button, UP / DOWN |
 | `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos, Quote and QR: full screen on or off). In Photos, Quote and QR a single tap acts 0.35 s later, once no second one came |
 | `full` | which apps are full screen: `full: photos on/off, quote on/off, qr on/off, on screen yes/no` |
@@ -59,6 +59,7 @@ without touching the board:
 | `fetch <n>` | fetch now for app n (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does |
 | `bus`, `bus next` | the Bus app's stops: `bus: <n> stops, showing <i>; <n> NextBuses requests today`, then each stop's code, source, name, departures and age, its last error, and a line a departure (`bus:   214 20:22 live Highgate Village`); `next` switches to the other stop, as a tap does; `up` and `down` turn the later pages, as a swipe does. `demo on` shows a made-up stop |
 | `qr`, `qr next`, `qr prev`, `qr <n>`, `qr full` | the QR app's cards: `qr: <n> cards, showing <i>, full on/off`, then each card (Guest WiFi prints SSID and auth type only, never the password); `next`, `prev` and `<n>` (1-based) open and switch cards; `full` toggles full screen. `demo on` shows made-up cards |
+| `clujbus` | the ClujBus app's state: its screen, the favourite neighborhood and lines, the direction, the time it uses (Cluj's, with where it came from) and the page, then the ids that can be tapped on screen. `clujbus pick <id>` presses one (1 refresh, 2 All, 3 Outbound, 4 Return, 5 favourite lines only, 6 Lines, 7 Neighborhoods, 8 back, 9 the header's star, 10 / 11 page back / next, 100 + n neighborhood n opens, 200 + n its star, 300 + n line n opens, 500 + n its star; the top of `clujbus.ino` has them), `clujbus up` and `down` turn the pages as a swipe does, `clujbus search <text>` sets the search of the Lines and Neighborhoods lists (`-` clears it) and redraws, and `clujbus search` prints the query and how many lines and neighborhoods match (ids 12 and 13 are the search field, which opens the keyboard, and its clear cross), `clujbus open home\|areas\|lines\|area <slug>\|line <label>` goes to a screen, `clujbus fav <slug\|none>` and `clujbus lines <labels\|none>` set the favorites (`clujbus fav andrei-muresanu`, `clujbus lines 32,32B`; they are kept, as the buttons keep them). `clujbus time <epoch\|off>`: test builds only (a `dev-*` version): the time to use instead of the clock, to check the 20 minutes' window and summer time. `demo on` shows Wednesday 2 December 2026, 08:50 in Cluj, with Andrei Mureșanu and line 32 as favorites, and puts yours back after |
 | `cal` | the Calendar's sources: InfluxDB and each link (its label and host, never the address), how many events, the last read (status, bytes, time, ETag) and why it failed |
 | `wifi scan` | Settings → WiFi → Add network (the network task scans) |
 | `hours <n>` | Weather: the hours of day n of the forecast (0 the first) |
@@ -114,6 +115,8 @@ What each section needs:
 | Books | the readers (EPUB, MOBI, AZW3, PDF), pages, library, fonts | `firmware/test/ebook/run.sh`, `firmware/test/ebook/fonts.sh` |
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them; Bimaru: puzzles at each size (a proper fleet, one solution by two solvers and a brute-force search), its play helpers; Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
+| Bus | the Bus app's stop codes and its TfL and NextBuses parsers | `firmware/test/bus/run.sh` |
+| ClujBus | Romania's time zone (summer time's boundaries), the 20 minute window (day types, midnight, 24:xx tails, the direction filter, line 21's swap), the lists' order, the generated timetables | `firmware/test/clujbus/run.sh` |
 | Setup app and site | the setup app against a simulated board, the pages | `node test/run.mjs` in `site/` |
 
 A change to logic that runs on the host (parsers, rules, maths, text) comes
@@ -196,6 +199,12 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
   the silent timer-wake schedule and backoff engine (plain C++, tested on a computer:
   `firmware/test/refresh/run.sh`); `card.*` the microSD
   card's mount, shared by Photos and Books.
+- ClujBus: `clujbus.ino` draws it and takes its taps (a tab, like `games.ino`). Under it, in plain C++ tested on a computer
+  (`firmware/test/clujbus/run.sh`): `clujbus_core.*` Europe/Bucharest time from UTC (the board's own time zone is not
+  Romania's), which departures fall in the next 20 minutes, the neighborhoods' lines and the lists' order, and
+  `clujbus_data.*` the timetables in flash, made by `firmware/tools/gen_clujbus.py <timetables.json>` (it records the day the
+  data was fetched and each day type's `valid_from`, and keeps terminus names whole and untranslated). Run the generator again
+  when the data is renewed.
 - The Books app: `books.ino` draws it and takes its taps (a third tab of the
   sketch, like `games.ino`). Under it, in plain C++ tested on a computer
   (`firmware/test/ebook/run.sh`; with real books, `BOOKS_DIR=~/books
