@@ -17,7 +17,7 @@
 
 // New games go at the end: Settings keeps hidden games as one bit each, by this number.
 enum GameId : uint8_t { GAME_2048, GAME_MEMORY, GAME_MATHS, GAME_DAILY, GAME_QUIZ, GAME_ADVENTURE, GAME_XO, GAME_TUTOR7,
-                        GAME_SOLITAIRE, GAME_MINES, GAME_FOUR, GAME_CHESS, GAME_COUNT };
+                        GAME_SOLITAIRE, GAME_MINES, GAME_FOUR, GAME_CHESS, GAME_BIMARU, GAME_COUNT };
 extern const char *const GAME_NAMES[GAME_COUNT];  // English, for the serial port's lines
 const char *gameName(int g);  // in the board's language, for the screen
 
@@ -48,6 +48,9 @@ struct GameProgress {
   int minesBest[3] = {};  // the quickest win per size, in seconds (0: none yet)
   int fourWins = 0, fourDraws = 0, fourLosses = 0, fourLevel = 1;  // level 0 easy .. 2 hard
   int chessWins = 0, chessDraws = 0, chessLosses = 0, chessLevel = 0;  // level 0 easy .. 2 hard
+  // Bimaru (games_bimaru.ino, bimarugrid.h): puzzles solved per size (0 6 x 6 .. 2 10 x 10), the quickest
+  // solve per difficulty (0 easy .. 2 hard) and size in seconds (0: none yet), the size and difficulty last played.
+  int bimaruWon[3] = {}, bimaruBest[3][3] = {}, bimaruLevel = 0, bimaruDiff = 1;
   // The Daily screen's Sudoku (games_sudoku.ino, sudokugrid.h; issue #18), in /games.txt:
   long sdkDay = 0;       // the last day a sudoku of the day was solved (any level)
   int sdkStreak = 0;     // days in a row, as of sdkDay
