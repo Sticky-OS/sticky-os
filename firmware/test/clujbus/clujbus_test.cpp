@@ -1,4 +1,4 @@
-// BusCluj's logic: Romania's time zone, the 20 minute window, the lists' order, and the generated data.
+// ClujBus's logic: Romania's time zone, the 20 minute window, the lists' order, and the generated data.
 // A port of the web prototype's tests (tests/logic.test.js) plus the boundaries of summer time.
 #include <stdio.h>
 #include <string.h>
@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "../../sticky-os/buscluj_core.h"
-#include "../../sticky-os/buscluj_data.h"
+#include "../../sticky-os/clujbus_core.h"
+#include "../../sticky-os/clujbus_data.h"
 
-using namespace buscluj;
+using namespace clujbus;
 
 static int passed, failed;
 static void chk(bool ok, const char *file, int line, const char *expr) {
@@ -437,6 +437,6 @@ int main() {
   testNames();
   testLayout();
   testSearch();
-  printf("buscluj: %d checks passed, %d failed\n", passed, failed);
+  printf("clujbus: %d checks passed, %d failed\n", passed, failed);
   return failed ? 1 : 0;
 }

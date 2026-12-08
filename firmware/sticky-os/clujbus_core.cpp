@@ -1,10 +1,10 @@
-#include "buscluj_core.h"
+#include "clujbus_core.h"
 
 #include <string.h>
 
 #include <algorithm>
 
-namespace buscluj {
+namespace clujbus {
 
 // Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
 static int64_t daysFromCivil(int y, int m, int d) {
@@ -282,4 +282,4 @@ int nameCmp(const char *a, const char *b) {
   return 0;
 }
 
-}  // namespace buscluj
+}  // namespace clujbus

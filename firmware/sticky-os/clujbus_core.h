@@ -1,12 +1,12 @@
-// BusCluj (buscluj.ino): Cluj-Napoca's buses, trams and trolleybuses from the
-// timetables in flash (buscluj_data.*, made by firmware/tools/gen_buscluj.py).
+// ClujBus (clujbus.ino): Cluj-Napoca's buses, trams and trolleybuses from the
+// timetables in flash (clujbus_data.*, made by firmware/tools/gen_clujbus.py).
 // This is the logic, plain C++ with no Arduino includes, tested on a computer
-// (firmware/test/buscluj/run.sh): Romania's time zone, which departures fall in
+// (firmware/test/clujbus/run.sh): Romania's time zone, which departures fall in
 // the next 20 minutes, and the lists' order.
 #pragma once
 #include <stdint.h>
 
-namespace buscluj {
+namespace clujbus {
 
 static const uint16_t NO_TIME = 0xFFFF;  // a cell that is not a time
 static const int WINDOW_MIN = 20;        // the next 20 minutes, both ends included
@@ -105,4 +105,4 @@ inline void favSet(uint8_t *bits, int i, bool on) {
   else bits[i >> 3] &= ~(1 << (i & 7));
 }
 
-}  // namespace buscluj
+}  // namespace clujbus

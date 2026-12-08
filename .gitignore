@@ -2,7 +2,7 @@
 firmware/sticky-os/build/
 firmware/test/ebook/build/
 firmware/test/bus/build/
-firmware/test/buscluj/build/
+firmware/test/clujbus/build/
 site/dist/
 node_modules/
 *.bin

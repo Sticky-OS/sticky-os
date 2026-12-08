@@ -1,7 +1,7 @@
-// The BusCluj app: Cluj-Napoca's buses, trams and trolleybuses, from the
-// timetables kept in flash (buscluj_data.*, made by firmware/tools/gen_buscluj.py)
-// and worked out by buscluj_core.* (plain C++, tested on a computer:
-// firmware/test/buscluj/run.sh). This tab draws it and takes the taps. No
+// The ClujBus app: Cluj-Napoca's buses, trams and trolleybuses, from the
+// timetables kept in flash (clujbus_data.*, made by firmware/tools/gen_clujbus.py)
+// and worked out by clujbus_core.* (plain C++, tested on a computer:
+// firmware/test/clujbus/run.sh). This tab draws it and takes the taps. No
 // network: the time comes from SNTP, and Romania's time zone is the core's own
 // (the board's TZ is not Bucharest). Nothing is fetched, so nothing is locked.
 //
@@ -17,7 +17,7 @@
 // The table's controls: All / Outbound / Return (Tur / Retur), and a star that
 // keeps only the favourite lines. Pages: Back / Next pills and vertical swipes.
 //
-// Targets, as `buscluj pick <id>` takes them (`buscluj` lists the ones on screen):
+// Targets, as `clujbus pick <id>` takes them (`clujbus` lists the ones on screen):
 //   1 refresh   2 All   3 Outbound   4 Return   5 favourite lines only
 //   6 Lines     7 Neighborhoods   8 back (a chevron)   9 the header's star
 //   10 page back   11 page next   12 the search field (opens the keyboard)   13 clear the search
@@ -45,7 +45,7 @@ static uint8_t bcDir;                          // 0 all, 1 tur, 2 retur
 static bool bcFavOnly;                         // only the favourite lines
 static int bcViewArea, bcViewLine;             // the neighbourhood / line opened from a list
 static int bcPage, bcPages = 1;                // the page on screen, and how many there are (as last drawn)
-static int64_t bcClock;                        // `buscluj time`: the epoch to use, 0: the clock
+static int64_t bcClock;                        // `clujbus time`: the epoch to use, 0: the clock
 static bool bcDemo;                            // demo mode: a fixed Wednesday 08:50, made-up favourites, nothing saved
 static uint8_t bcSavedArea = 255, bcSavedLines[bc::FAV_BYTES], bcSavedDir, bcSavedFavOnly;  // what NVS holds
 static uint8_t bcRealArea, bcRealLines[bc::FAV_BYTES], bcRealDir, bcRealFavOnly;            // the real ones, while demo mode is on
@@ -55,13 +55,13 @@ static bc::Window bcWin, bcWinB;
 static String bcQuery, bcFolded;               // the lists' search, as typed and as matched (lower case, no accents)
 static bool bcTyping;                          // the keyboard is up for the search
 static Keyboard bcKb;                          // its text; Done applies it, Cancel drops it
-static int bcRows;                             // rows on the page drawn last, for `buscluj`
+static int bcRows;                             // rows on the page drawn last, for `clujbus`
 struct BcHit { int16_t x, y, w, h, id; };
 static std::vector<BcHit> bcHits;              // what can be tapped on the screen drawn last
 
 // ---------------------------------------------------------------- state
 
-static void busClujBegin() {
+static void clujBusBegin() {
   bcDeps = (bc::Dep *)heap_caps_malloc(BC_CAP * sizeof(bc::Dep), MALLOC_CAP_SPIRAM);
   bcDepsB = (bc::Dep *)heap_caps_malloc(BC_CAP_B * sizeof(bc::Dep), MALLOC_CAP_SPIRAM);
   bcCap = bcDeps ? BC_CAP : 0, bcCapB = bcDepsB ? BC_CAP_B : 0;
@@ -84,7 +84,7 @@ static void bcSave() {
 }
 
 // Demo mode (screenshots): Wednesday 08:50, Andrei Muresanu and line 32 as favourites; the real ones come back after.
-static void busClujDemo(bool on) {
+static void clujBusDemo(bool on) {
   if (on == bcDemo) return;
   if (on) {
     bcRealArea = bcFavArea, memcpy(bcRealLines, bcFavLines, sizeof bcFavLines), bcRealDir = bcDir, bcRealFavOnly = bcFavOnly;
@@ -149,7 +149,7 @@ static void bcGo(int screenNext) {
   bcTyping = false;
   bcScreen = screenNext;
   bcPage = 0;
-  Serial.printf("buscluj: screen %s\n", BC_SCREENS[bcScreen]);
+  Serial.printf("clujbus: screen %s\n", BC_SCREENS[bcScreen]);
 }
 
 // ---------------------------------------------------------------- little pictures
@@ -479,7 +479,7 @@ static void bcDrawAreaScreen(int area, bool home) {
 // Home with no favourite: a star and a hint, and the two big buttons.
 static void bcDrawNoFavourite() {
   const int pad = 16;
-  text(pad, BODY_Y + 8 + 35, &FreeSansBold18pt7b, T(S_APP_BUSCLUJ));
+  text(pad, BODY_Y + 8 + 35, &FreeSansBold18pt7b, T(S_APP_CLUJBUS));
   int top = BODY_Y + 64, bh = 66, by = H - 12 - bh, mid = (top + by) / 2;
   bcStar(W / 2, mid - 40, TALL ? 54 : 44, false);
   auto lines = wrapped(&FreeSans18pt7b, T(S_BC_STAR_HINT), W - 2 * pad - 40);
@@ -707,7 +707,7 @@ static void bcDrawLine() {
 
 // ---------------------------------------------------------------- screen and input
 
-static void drawBusCluj() {
+static void drawClujBus() {
   bcHits.clear();
   bcRows = 0;
   if (bcTyping) return keyboardDraw(bcKb, BODY_Y + 4);
@@ -722,38 +722,38 @@ static void drawBusCluj() {
   }
 }
 
-static void busClujOpen() {
+static void clujBusOpen() {
   bcSetQuery("");
   bcTyping = false;
   bcScreen = BC_HOME, bcPage = 0;
-  Serial.printf("buscluj: screen %s\n", BC_SCREENS[bcScreen]);
+  Serial.printf("clujbus: screen %s\n", BC_SCREENS[bcScreen]);
 }
 
-// A button or row pressed, by its id (a tap, or `buscluj pick`). One redraw per action, none when nothing changed.
+// A button or row pressed, by its id (a tap, or `clujbus pick`). One redraw per action, none when nothing changed.
 static void bcPick(int id) {
   bool known = false;
   for (const BcHit &h : bcHits) known = known || h.id == id;
-  if (!known) return (void)Serial.printf("buscluj: pick %d is not on screen\n", id);
+  if (!known) return (void)Serial.printf("clujbus: pick %d is not on screen\n", id);
   if (id == BCP_REFRESH) return render(false);
   if (id == BCP_SEARCH) {  // the keyboard, with the query so far; Done applies what's typed
     keyboardBegin(bcKb, bcQuery, bcScreen == BC_LINES ? T(S_BC_LINES) : T(S_BC_AREAS), bcScreen == BC_LINES ? T(S_BC_SEARCH_LINE) : T(S_BC_SEARCH_AREA), 40);
     bcKb.plain = true, bcKb.shift = 0;
     bcTyping = true;
-    Serial.println("buscluj: search keyboard");
+    Serial.println("clujbus: search keyboard");
     return render(false);
   }
   if (id == BCP_CLEAR) {
     bcSetQuery("");
-    Serial.println("buscluj: search cleared");
+    Serial.println("clujbus: search cleared");
     return render(false);
   }
   if (id >= BCP_ALL && id <= BCP_RETUR) {
     if (bcDir == id - BCP_ALL) return;
     bcDir = id - BCP_ALL, bcPage = 0;
-    Serial.printf("buscluj: direction %s\n", bcDir == 0 ? "all" : bcDir == 1 ? "tur" : "retur");
+    Serial.printf("clujbus: direction %s\n", bcDir == 0 ? "all" : bcDir == 1 ? "tur" : "retur");
   } else if (id == BCP_FAVONLY) {
     bcFavOnly = !bcFavOnly, bcPage = 0;
-    Serial.printf("buscluj: favourite lines only %s\n", bcFavOnly ? "on" : "off");
+    Serial.printf("clujbus: favourite lines only %s\n", bcFavOnly ? "on" : "off");
   } else if (id == BCP_LINES) {
     bcGo(BC_LINES);
   } else if (id == BCP_AREAS) {
@@ -763,30 +763,30 @@ static void bcPick(int id) {
   } else if (id == BCP_STAR) {
     if (bcScreen == BC_AREA) {
       bcFavArea = bcFavArea == bcViewArea ? 255 : bcViewArea;
-      Serial.printf("buscluj: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
+      Serial.printf("clujbus: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
     } else if (bcScreen == BC_LINE) {
       bc::favSet(bcFavLines, bcViewLine, !bc::favHas(bcFavLines, bcViewLine));
-      Serial.printf("buscluj: line %s favourite %s\n", bc::DB.lines[bcViewLine].label, bc::favHas(bcFavLines, bcViewLine) ? "on" : "off");
+      Serial.printf("clujbus: line %s favourite %s\n", bc::DB.lines[bcViewLine].label, bc::favHas(bcFavLines, bcViewLine) ? "on" : "off");
     }
   } else if (id == BCP_PREV || id == BCP_NEXT) {
     bcPage = max(0, bcPage + (id == BCP_NEXT ? 1 : -1));
-    Serial.printf("buscluj: page %d of %d\n", min(bcPage + 1, bcPages), bcPages);
+    Serial.printf("clujbus: page %d of %d\n", min(bcPage + 1, bcPages), bcPages);
   } else if (id >= BCP_LINE_STAR) {
     int i = id - BCP_LINE_STAR;
     bc::favSet(bcFavLines, i, !bc::favHas(bcFavLines, i));
-    Serial.printf("buscluj: line %s favourite %s\n", bc::DB.lines[i].label, bc::favHas(bcFavLines, i) ? "on" : "off");
+    Serial.printf("clujbus: line %s favourite %s\n", bc::DB.lines[i].label, bc::favHas(bcFavLines, i) ? "on" : "off");
   } else if (id >= BCP_LINE) {
     bcViewLine = id - BCP_LINE;
     bcGo(BC_LINE);
-    Serial.printf("buscluj: line %s\n", bc::DB.lines[bcViewLine].label);
+    Serial.printf("clujbus: line %s\n", bc::DB.lines[bcViewLine].label);
   } else if (id >= BCP_AREA_STAR) {
     int a = id - BCP_AREA_STAR;
     bcFavArea = bcFavArea == a ? 255 : a;  // one favourite: this one replaces the last
-    Serial.printf("buscluj: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
+    Serial.printf("clujbus: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
   } else if (id >= BCP_AREA) {
     bcViewArea = id - BCP_AREA;
     bcGo(BC_AREA);
-    Serial.printf("buscluj: neighborhood %s\n", bc::AREAS[bcViewArea].slug);
+    Serial.printf("clujbus: neighborhood %s\n", bc::AREAS[bcViewArea].slug);
   }
   bcSave();
   render(false);
@@ -799,12 +799,12 @@ static void bcTypeResult(int r) {
   else if (r == KB_DONE) {
     bcTyping = false;
     bcSetQuery(bcKb.text);
-    Serial.printf("buscluj: search %d characters\n", (int)bcQuery.length());  // not the words themselves
+    Serial.printf("clujbus: search %d characters\n", (int)bcQuery.length());  // not the words themselves
   } else return;
   render(false);
 }
 
-static void busClujTap(int x, int y) {
+static void clujBusTap(int x, int y) {
   if (bcTyping) return bcTypeResult(keyboardTap(bcKb, x, y));
   int best = -1, bestDist = 1 << 20;
   for (const BcHit &h : bcHits) {  // the one under the finger, else the nearest within a finger's slack
@@ -815,29 +815,29 @@ static void busClujTap(int x, int y) {
 }
 
 // Up and down: the later and earlier pages. True when it was one.
-static bool busClujSwipe(int dx, int dy) {
+static bool clujBusSwipe(int dx, int dy) {
   if (bcTyping) return true;  // typing: a sloppy swipe mustn't change app
   if (abs(dx) >= abs(dy)) return false;
   int next = bcPage + (dy < 0 ? 1 : -1);
   if (next < 0 || next >= bcPages) return true;
   bcPage = next;
-  Serial.printf("buscluj: page %d of %d\n", bcPage + 1, bcPages);
+  Serial.printf("clujbus: page %d of %d\n", bcPage + 1, bcPages);
   render(false);
   return true;
 }
 
 // UP / DOWN turn the pages while there are some to turn; at the ends they change app as everywhere.
-static bool busClujMove(int move) {
+static bool clujBusMove(int move) {
   if (bcTyping) return true;
   int next = bcPage + (move > 0 ? 1 : -1);
   if (bcPages < 2 || next < 0 || next >= bcPages) return false;
   bcPage = next;
-  Serial.printf("buscluj: page %d of %d\n", bcPage + 1, bcPages);
+  Serial.printf("clujbus: page %d of %d\n", bcPage + 1, bcPages);
   render(false);
   return true;
 }
 
-static void busClujOk() {
+static void clujBusOk() {
   if (bcTyping) return bcTypeResult(KB_DONE);  // OK: Done
   render(true);
 }
@@ -848,40 +848,40 @@ static String bcTimeText() {
   if (!bcClockKnown()) return "clock not set";
   bc::Local l = bc::bucharest(bcNowUtc());
   char s[64];
-  snprintf(s, sizeof s, "%04d-%02d-%02d %02d:%02d Bucharest, %s", l.year, l.month, l.day, l.hour, l.minute, bcClock ? "set by buscluj time" : bcDemo ? "demo" : "clock");
+  snprintf(s, sizeof s, "%04d-%02d-%02d %02d:%02d Bucharest, %s", l.year, l.month, l.day, l.hour, l.minute, bcClock ? "set by clujbus time" : bcDemo ? "demo" : "clock");
   return s;
 }
 
-// The serial "buscluj" command: its state; or
-//   buscluj time <epoch|off>   the clock to use, test builds only (a dev-* version)
-//   buscluj pick <id>          press what has that id (see the top of this file)
-//   buscluj up | down          the page after / before
-//   buscluj search [<text>|-]  the lists' search (- clears), and how many match
-//   buscluj fav <slug|none>    the favourite neighborhood ("andrei-muresanu")
-//   buscluj lines <labels|none>  the favourite lines, "32,32B,21"
-//   buscluj open <home|areas|lines|area <slug>|line <label>>  a screen
+// The serial "clujbus" command: its state; or
+//   clujbus time <epoch|off>   the clock to use, test builds only (a dev-* version)
+//   clujbus pick <id>          press what has that id (see the top of this file)
+//   clujbus up | down          the page after / before
+//   clujbus search [<text>|-]  the lists' search (- clears), and how many match
+//   clujbus fav <slug|none>    the favourite neighborhood ("andrei-muresanu")
+//   clujbus lines <labels|none>  the favourite lines, "32,32B,21"
+//   clujbus open <home|areas|lines|area <slug>|line <label>>  a screen
 // Not static: sticky-os.ino calls it (the generated prototype).
-void busClujCommand(String args) {
+void clujBusCommand(String args) {
   args.trim();
   if (args.startsWith("time")) {
     String v = args.substring(4);
     v.trim();
-    if (strncmp(updVersion(), "dev-", 4) != 0) return (void)Serial.println("buscluj: time is for test builds only");
+    if (strncmp(updVersion(), "dev-", 4) != 0) return (void)Serial.println("clujbus: time is for test builds only");
     if (v == "off") bcClock = 0;
     else if (v.toInt() > 1700000000) bcClock = v.toInt();
-    else return (void)Serial.println("buscluj: time <epoch|off>");
-    Serial.printf("buscluj: time %s\n", bcTimeText().c_str());
-    if (screen == SCREEN_APP && app == APP_BUSCLUJ) render(false);
+    else return (void)Serial.println("clujbus: time <epoch|off>");
+    Serial.printf("clujbus: time %s\n", bcTimeText().c_str());
+    if (screen == SCREEN_APP && app == APP_CLUJBUS) render(false);
     return;
   }
-  bool shown = screen == SCREEN_APP && app == APP_BUSCLUJ;
+  bool shown = screen == SCREEN_APP && app == APP_CLUJBUS;
   if (args.startsWith("pick ")) {
     if (shown) bcPick(args.substring(5).toInt());
-    else Serial.println("buscluj: not on screen");
+    else Serial.println("clujbus: not on screen");
     return;
   }
   if (args == "up" || args == "down") {
-    if (shown) busClujSwipe(0, args == "up" ? -100 : 100);
+    if (shown) clujBusSwipe(0, args == "up" ? -100 : 100);
     return;
   }
   if (args == "search" || args.startsWith("search ")) {
@@ -891,7 +891,7 @@ void busClujCommand(String args) {
       bcSetQuery(v == "-" ? "" : v);
       if (shown) render(false);
     }
-    Serial.printf("buscluj: search \"%s\": %d of %d lines, %d of %d neighborhoods match\n", bcQuery.c_str(), bcLineCount(), bc::DB.nLines, bcAreaCount(),
+    Serial.printf("clujbus: search \"%s\": %d of %d lines, %d of %d neighborhoods match\n", bcQuery.c_str(), bcLineCount(), bc::DB.nLines, bcAreaCount(),
                   bc::AREA_COUNT);
     return;
   }
@@ -899,10 +899,10 @@ void busClujCommand(String args) {
     String v = args.substring(4);
     v.trim();
     int a = bcAreaBySlug(v.c_str());
-    if (v != "none" && a < 0) return (void)Serial.println("buscluj: no such neighborhood");
+    if (v != "none" && a < 0) return (void)Serial.println("clujbus: no such neighborhood");
     bcFavArea = a < 0 ? 255 : a;
     bcSave();
-    Serial.printf("buscluj: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
+    Serial.printf("clujbus: favourite neighborhood %s\n", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none");
     if (shown) render(false);
     return;
   }
@@ -915,13 +915,13 @@ void busClujCommand(String args) {
       strlcpy(buf, v.c_str(), sizeof buf);
       for (char *tok = strtok(buf, ", "); tok; tok = strtok(nullptr, ", ")) {
         int i = bcLineByLabel(tok);
-        if (i < 0) return (void)Serial.printf("buscluj: no such line %s\n", tok);
+        if (i < 0) return (void)Serial.printf("clujbus: no such line %s\n", tok);
         bc::favSet(bits, i, true);
       }
     }
     memcpy(bcFavLines, bits, sizeof bits);
     bcSave();
-    Serial.printf("buscluj: favourite lines set\n");
+    Serial.printf("clujbus: favourite lines set\n");
     if (shown) render(false);
     return;
   }
@@ -933,8 +933,8 @@ void busClujCommand(String args) {
     else if (v == "lines") bcGo(BC_LINES);
     else if (v.startsWith("area ") && bcAreaBySlug(v.c_str() + 5) >= 0) bcViewArea = bcAreaBySlug(v.c_str() + 5), bcGo(BC_AREA);
     else if (v.startsWith("line ") && bcLineByLabel(v.c_str() + 5) >= 0) bcViewLine = bcLineByLabel(v.c_str() + 5), bcGo(BC_LINE);
-    else return (void)Serial.println("buscluj: open home|areas|lines|area <slug>|line <label>");
-    screen = SCREEN_APP, app = APP_BUSCLUJ;
+    else return (void)Serial.println("clujbus: open home|areas|lines|area <slug>|line <label>");
+    screen = SCREEN_APP, app = APP_CLUJBUS;
     render(false);
     return;
   }
@@ -942,17 +942,17 @@ void busClujCommand(String args) {
   String fav = "none";
   for (int i = 0; i < bc::DB.nLines; i++)
     if (bc::favHas(bcFavLines, i)) fav = (fav == "none" ? "" : fav + ",") + bc::DB.lines[i].label;
-  Serial.printf("buscluj: screen %s%s, favourite neighborhood %s, favourite lines %s, direction %s, favourite lines only %s\n",
+  Serial.printf("clujbus: screen %s%s, favourite neighborhood %s, favourite lines %s, direction %s, favourite lines only %s\n",
                 BC_SCREENS[bcScreen], shown ? "" : " (not on screen)", bcFavArea < bc::AREA_COUNT ? bc::AREAS[bcFavArea].slug : "none", fav.c_str(),
                 bcDir == 0 ? "all" : bcDir == 1 ? "tur" : "retur", bcFavOnly ? "on" : "off");
-  Serial.printf("buscluj: time %s; page %d of %d, %d rows; %s\n", bcTimeText().c_str(), bcPage + 1, bcPages, bcRows, bcDemo ? "demo" : "not demo");
+  Serial.printf("clujbus: time %s; page %d of %d, %d rows; %s\n", bcTimeText().c_str(), bcPage + 1, bcPages, bcRows, bcDemo ? "demo" : "not demo");
   String ids;
   for (const BcHit &h : bcHits) ids += String(ids.length() ? " " : "") + h.id;
-  Serial.printf("buscluj: ids on screen: %s\n", ids.c_str());
+  Serial.printf("clujbus: ids on screen: %s\n", ids.c_str());
 }
 
 // The app's icon: a trolleybus from the front, its two poles up to the wire.
-static void busClujIcon(int cx, int cy, int s, int t) {
+static void clujBusIcon(int cx, int cy, int s, int t) {
   int w = s * 56 / 100, h = s * 62 / 100, x = cx - w / 2, y = cy - h / 2 + s / 12;
   for (int k = 0; k < t; k++) canvas->drawRoundRect(x + k, y + k, w - 2 * k, h - 2 * k, max(2, s / 9 - k), INK);
   int gx = x + t + 4, gw = w - 2 * (t + 4);

@@ -8,7 +8,7 @@ CI marks a pull request whose "Tests" or "How I tested it" section is empty as n
 ## Tests
 
 <!-- The suites you ran, and the tests you added or changed. If no test fits, say why
-(e.g. "drawing only; see the screenshots"). The suites: firmware/test/{i18n,ics,bus,buscluj,ebook,games,tutor7}/run.sh,
+(e.g. "drawing only; see the screenshots"). The suites: firmware/test/{i18n,ics,bus,clujbus,ebook,games,tutor7}/run.sh,
 firmware/test/ebook/fonts.sh, and `node test/run.mjs` in site/. -->
 
 ## How I tested it

@@ -1,5 +1,5 @@
 #!/bin/bash
-# BusCluj's logic and data (buscluj_core.cpp, buscluj_data.cpp), on this computer: ./run.sh
+# ClujBus's logic and data (clujbus_core.cpp, clujbus_data.cpp), on this computer: ./run.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
@@ -10,5 +10,5 @@ if ! echo '#include <new>' | "$CXX" -std=c++17 -x c++ -fsyntax-only - 2>/dev/nul
   SDK=$(xcrun --show-sdk-path 2>/dev/null || true)
   [ -n "$SDK" ] && FLAGS+=(-isysroot "$SDK" -I"$SDK/usr/include/c++/v1")
 fi
-"$CXX" "${FLAGS[@]}" -o build/buscluj_test buscluj_test.cpp ../../sticky-os/buscluj_core.cpp ../../sticky-os/buscluj_data.cpp
-./build/buscluj_test
+"$CXX" "${FLAGS[@]}" -o build/clujbus_test clujbus_test.cpp ../../sticky-os/clujbus_core.cpp ../../sticky-os/clujbus_data.cpp
+./build/clujbus_test

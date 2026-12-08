@@ -1,7 +1,7 @@
-// The BusCluj app (buscluj.ino): Cluj-Napoca's public transport timetables. Ids S_BC_* and S_APP_BUSCLUJ; see
-// strings.h for the format. "BusCluj" is the app's name: it stays as it is in every language. Line labels,
+// The ClujBus app (clujbus.ino): Cluj-Napoca's public transport timetables. Ids S_BC_* and S_APP_CLUJBUS; see
+// strings.h for the format. "ClujBus" is the app's name: it stays as it is in every language. Line labels,
 // terminus names and the lines' route names come from the timetables and are never translated.
-S(S_APP_BUSCLUJ, "BusCluj")  // the app's name: under its icon (12pt, ~180 px), the status bar, the title
+S(S_APP_CLUJBUS, "ClujBus")  // the app's name: under its icon (12pt, ~180 px), the status bar, the title
 S(S_BC_STATUS, "%s · Schedule · next 20 minutes")  // the time in Cluj, then what the table shows; 12pt, ~280 px (portrait: 480 - refresh icon)
 S(S_BC_ALL, "All")  // the segmented control over a table: both ends' departures; bold 12pt, ~90 px
 S(S_BC_TUR, "Outbound")  // departures from each line's first end (Tur)
