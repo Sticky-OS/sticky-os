@@ -15,7 +15,7 @@ notification one frame (`provframe.h`), encrypted and authenticated (LE
 Secure Connections, passkey shown on the screen).
 
 A key with a fixed set of values lists them as `options`: `device.language`
-(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro"]`,
+(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro","uk"]`,
 `refresh.interval` has `["off","30m","1h","2h","3h","6h","daily"]`, and
 `refresh.target` has `["weather","weather_calendar"]`; `set` refuses anything
 else (`<key>: not a valid value`). An older board has no `device.language`
