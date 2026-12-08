@@ -22,7 +22,7 @@ firmware.
 - **Notes and voice notes**: typed or spoken, sorted by AI (your own OpenAI key)
 - **E-reader**: EPUB, MOBI, AZW3 (without DRM), FB2, PDF (as text) and plain text from a microSD card
 - **E-paper photo frame**: photos in four greys, sent from the browser or read from microSD
-- **Clock, timer, quote of the day, recipes, and games**: 2048, Solitaire, Mines, Chess and more, and a daily Sudoku, the same puzzle on every board
+- **Clock, timer, quote of the day, recipes, and games**: 2048, Solitaire, Mines, Chess, Bimaru and more, and a daily Sudoku, the same puzzle on every board
 - **Eleven languages**; no account and no cloud; updates over WiFi that roll back if they fail
 
 It runs on the reTerminal Sticky (3.97", 800 x 480, ESP32-S3) only, not on
@@ -62,7 +62,7 @@ The board itself: **<https://www.seeedstudio.com/sticky/>** (Seeed Studio)
 | Bus | The next buses at one or two stops in Great Britain, counting down, and the timetable for the rest of today and tomorrow (swipe up): London's live from TfL (no key), elsewhere from NextBuses (a free TransportAPI key). Hidden until a stop is set |
 | QR codes | A Guest WiFi QR code (password kept secret and never shown on screen) and up to six website, link or text QR cards; double-tap for full screen. Hidden until configured |
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI key) |
-| Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels) |
+| Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels), Bimaru (battleship solitaire, three sizes, every puzzle with one solution) |
 | Claude | Your weekly Claude Code usage, from your own MQTT broker |
 | Settings | Language, rotation, sound, sleep, background refresh, WiFi, which apps show, software update |
 | About | The project's website (with a QR code), source and videos; then firmware, memory, network, battery, sensors |
