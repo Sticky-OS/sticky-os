@@ -986,7 +986,7 @@
 {S_NONO_HOW_CROSS, "Dotknij pola, które na pewno jest puste, by je skreślić."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Autobus"},
+{S_APP_BUS, "Autobus UK"},
 {S_BUS_SETUP_TITLE, "Przystanek"},
 {S_BUS_SETUP, "Autobus pokazuje najbliższe autobusy z twojego przystanku. Potrzebny jest kod przystanku, z tabliczki na przystanku albo z jego strony na bustimes.org."},
 {S_BUS_NEEDS_KEY, "Przystanki poza Londynem dostają rozkład z NextBuses, przez TransportAPI. Potrzebny jest klucz TransportAPI: 30 zapytań dziennie za darmo."},

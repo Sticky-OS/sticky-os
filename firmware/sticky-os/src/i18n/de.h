@@ -983,7 +983,7 @@
 {S_NONO_HOW_CROSS, "Tippe auf ein Feld, das leer bleibt, um es anzukreuzen."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Bus"},
+{S_APP_BUS, "Bus UK"},
 {S_BUS_SETUP_TITLE, "Haltestelle"},
 {S_BUS_SETUP, "Bus zeigt die nächsten Busse an Ihrer Haltestelle. Dafür braucht es den Code der Haltestelle, vom Schild an der Haltestelle oder von ihrer Seite auf bustimes.org."},
 {S_BUS_NEEDS_KEY, "Haltestellen außerhalb Londons bekommen ihre Zeiten von NextBuses, über TransportAPI. Dafür braucht es einen TransportAPI-Schlüssel: kostenlos für 30 Abfragen am Tag."},

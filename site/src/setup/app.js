@@ -544,7 +544,7 @@ export const GROUPS = [
     blurb: 'Optional. The gauge shows numbers you publish to your MQTT broker as retained messages.' },
   { id: 'calendar', title: 'Calendar', prefixes: ['calendar', 'influx'], optional: true,
     blurb: 'Optional. The Calendar app shows your calendars: paste their secret iCal links (Google, iCloud, Outlook). The board reads them every 30 minutes, straight from your calendar service. An InfluxDB bucket you keep filled works too; both are merged.' },
-  { id: 'bus', title: 'Bus stop', prefixes: ['bus'], optional: true,
+  { id: 'bus', title: 'Bus stop (Bus UK)', prefixes: ['bus'], optional: true,
     blurb: 'Optional, for Great Britain. The Bus app shows the next buses at one or two stops. London’s stops get live times from TfL, free and with no sign-up. Other stops get them from NextBuses, through TransportAPI: sign up at developer.transportapi.com for a free app ID and key (30 requests a day; the board asks only while the app is on screen).' },
   { id: 'qr', title: 'QR codes', prefixes: ['qr'], optional: true,
     blurb: 'Optional. Show a Guest WiFi QR code and up to six website, link or text QR cards on the board. The QR codes app stays hidden on the home screen until you add Guest WiFi or a card.' },

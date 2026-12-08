@@ -987,7 +987,7 @@
 {S_NONO_HOW_CROSS, "Toque numa casa que sabe estar vazia para a riscar."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Autocarro"},
+{S_APP_BUS, "Autocarro UK"},
 {S_BUS_SETUP_TITLE, "Paragem"},
 {S_BUS_SETUP, "Autocarro mostra os próximos autocarros da sua paragem. Precisa do código da paragem, da placa da paragem ou da página dela no bustimes.org."},
 {S_BUS_NEEDS_KEY, "As paragens fora de Londres recebem os horários do NextBuses, através da TransportAPI. Precisa de uma chave da TransportAPI: grátis para 30 pedidos por dia."},

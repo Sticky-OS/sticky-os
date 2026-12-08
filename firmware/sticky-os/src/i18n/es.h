@@ -986,7 +986,7 @@
 {S_NONO_HOW_CROSS, "Toca una casilla que sabes vacía para tacharla."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Bus"},
+{S_APP_BUS, "Bus UK"},
 {S_BUS_SETUP_TITLE, "Parada de bus"},
 {S_BUS_SETUP, "Bus muestra los próximos autobuses de tu parada. Necesita el código de la parada, del cartel de la parada o de su página en bustimes.org."},
 {S_BUS_NEEDS_KEY, "Las paradas fuera de Londres reciben sus horarios de NextBuses, a través de TransportAPI. Necesita una clave de TransportAPI: gratis para 30 consultas al día."},

@@ -1021,7 +1021,7 @@
 {S_NONO_HOW_CROSS, "Atinge un pătrat pe care știi că e gol ca să-l tai."},
 
 // Bus (busapp.ino)
-{S_APP_BUS, "Autobuz"},
+{S_APP_BUS, "Autobuz UK"},
 {S_BUS_SETUP_TITLE, "Stație de autobuz"},
 {S_BUS_SETUP, "Autobuz arată următoarele autobuze din stația dumneavoastră. Are nevoie de codul stației, de pe indicatorul din stație sau de pe pagina ei de pe bustimes.org."},
 {S_BUS_NEEDS_KEY, "Stațiile din afara Londrei își iau orele de la NextBuses, prin TransportAPI. E nevoie de o cheie TransportAPI: gratuită pentru 30 de cereri pe zi."},
