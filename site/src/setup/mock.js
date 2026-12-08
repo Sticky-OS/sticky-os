@@ -26,7 +26,7 @@ const KEYS = [
   // wifi.networks is secret: "keys" lists its SSIDs (ssids), never a value.
   { key: 'wifi.networks', type: 'wifi_list', secret: true, max_items: 5 },
   { key: 'device.language', type: 'string', secret: false, default: 'en', max_len: 5,
-    options: ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro'] },
+    options: ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro', 'uk'] },
   { key: 'device.name', type: 'string', secret: false, max_len: 24 },
   { key: 'device.timezone', type: 'string', secret: false, default: 'UTC0', max_len: 64 },
   { key: 'weather.locate', type: 'bool', secret: false, default: true },
@@ -49,6 +49,11 @@ const KEYS = [
   { key: 'bus.stops', type: 'string', secret: false, max_len: 200 },
   { key: 'bus.tapi_id', type: 'string', secret: false, max_len: 64 },
   { key: 'bus.tapi_key', type: 'string', secret: true, max_len: 128 },
+  { key: 'qr.wifi_ssid', type: 'string', secret: false, max_len: 32 },
+  { key: 'qr.wifi_pass', type: 'string', secret: true, max_len: 64 },
+  { key: 'qr.wifi_auth', type: 'string', secret: false, default: 'WPA', max_len: 6, options: ['WPA', 'WEP', 'nopass'] },
+  { key: 'qr.wifi_hidden', type: 'bool', secret: false, default: false },
+  { key: 'qr.cards', type: 'string', secret: false, max_len: 1500, max_items: 6 },
   // calendar.ics is secret (the links hold private tokens): "keys" lists only their labels.
   { key: 'calendar.ics', type: 'string', secret: true, max_len: 1300, max_items: 3 },
   { key: 'influx.url', type: 'string', secret: false, max_len: 200 },
@@ -60,6 +65,13 @@ const KEYS = [
   { key: 'update.url', type: 'string', secret: false, max_len: 200 },
   { key: 'quotes.online', type: 'bool', secret: false, default: true },
   { key: 'games.ai', type: 'bool', secret: false, default: true },
+  { key: 'refresh.interval', type: 'string', secret: false, default: 'off', max_len: 8,
+    options: ['off', '30m', '1h', '2h', '3h', '6h', 'daily'] },
+  { key: 'refresh.start_hour', type: 'int', secret: false, min: 0, max: 23, default: 7 },
+  { key: 'refresh.end_hour', type: 'int', secret: false, min: 0, max: 23, default: 22 },
+  { key: 'refresh.target', type: 'string', secret: false, default: 'weather', max_len: 20,
+    options: ['weather', 'weather_calendar'] },
+  { key: 'refresh.min_battery', type: 'int', secret: false, min: 5, max: 50, default: 15 },
 ];
 
 const AIR = [   // what the "scan" sees
@@ -361,6 +373,21 @@ export class MockDevice {
         if (te.encode(l.label).length > 24) throw new Error('calendar.ics: a label is at most 24 characters, on one line');
       }
       return links.map((l) => (l.label ? `${l.label} ${l.url}` : l.url)).join('\n');
+    }
+    if (k.key === 'qr.cards') {
+      const lines = String(v || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length > k.max_items) throw new Error(`qr.cards: at most ${k.max_items} cards`);
+      const out = [];
+      for (const l of lines) {
+        const bar = l.indexOf('|');
+        const label = bar < 0 ? '' : l.slice(0, bar).trim();
+        const payload = (bar < 0 ? l : l.slice(bar + 1)).trim();
+        if (te.encode(label).length > 32 || /[\x00-\x1f\x7f]/.test(label)) throw new Error('qr.cards: a label is at most 32 bytes, on one line');
+        if (!payload) throw new Error('qr.cards: each card needs a URL or text after |');
+        if (te.encode(payload).length > 200 || /[\x00-\x1f\x7f]/.test(payload)) throw new Error('qr.cards: text or URL is 1..200 bytes, on one line');
+        out.push(label || payload.includes('|') ? `${label}|${payload}` : payload);
+      }
+      return out.join('\n');
     }
     if (k.key === 'openai.api_key' && v && !v.startsWith('sk-')) throw new Error("that doesn't look like an OpenAI key (they start with sk-)");
     if (k.key === 'device.timezone' && !/^[<A-Za-z]/.test(v)) throw new Error('not a POSIX TZ string');

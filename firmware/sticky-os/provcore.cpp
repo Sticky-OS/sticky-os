@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "config.h"
 #include "provjson.h"
+#include "qr.h"
 
 void logf(const char *fmt, ...);
 
@@ -86,6 +87,24 @@ static String keysJson() {
       s += ",\"options\":[";
       for (int j = 0; j < LANGUAGE_COUNT; j++) s += String(j ? "," : "") + "\"" + LANGUAGE_CODES[j] + "\"";
       s += "]";
+    }
+    if (k.check == CHK_REFRESH_INT) {
+      s += ",\"options\":[";
+      for (int j = 0; j < REFRESH_INTERVAL_COUNT; j++) s += String(j ? "," : "") + "\"" + REFRESH_INTERVALS[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_REFRESH_TGT) {
+      s += ",\"options\":[";
+      for (int j = 0; j < REFRESH_TARGET_COUNT; j++) s += String(j ? "," : "") + "\"" + REFRESH_TARGETS[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_QRAUTH) {
+      s += ",\"options\":[";
+      for (int j = 0; j < QR_AUTH_COUNT; j++) s += String(j ? "," : "") + "\"" + QR_AUTH_CODES[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_QRCARDS) {
+      s += String(",\"max_items\":") + QR_MAX_CARDS;
     }
     if (k.check == CHK_ICS) {  // the links are secret; how many there are and their labels aren't
       s += String(",\"max_items\":") + cfg::MAX_ICS + ",\"labels\":[";

@@ -305,12 +305,32 @@ struct ZoneSub {
   TzRule r;
   int64_t untilDay;  // NO_DAY: none
 };
+// A VTIMEZONE being read. Its STANDARD / DAYLIGHT parts aren't kept: iCloud
+// writes a zone's whole history, oldest first (America/New_York is 17 parts
+// and the rules in force come last), so each part is weighed as it ends and
+// only the ones endZone() can use are held.
 struct ZoneBuild {
   char name[64];
-  ZoneSub subs[12];
-  int n;
+  int n;  // parts seen
+  ZoneSub first;         // the first part
+  ZoneSub std, dst;      // the latest STANDARD / DAYLIGHT with a yearly rule still running
+  ZoneSub last;          // the latest part that has started, or does within about a year
+  ZoneSub in;            // the latest part that has started
+  bool hasStd, hasDst, hasLast, hasIn;
   ZoneSub cur;
+  void reset() { name[0] = 0, n = 0, hasStd = hasDst = hasLast = hasIn = false; }
+  void keep(const ZoneSub &s, int64_t now);
 };
+
+void ZoneBuild::keep(const ZoneSub &s, int64_t now) {  // now: a day
+  if (!n++) first = s;
+  if (s.start.day <= now + 400 && (!hasLast || s.start.day > last.start.day)) last = s, hasLast = true;
+  if (s.start.day <= now && (!hasIn || s.start.day > in.start.day)) in = s, hasIn = true;
+  if (!s.rule || (s.untilDay != NO_DAY && s.untilDay < now) || s.start.day > now + 400) return;
+  ZoneSub &b = s.daylight ? dst : std;
+  bool &has = s.daylight ? hasDst : hasStd;
+  if (!has || s.start.day > b.start.day) b = s, has = true;
+}
 
 struct OvKey {
   uint64_t uid;
@@ -629,7 +649,7 @@ void Parser::property(char *name, char *params, char *value) {
       cur->exFirst = (uint32_t)exdates.size();
     } else if (where == 0 && !strcasecmp(value, "VTIMEZONE")) {
       where = 2, depth = 0;
-      zb->name[0] = 0, zb->n = 0;
+      zb->reset();
     } else if (where == 2 && depth == 0 && (!strcasecmp(value, "STANDARD") || !strcasecmp(value, "DAYLIGHT"))) {
       where = !strcasecmp(value, "DAYLIGHT") ? 4 : 3;
       zb->cur = ZoneSub();
@@ -646,7 +666,7 @@ void Parser::property(char *name, char *params, char *value) {
     if (where && depth) depth--;
     else if (where == 1 && !strcasecmp(value, "VEVENT")) endEvent(), where = 0;
     else if ((where == 3 || where == 4) && (!strcasecmp(value, "STANDARD") || !strcasecmp(value, "DAYLIGHT"))) {
-      if (zb->n < 12) zb->subs[zb->n++] = zb->cur;
+      zb->keep(zb->cur, floorDiv(opt.from, 86400));
       where = 2;
     } else if (where == 2 && !strcasecmp(value, "VTIMEZONE")) endZone(), where = 0;
     return;
@@ -723,31 +743,17 @@ void Parser::property(char *name, char *params, char *value) {
 // yearly rule still running (the latest such), else the offset last taken.
 void Parser::endZone() {
   if (!zb->name[0] || !zb->n) return;
-  int64_t now = floorDiv(opt.from, 86400);
-  const ZoneSub *bestStd = nullptr, *bestDst = nullptr, *last = nullptr;
-  for (int i = 0; i < zb->n; i++) {
-    const ZoneSub &s = zb->subs[i];
-    if (s.start.day <= now + 400 && (!last || s.start.day > last->start.day)) last = &s;
-    if (!s.rule || (s.untilDay != NO_DAY && s.untilDay < now) || s.start.day > now + 400) continue;
-    const ZoneSub *&b = s.daylight ? bestDst : bestStd;
-    if (!b || s.start.day > b->start.day) b = &s;
-  }
   Tz z;
-  if (bestStd && bestDst) {
+  if (zb->hasStd && zb->hasDst) {
     z.dst = true;
-    z.stdOff = bestStd->to;
-    z.dstOff = bestDst->to;
-    z.start = bestDst->r;
-    z.end = bestStd->r;
+    z.stdOff = zb->std.to;
+    z.dstOff = zb->dst.to;
+    z.start = zb->dst.r;
+    z.end = zb->std.r;
   } else {
     // No summer time now: the offset in force (the latest change that has happened)
-    const ZoneSub *in = nullptr;
-    for (int i = 0; i < zb->n; i++) {
-      const ZoneSub &s = zb->subs[i];
-      if (s.start.day <= now && (!in || s.start.day > in->start.day)) in = &s;
-    }
-    if (!in) in = last ? last : &zb->subs[0];
-    z.stdOff = z.dstOff = in->to;
+    const ZoneSub &in = zb->hasIn ? zb->in : zb->hasLast ? zb->last : zb->first;
+    z.stdOff = z.dstOff = in.to;
   }
   int ref = zoneRef(zb->name);
   if (ref < 0) return;

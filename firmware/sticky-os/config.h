@@ -34,12 +34,25 @@ enum CfgCheck : uint8_t {
   CHK_PEM,     // -----BEGIN CERTIFICATE----- ... (ASCII, newlines allowed)
   CHK_ICS,     // calendar links: up to 3 lines, "[label ]https://..." (webcal:// is taken as https://)
   CHK_LANG,    // one of LANGUAGE_CODES: the board's language (i18n.h)
+  CHK_REFRESH_INT,  // one of REFRESH_INTERVALS: background refresh frequency while asleep
+  CHK_REFRESH_TGT,  // one of REFRESH_TARGETS: what background refresh updates
+  CHK_QRAUTH,  // one of QR_AUTH_CODES: Guest WiFi QR security (WPA, WEP, nopass)
+  CHK_QRCARDS, // QR cards: up to 6 lines, "[label |]payload"
 };
 
 // The languages device.language takes (i18n.h's LANGS, in the same order;
 // the setup app lists them as the key's "options").
-static const char *const LANGUAGE_CODES[] = {"en", "es", "pt", "fr", "de", "it", "ru", "tr", "pl", "ro"};
+static const char *const LANGUAGE_CODES[] = {"en", "es", "pt", "fr", "de", "it", "ru", "tr", "pl", "ro", "uk"};
 static const int LANGUAGE_COUNT = sizeof(LANGUAGE_CODES) / sizeof(LANGUAGE_CODES[0]);
+
+// Background refresh choices (refresh.interval and refresh.target).
+static const char *const REFRESH_INTERVALS[] = {"off", "30m", "1h", "2h", "3h", "6h", "daily"};
+static const int REFRESH_INTERVAL_COUNT = sizeof(REFRESH_INTERVALS) / sizeof(REFRESH_INTERVALS[0]);
+static const char *const REFRESH_TARGETS[] = {"weather", "weather_calendar"};
+static const int REFRESH_TARGET_COUNT = sizeof(REFRESH_TARGETS) / sizeof(REFRESH_TARGETS[0]);
+// The security types qr.wifi_auth takes (ZXing WiFi QR spec).
+static const char *const QR_AUTH_CODES[] = {"WPA", "WEP", "nopass"};
+static const int QR_AUTH_COUNT = sizeof(QR_AUTH_CODES) / sizeof(QR_AUTH_CODES[0]);
 
 struct CfgKey {
   const char *name;   // protocol name, "mqtt.host"

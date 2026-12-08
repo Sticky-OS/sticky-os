@@ -10,6 +10,7 @@ import {
   FRAME_LARGE, FRAME_SMALL, UUIDS, NAME_PREFIX, PROTOCOL, TIMEZONES, zoneForPosix, looksLikePosixTz,
   SerialTransport, SERIAL_FILTERS, WCH_VID, ESPRESSIF_VID, reconnectAfterRestart,
   wifiFromKey, wifiSetValue, normalizeKey, commitRestarts, GROUPS, KEY_INFO, icsSetValue, icsLabels, ICS_MAX, groupOf,
+  qrCardsFromValue, qrCardsSetValue, QR_CARDS_MAX, QR_AUTH_LABELS,
   ESSENTIALS, LANGUAGES, languageName, browserLanguage,
   toGrey, resample, adjust, dither4, pack2, unpack2, cropFor, fitSize, buildPhoto, photoFile, parsePhotoHead, photoTitle, titleFromName,
   uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
@@ -152,25 +153,25 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   const raw = JSON.stringify(keys);
   assert.ok(!raw.includes('SECRET') && !raw.includes('hunter2'), 'no secret value in the key list');
   const groups = groupKeys(keys.map(normalizeKey));
-  assert.deepEqual(groups.map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice', 'mqtt', 'claude', 'calendar', 'bus', 'telemetry', 'quotes', 'games', 'update']);
+  assert.deepEqual(groups.map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice', 'mqtt', 'claude', 'calendar', 'bus', 'qr', 'telemetry', 'quotes', 'games', 'refresh', 'update']);
   assert.deepEqual(groups.filter((g) => !g.optional).map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice']);
   const voice = groups.find((g) => g.id === 'voice');
   assert.deepEqual(voice.keys.filter((k) => !isAdvanced(k)).map((k) => k.key), ['openai.api_key'], 'a first-time visitor sees only the key');
   const adv = keys.filter(isAdvanced).map((k) => k.key).sort();
   assert.deepEqual(adv, ['influx.bucket', 'influx.org', 'influx.token', 'influx.url', 'mqtt.ca', 'notes.ai_model', 'notes.stt_model',
-    'openai.relay_host', 'openai.relay_port', 'update.url', 'voice.stt_local']);
+    'openai.relay_host', 'openai.relay_port', 'qr.wifi_hidden', 'update.url', 'voice.stt_local']);
   assert.equal(keys.find((k) => k.key === 'update.auto').value, false, 'updates install by themselves only when asked to');
   // every key the mock reports has a label in the table
   for (const k of keys) assert.ok(KEY_INFO[k.key]?.label, `no label for ${k.key}`);
 });
 
-test('language: the first step, the board\'s ten choices by their own names, checked by the board', async () => {
+test('language: the first step, the board\'s eleven choices by their own names, checked by the board', async () => {
   const { transport, client } = rig();
   await transport.connect();
   const c = client();
   const { keys } = await c.request('keys');
   const k = keys.find((x) => x.key === 'device.language');
-  assert.deepEqual(k.options, ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro']);
+  assert.deepEqual(k.options, ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro', 'uk']);
   assert.equal(k.value, 'en', 'English until chosen');
   assert.equal(ESSENTIALS[0], 'device.language', 'the overview asks before WiFi');
   assert.equal(groupOf('device.language'), 'language');
@@ -178,14 +179,42 @@ test('language: the first step, the board\'s ten choices by their own names, che
   assert.equal(KEY_INFO['device.language'].type, 'lang');
   for (const o of k.options) assert.ok(LANGUAGES[o] && languageName(o) !== o, `a name for ${o}`);
   assert.equal(languageName('ro'), 'Română');
+  assert.equal(languageName('uk'), 'Українська');
   assert.equal(languageName('xx'), 'xx');
   assert.equal(browserLanguage(['ro-RO', 'en-GB']), 'ro');
+  assert.equal(browserLanguage(['uk-UA', 'ru-RU']), 'uk');
   assert.equal(browserLanguage(['ja-JP', 'de-AT']), 'de');
   assert.equal(browserLanguage(['ja-JP']), 'en');
   assert.equal((await c.request('set', { key: 'device.language', value: 'ro' })).ok, true);
   assert.equal((await c.request('keys')).keys.find((x) => x.key === 'device.language').value, 'ro');
   await assert.rejects(c.request('set', { key: 'device.language', value: 'zh' }), /not a valid value/);
   await assert.rejects(c.request('set', { key: 'device.language', value: 'RO' }), /not a valid value/);
+});
+
+test('background refresh: dedicated group, defaults, choices and range checks', async () => {
+  const { transport, client } = rig();
+  await transport.connect();
+  const c = client();
+  const { keys } = await c.request('keys');
+  const by = (name) => keys.find((x) => x.key === name);
+  assert.equal(groupOf('refresh.interval'), 'refresh');
+  assert.deepEqual(by('refresh.interval').options, ['off', '30m', '1h', '2h', '3h', '6h', 'daily']);
+  assert.equal(by('refresh.interval').value, 'off', 'off by default for existing boards');
+  assert.equal(by('refresh.start_hour').value, 7);
+  assert.equal(by('refresh.end_hour').value, 22);
+  assert.deepEqual(by('refresh.target').options, ['weather', 'weather_calendar']);
+  assert.equal(by('refresh.target').value, 'weather');
+  assert.equal(by('refresh.min_battery').value, 15);
+  assert.equal((await c.request('set', { key: 'refresh.interval', value: '1h' })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.start_hour', value: 8 })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.end_hour', value: 21 })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.target', value: 'weather_calendar' })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.min_battery', value: 20 })).ok, true);
+  await assert.rejects(c.request('set', { key: 'refresh.interval', value: '5m' }), /not a valid value/);
+  await assert.rejects(c.request('set', { key: 'refresh.target', value: 'everything' }), /not a valid value/);
+  await assert.rejects(c.request('set', { key: 'refresh.start_hour', value: 24 }), /0\.\.23/);
+  await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 4 }), /5\.\.50/);
+  await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 55 }), /5\.\.50/);
 });
 
 test('calendar links: the value the app sends; webcal is https; bad links are refused with a reason', () => {
@@ -222,6 +251,62 @@ test('calendar links: the board keeps them secret, lists only the labels, and ch
   assert.deepEqual(icsLabels((await c.request('keys')).keys.find((x) => x.key === 'calendar.ics')), ['']);
   await c.request('clear', { key: 'calendar.ics' });
   assert.equal((await c.request('keys')).keys.find((x) => x.key === 'calendar.ics').set, false);
+});
+
+test('qr cards: parse, serialize, validate, and preserve pipes in payload', () => {
+  const val = qrCardsSetValue([
+    { label: 'Website', payload: ' https://sticky-os.space.fast ' },
+    { label: '', payload: '' },
+    { label: '', payload: 'https://example.com' },
+    { label: 'Note', payload: 'a | b' },
+    { label: '', payload: 'bare | pipe' },
+  ]);
+  assert.equal(val, 'Website|https://sticky-os.space.fast\nhttps://example.com\nNote|a | b\n|bare | pipe');
+  assert.deepEqual(qrCardsFromValue(val), [
+    { label: 'Website', payload: 'https://sticky-os.space.fast' },
+    { label: '', payload: 'https://example.com' },
+    { label: 'Note', payload: 'a | b' },
+    { label: '', payload: 'bare | pipe' },
+  ]);
+  assert.equal(qrCardsSetValue([]), '');
+  assert.throws(() => qrCardsSetValue([{ label: 'Orphan', payload: '' }]), /URL or text/);
+  assert.throws(() => qrCardsSetValue([{ label: 'Bad|Label', payload: 'hi' }]), /\|/);
+  assert.throws(() => qrCardsSetValue([{ label: 'x'.repeat(33), payload: 'hi' }]), /32 bytes/);
+  assert.throws(() => qrCardsSetValue([{ label: 'Big', payload: 'x'.repeat(201) }]), /200 bytes/);
+  assert.throws(() => qrCardsSetValue(Array.from({ length: QR_CARDS_MAX + 1 }, (_, i) => ({ label: `C${i}`, payload: `p${i}` }))), /At most 6/);
+  assert.equal(KEY_INFO['qr.cards'].type, 'qrcards');
+  assert.equal(KEY_INFO['qr.wifi_auth'].type, 'qrauth');
+  for (const a of ['WPA', 'WEP', 'nopass']) assert.ok(QR_AUTH_LABELS[a]);
+});
+
+test('qr: Guest WiFi password stays secret in keys and logs; auth and cards are validated', async () => {
+  const { transport, client, logs } = rig();
+  await transport.connect();
+  const c = new Client(transport, {
+    log: (d, t) => logs.push([d, t]),
+    redact: (q) => redactRequest(q, (k) => k === 'qr.wifi_pass'),
+  });
+  await c.request('set', { key: 'qr.wifi_ssid', value: 'Guest-WiFi' });
+  await c.request('set', { key: 'qr.wifi_pass', value: 'GUEST-SECRET-PASS-99' });
+  await c.request('set', { key: 'qr.wifi_auth', value: 'WPA' });
+  await c.request('set', { key: 'qr.wifi_hidden', value: true });
+  await c.request('set', { key: 'qr.cards', value: 'Site | https://example.com\nhttps://sticky-os.space.fast' });
+  const { keys } = await c.request('keys');
+  const pass = keys.find((x) => x.key === 'qr.wifi_pass');
+  assert.deepEqual([pass.secret, pass.set, 'value' in pass], [true, true, false]);
+  assert.ok(!JSON.stringify(keys).includes('GUEST-SECRET-PASS-99'), 'password never returned in keys');
+  assert.ok(!logs.some(([, t]) => t.includes('GUEST-SECRET-PASS-99')), 'password redacted from logs');
+  assert.equal(keys.find((x) => x.key === 'qr.wifi_ssid').value, 'Guest-WiFi');
+  assert.deepEqual(keys.find((x) => x.key === 'qr.wifi_auth').options, ['WPA', 'WEP', 'nopass']);
+  assert.equal(keys.find((x) => x.key === 'qr.wifi_hidden').value, true);
+  assert.equal(keys.find((x) => x.key === 'qr.cards').value, 'Site|https://example.com\nhttps://sticky-os.space.fast');
+  assert.equal(groupOf('qr.wifi_ssid'), 'qr');
+  assert.equal(groupOf('qr.cards'), 'qr');
+  await assert.rejects(c.request('set', { key: 'qr.wifi_auth', value: 'WPA3' }), /not a valid value/);
+  await assert.rejects(c.request('set', { key: 'qr.cards', value: '1|a\n2|b\n3|c\n4|d\n5|e\n6|f\n7|g' }), /at most 6/);
+  await assert.rejects(c.request('set', { key: 'qr.cards', value: 'Orphan|' }), /URL or text/);
+  await c.request('clear', { key: 'qr.wifi_pass' });
+  assert.equal((await c.request('keys')).keys.find((x) => x.key === 'qr.wifi_pass').set, false);
 });
 
 test('keys: an unknown key still shows, in its own group, labelled from its name', () => {

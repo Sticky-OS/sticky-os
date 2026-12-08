@@ -21,8 +21,12 @@ jobs:
           arduino-cli lib install "Adafruit BusIO@1.17.4" "Adafruit GFX Library@1.12.6" "PubSubClient@2.8"
       - name: Calendar parser tests
         run: firmware/test/ics/run.sh
+      - name: Background refresh schedule tests
+        run: firmware/test/refresh/run.sh
       - name: Bus app parsers (stops, TfL, NextBuses)
         run: firmware/test/bus/run.sh
+      - name: QR encoder, WiFi payload, and cards config
+        run: firmware/test/qr/run.sh
       - name: ClujBus (Romania's time, the 20 minute window, the timetables)
         run: firmware/test/clujbus/run.sh
       - name: Translations

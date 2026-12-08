@@ -89,6 +89,7 @@
 #include "mbedtls/base64.h"
 
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -128,9 +129,11 @@ namespace bc = clujbus;  // ClujBus (clujbus.ino): here, so the sketch's generat
 #include "pins.h"
 #include "provcore.h"
 #include "provserial.h"
+#include "qr.h"
 #include "qrcode.h"
 #include "quotes.h"
 #include "recipes.h"
+#include "refresh_schedule.h"
 #include "settings.h"
 #include "ota.h"
 #include "src/sticky_drivers/epaper_panel.h"
@@ -257,16 +260,16 @@ static Readings now;
 // "app <n>" uses them): a new app takes the next number, and APP_ORDER says
 // where it goes on the home screen.
 enum App { APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS, APP_CLAUDE, APP_SETTINGS, APP_ABOUT,
-           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_COUNT };
+           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_CLUJBUS, APP_COUNT };
 // English, for the log; the screens use appName().
 static const char *const APP_NAMES[] = {"Clock", "Weather", "Calendar", "Notes", "Timer", "Photos", "Claude", "Settings", "About",
-                                        "Quote", "Recipes", "Games", "Books", "Bus", "ClujBus"};
+                                        "Quote", "Recipes", "Games", "Books", "Bus", "QR", "ClujBus"};
 static const StrId APP_LABELS[] = {S_APP_CLOCK, S_APP_WEATHER, S_APP_CALENDAR, S_APP_NOTES, S_APP_TIMER, S_APP_PHOTOS,
                                    S_APP_CLAUDE, S_APP_SETTINGS, S_APP_ABOUT, S_APP_QUOTE, S_APP_RECIPES, S_APP_GAMES, S_APP_BOOKS,
-                                   S_APP_BUS, S_APP_CLUJBUS};
+                                   S_APP_BUS, S_APP_QR, S_APP_CLUJBUS};
 #define appName(a) T(APP_LABELS[a])  // a macro: Arduino puts its prototypes above the first function
 static const int APP_ORDER[APP_COUNT] = {APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS,
-                                         APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
+                                         APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
 
 // What fills the screen: the home screen, an app, the quick settings over
 // either, or the welcome screen of a board with no WiFi saved.
@@ -274,7 +277,11 @@ enum Screen { SCREEN_HOME, SCREEN_APP, SCREEN_QUICK, SCREEN_WELCOME };
 
 // Settings, like Android's: a main list and a page for each choice. WiFi
 // has three: the saved networks, a scan to add one, and one saved network.
-enum SettingsPage { SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE };
+// Background refresh has its own subpage and five pickers.
+enum SettingsPage {
+  SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE,
+  SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY
+};
 
 // One row of a list screen (Settings, About). Long lists turn a page at a time.
 // ROW_BRAND: About's first page, a page of its own (drawAboutHome()).
@@ -313,6 +320,8 @@ static uint32_t lastActivity;
 RTC_DATA_ATTR static int app = APP_CLOCK;   // kept across deep sleep
 RTC_DATA_ATTR static int screen = SCREEN_HOME;
 RTC_DATA_ATTR static int photoIndex = 0;
+RTC_DATA_ATTR static Weather rtcWeather;            // last forecast, kept across deep sleep
+RTC_DATA_ATTR static uint8_t refreshFailCount = 0;  // consecutive failed silent timer wakes
 
 // Declared up here: Arduino writes its function prototypes above the first function.
 enum Sky { SKY_CLEAR, SKY_PARTLY, SKY_CLOUD, SKY_FOG, SKY_RAIN, SKY_SNOW, SKY_THUNDER };
@@ -328,7 +337,7 @@ struct Keyboard {
   String label, hint;     // the line above the field, and what an empty field says
   String note;            // a line from the microphone: listening, or why it failed
   int layer = 0;          // 0 letters, 1 digits and symbols, 2 more symbols, 3 the language's accented letters
-  bool alt = false;       // Russian: the Latin letters instead of the Cyrillic ones (the globe key)
+  bool alt = false;       // Russian, Ukrainian: the Latin letters instead of the Cyrillic ones (the globe key)
   int shift = 0;          // 0 off, 1 the next letter, 2 caps lock
   uint32_t shiftAt = 0;   // the last tap on shift, for a double tap
   int maxLen = 120;
@@ -841,8 +850,20 @@ static void settingsLoad() {
     prefs.putUInt("hidden", settings.hidden);
     prefs.putBool("bus_shown", true);
   }
+  // QR starts hidden until Guest WiFi or a card is set: the first start after
+  // that shows it once (Settings can hide it again).
+  if (!prefs.getBool("qr_def", false)) {
+    if (!qrConfigured()) settings.hidden |= 1u << APP_QR;
+    prefs.putUInt("hidden", settings.hidden);
+    prefs.putBool("qr_def", true);
+  }
+  if (qrConfigured() && !prefs.getBool("qr_shown", false)) {
+    settings.hidden &= ~(1u << APP_QR);
+    prefs.putUInt("hidden", settings.hidden);
+    prefs.putBool("qr_shown", true);
+  }
   settings.gamesHidden = prefs.getUInt("ghidden", 0);
-  settings.fullScreen = prefs.getUInt("full", 0) & (1u << APP_PHOTOS | 1u << APP_QUOTE);
+  settings.fullScreen = prefs.getUInt("full", 0) & (1u << APP_PHOTOS | 1u << APP_QUOTE | 1u << APP_QR);
   settings.fullTried = prefs.getBool("fulltried", false);
 }
 
@@ -1032,11 +1053,11 @@ static void hourglassIcon(int x, int y) {  // 14 x 20
 static String fitted(const GFXfont *font, String s, int width);
 static int timerSecondsLeft() { return timerRunning ? max(0L, ((long)(timerRingsAt - millis()) + 999) / 1000) : 0; }
 
-// Full screen: Photos and Quote, after a double tap on the picture or the
-// words, leave out the status bar and their buttons; another double tap
-// brings them back. Kept per app (settings.fullScreen). Home is still a
+// Full screen: Photos, Quote and QR, after a double tap on the picture, the
+// words or the code, leave out the status bar and their buttons; another double
+// tap brings them back. Kept per app (settings.fullScreen). Home is still a
 // swipe up from the bottom edge, or UP and DOWN together.
-static bool fullScreenApp(int a) { return a == APP_PHOTOS || a == APP_QUOTE; }
+static bool fullScreenApp(int a) { return a == APP_PHOTOS || a == APP_QUOTE || a == APP_QR; }
 // Going to sleep: the screen stays as it was, with a small moon to say the
 // board is asleep (see deepSleep()). A full-screen photo gets its status bar
 // back for that: the four-grey picture would cover a badge.
@@ -1596,10 +1617,12 @@ static int keyboardHeight() { return KB_NOTE_H + 4 * keyRowPitch() + 2; }
 
 // The letters for the board's language: three rows, and the accented letters
 // of its own page (the key left of "." opens it; its label is the first two).
-// Russian has its own letters, and a globe key for the Latin ones.
+// Russian and Ukrainian have their own letters, and a globe key for the Latin ones.
 static const KbLetters KB_LATIN = {{"qwertyuiop", "asdfghjkl", "zxcvbnm"}, ""};
 static const KbLetters KB_GERMAN = {{"qwertzuiop", "asdfghjkl", "yxcvbnm"}, "äöüß"};
 static const KbLetters KB_CYRILLIC = {{"йцукенгшщзхъ", "фывапролджэ", "ячсмитьбюё"}, ""};
+// Ukrainian: its ЙЦУКЕН, and the apostrophe (м’ята, п’ять) where Russian has ё. No ґ: the fonts haven't got it.
+static const KbLetters KB_UKRAINIAN = {{"йцукенгшщзхї", "фівапролджє", "ячсмитьбю’"}, ""};
 static const char *const KB_ACCENTS[LANG_COUNT] = {
     "",                     // English
     "áéíóúñü¿¡",            // Spanish
@@ -1611,10 +1634,15 @@ static const char *const KB_ACCENTS[LANG_COUNT] = {
     "çğıöşü",               // Turkish
     "ąćęłńóśźż",            // Polish
     "ăâîșț„”",              // Romanian
+    "",                     // Ukrainian: its own letters
 };
-static bool kbCyrillic(const Keyboard &kb) { return i18nLang() == L_RU && !kb.alt; }
+static bool kbOwnAlphabet() { return i18nLang() == L_RU || i18nLang() == L_UK; }  // Cyrillic, and the globe key
+static bool kbCyrillic(const Keyboard &kb) { return kbOwnAlphabet() && !kb.alt; }
 static const char *kbAccents() { return i18nLang() == L_DE ? KB_GERMAN.accents : KB_ACCENTS[i18nLang()]; }
-static const char *const *kbLetterRows(const Keyboard &kb) { return (kbCyrillic(kb) ? KB_CYRILLIC : i18nLang() == L_DE ? KB_GERMAN : KB_LATIN).rows; }
+static const char *const *kbLetterRows(const Keyboard &kb) {
+  if (kbCyrillic(kb)) return (i18nLang() == L_UK ? KB_UKRAINIAN : KB_CYRILLIC).rows;
+  return (i18nLang() == L_DE ? KB_GERMAN : KB_LATIN).rows;
+}
 
 // A row's characters as code points; returns how many.
 static int kbRow(const char *row, uint16_t *out, int max) {
@@ -1625,7 +1653,7 @@ static int kbRow(const char *row, uint16_t *out, int max) {
 
 // Where every key is for the layer on show; keysY is the top of the first row.
 // The three rows of characters share a grid as wide as the longest row (ten
-// keys for QWERTY, twelve for Russian), each row centred, shift and delete
+// keys for QWERTY, twelve for Russian and Ukrainian), each row centred, shift and delete
 // at the ends of the third. Then the bottom row, in twentieths of the width:
 // ?123, the microphone, ",", space, the accents or globe key (when the
 // language has one), "." and Done. Between the layers every printable ASCII
@@ -1667,7 +1695,7 @@ static int keyboardKeys(const Keyboard &kb, int keysY, KeyBox *out) {
   add(2, 0, side, H2, kb.layer == 1 || kb.layer == 2 ? K_MORE : K_SHIFT);
   for (int i = 0; i < len[2]; i++) add(2, cols - len[2] + 2 * i, cols - len[2] + 2 * i + 2, H2, rows[2][i]);
   add(2, H2 - side, H2, H2, K_BACK);
-  int extra = i18nLang() == L_RU ? K_GLOBE : *kbAccents() ? K_ACCENTS : 0;
+  int extra = kbOwnAlphabet() ? K_GLOBE : *kbAccents() ? K_ACCENTS : 0;
   add(3, 0, 3, 20, K_LAYER);
   add(3, 3, 5, 20, kb.masked || kb.plain ? '_' : K_MIC);  // no dictating a password
   add(3, 5, 7, 20, ',');
@@ -1706,7 +1734,7 @@ static void keyboardBegin(Keyboard &kb, const String &text, const char *label, c
 // For a password: dots, a Show key, no capitals unless asked for.
 static void keyboardSecret(Keyboard &kb) {
   kb.masked = true;
-  kb.alt = true;  // a password: the Latin letters first, also in Russian
+  kb.alt = true;  // a password: the Latin letters first, also in Russian and Ukrainian
   kb.reveal = false;
   kb.shift = 0;
 }
@@ -2974,6 +3002,67 @@ static void listScroll(int by, bool wrap = false) {
 static void startSetupMode();
 static void wifiStartJoin(const String &ssid, const String &pass, bool saved);
 
+static RefreshConfig loadRefreshConfig() {
+  RefreshConfig rc;
+  rc.interval = refreshParseInterval(cfg::str("refresh.interval").c_str());
+  rc.startHour = (int)cfg::num("refresh.start_hour");
+  rc.endHour = (int)cfg::num("refresh.end_hour");
+  rc.target = refreshParseTarget(cfg::str("refresh.target").c_str());
+  rc.minBattery = (int)cfg::num("refresh.min_battery");
+  return rc;
+}
+
+static RefreshContext makeRefreshContext() {
+  RefreshContext ctx;
+  ctx.timeValid = timeKnown();
+  ctx.nowUtc = time(nullptr);
+  ctx.onUsb = now.usb;
+  ctx.batteryKnown = now.battery;
+  ctx.batteryPct = now.percent;
+  ctx.failCount = refreshFailCount;
+  return ctx;
+}
+
+static RefreshScreenKind currentRefreshScreen() {
+  if (screen == SCREEN_HOME) return REFRESH_SCREEN_HOME;
+  if (screen == SCREEN_APP) {
+    if (app == APP_WEATHER) return REFRESH_SCREEN_WEATHER;
+    if (app == APP_CALENDAR) return REFRESH_SCREEN_CALENDAR;
+  }
+  return REFRESH_SCREEN_OTHER;
+}
+
+static const StrId REFRESH_FREQ_LABELS[] = {
+    S_REFRESH_OFF, S_REFRESH_30M, S_REFRESH_1H, S_REFRESH_2H, S_REFRESH_3H, S_REFRESH_6H, S_REFRESH_DAILY};
+
+static const char *refreshFreqLabel(RefreshInterval iv) {
+  int i = (int)iv;
+  return T(REFRESH_FREQ_LABELS[i >= 0 && i < REFRESH_INTERVAL_COUNT ? i : 0]);
+}
+
+static String refreshSummary(const RefreshConfig &rc) {
+  if (rc.interval == REFRESH_OFF) return T(S_REFRESH_OFF);
+  if (rc.interval == REFRESH_DAILY) return TF(S_REFRESH_SUM_DAILY, rc.startHour);
+  if (rc.startHour == rc.endHour) return TF(S_REFRESH_SUM_ALL_DAY, refreshFreqLabel(rc.interval));
+  return TF(S_REFRESH_SUM_WINDOW, refreshFreqLabel(rc.interval), rc.startHour, rc.endHour);
+}
+
+static void refreshSetStr(const char *key, const char *value) {
+  String err, json = pj::esc(value);
+  pj::Val val;
+  bool ok = pj::parse(json.c_str(), json.length(), val) && cfg::setInPlace(key, val, err);
+  if (ok) refreshFailCount = 0;
+  Serial.printf("settings: %s %s%s%s\n", key, value, ok ? "" : ": ", err.c_str());
+}
+
+static void refreshSetInt(const char *key, int value) {
+  String err, json = String(value);
+  pj::Val val;
+  bool ok = pj::parse(json.c_str(), json.length(), val) && cfg::setInPlace(key, val, err);
+  if (ok) refreshFailCount = 0;
+  Serial.printf("settings: %s %d%s%s\n", key, value, ok ? "" : ": ", err.c_str());
+}
+
 static std::vector<ListRow> settingsRows() {
   std::vector<ListRow> rows;
   char v[160];
@@ -3005,6 +3094,79 @@ static std::vector<ListRow> settingsRows() {
         add(ROW_RADIO, i, -1, v, i ? T(S_SET_SLEEP_HINT) : "", settings.sleepChoice == i);
       }
       return rows;
+    case SP_REFRESH: {
+      RefreshConfig rc = loadRefreshConfig();
+      add(ROW_BACK, -1, -1, T(S_SET_REFRESH), "");
+      add(ROW_LINK, SP_REFRESH_FREQ, -1, T(S_SET_REFRESH_FREQ), refreshFreqLabel(rc.interval));
+      snprintf(v, sizeof v, "%02d:00", rc.startHour);
+      add(ROW_LINK, SP_REFRESH_START, -1, T(rc.interval == REFRESH_DAILY ? S_SET_REFRESH_TIME : S_SET_REFRESH_START), v);
+      if (rc.interval != REFRESH_DAILY) {
+        if (rc.startHour == rc.endHour) snprintf(v, sizeof v, "%02d:00 (%s)", rc.endHour, T(S_REFRESH_ALL_DAY));
+        else snprintf(v, sizeof v, "%02d:00", rc.endHour);
+        add(ROW_LINK, SP_REFRESH_END, -1, T(S_SET_REFRESH_END), v);
+      }
+      add(ROW_LINK, SP_REFRESH_TARGET, -1, T(S_SET_REFRESH_TARGET),
+          T(rc.target == REFRESH_WEATHER_CALENDAR ? S_REFRESH_WEATHER_CAL : S_REFRESH_WEATHER));
+      snprintf(v, sizeof v, "%d%%", rc.minBattery);
+      add(ROW_LINK, SP_REFRESH_BATTERY, -1, T(S_SET_REFRESH_BATTERY), v);
+      add(ROW_INFO, -1, -1, "", T(S_SET_REFRESH_HINT));
+      return rows;
+    }
+    case SP_REFRESH_FREQ: {
+      RefreshConfig rc = loadRefreshConfig();
+      add(ROW_BACK, -1, -1, T(S_SET_REFRESH_FREQ), "");
+      for (int i = 0; i < REFRESH_INTERVAL_COUNT; i++)
+        add(ROW_RADIO, i, -1, T(REFRESH_FREQ_LABELS[i]), "", (int)rc.interval == i);
+      return rows;
+    }
+    case SP_REFRESH_START: {
+      RefreshConfig rc = loadRefreshConfig();
+      add(ROW_BACK, -1, -1, T(rc.interval == REFRESH_DAILY ? S_SET_REFRESH_TIME : S_SET_REFRESH_START), "");
+      for (int h = 0; h < 24; h++) {
+        snprintf(v, sizeof v, "%02d:00", h);
+        add(ROW_RADIO, h, -1, v, "", rc.startHour == h);
+      }
+      return rows;
+    }
+    case SP_REFRESH_END: {
+      RefreshConfig rc = loadRefreshConfig();
+      add(ROW_BACK, -1, -1, T(S_SET_REFRESH_END), "");
+      for (int h = 0; h < 24; h++) {
+        snprintf(v, sizeof v, "%02d:00", h);
+        add(ROW_RADIO, h, -1, v, h == rc.startHour ? T(S_REFRESH_ALL_DAY_HINT) : "", rc.endHour == h);
+      }
+      return rows;
+    }
+    case SP_REFRESH_TARGET: {
+      RefreshConfig rc = loadRefreshConfig();
+      add(ROW_BACK, -1, -1, T(S_SET_REFRESH_TARGET), "");
+      add(ROW_RADIO, REFRESH_WEATHER, -1, T(S_REFRESH_WEATHER), T(S_REFRESH_WEATHER_HINT), rc.target == REFRESH_WEATHER);
+      add(ROW_RADIO, REFRESH_WEATHER_CALENDAR, -1, T(S_REFRESH_WEATHER_CAL), T(S_REFRESH_WEATHER_CAL_HINT),
+          rc.target == REFRESH_WEATHER_CALENDAR);
+      return rows;
+    }
+    case SP_REFRESH_BATTERY: {
+      RefreshConfig rc = loadRefreshConfig();
+      static const int PRESETS[] = {5, 10, 15, 20, 30, 50};
+      add(ROW_BACK, -1, -1, T(S_SET_REFRESH_BATTERY), "");
+      add(ROW_INFO, -1, -1, "", T(S_SET_REFRESH_BATTERY_HINT));
+      bool addedCur = false;
+      for (int p : PRESETS) {
+        if (!addedCur && rc.minBattery < p) {
+          snprintf(v, sizeof v, "%d%%", rc.minBattery);
+          add(ROW_RADIO, rc.minBattery, -1, v, "", true);
+          addedCur = true;
+        }
+        snprintf(v, sizeof v, "%d%%", p);
+        add(ROW_RADIO, p, -1, v, "", rc.minBattery == p);
+        if (rc.minBattery == p) addedCur = true;
+      }
+      if (!addedCur) {
+        snprintf(v, sizeof v, "%d%%", rc.minBattery);
+        add(ROW_RADIO, rc.minBattery, -1, v, "", true);
+      }
+      return rows;
+    }
     case SP_APPS:
       add(ROW_BACK, -1, -1, T(S_SET_HOME_APPS), "");
       for (int a : APP_ORDER)
@@ -3121,6 +3283,7 @@ static std::vector<ListRow> settingsRows() {
   if (SLEEP_MINUTES[settings.sleepChoice]) snprintf(v, sizeof v, T(S_SLEEP_AFTER), SLEEP_MINUTES[settings.sleepChoice]);
   else utf8Copy(v, T(S_NEVER), sizeof v);
   add(ROW_LINK, SP_SLEEP, SI_SLEEP, T(S_SET_SLEEP), v);
+  add(ROW_LINK, SP_REFRESH, SI_CHECK, T(S_SET_REFRESH), refreshSummary(loadRefreshConfig()));
   add(ROW_HEADER, -1, -1, T(S_SET_CONNECTIONS), "");
   if (netUp()) snprintf(v, sizeof v, "%s, %s, %d dBm", netName().c_str(), netAddress().c_str(), netSignal());
   else if (cfg::wifiNetworks().empty()) utf8Copy(v, T(S_NO_NETWORKS_TAP), sizeof v);
@@ -3156,7 +3319,8 @@ static void drawSettings() {
 static void settingsOpenPage(int page) {
   settingsPage = page;
   listPage = 0;
-  if (page == SP_LANGUAGE) {  // open on the page with the language in use
+  if (page == SP_LANGUAGE || page == SP_REFRESH_START || page == SP_REFRESH_END || page == SP_REFRESH_FREQ ||
+      page == SP_REFRESH_BATTERY) {  // open on the page with the chosen value
     std::vector<ListRow> rows = settingsRows();
     std::vector<int> starts = listPages(rows);
     for (size_t i = 0; i < rows.size(); i++)
@@ -3168,9 +3332,13 @@ static void settingsOpenPage(int page) {
   render(false);
 }
 
-// Back one page: the WiFi pages go back to WiFi, the rest to the main list.
+// Back one page: WiFi and Background refresh pickers go back to their page, the rest to the main list.
 static void settingsBack() {
-  settingsOpenPage(settingsPage == SP_WIFI_SCAN || settingsPage == SP_WIFI_NET ? SP_WIFI : SP_MAIN);
+  if (settingsPage == SP_WIFI_SCAN || settingsPage == SP_WIFI_NET) return settingsOpenPage(SP_WIFI);
+  if (settingsPage == SP_REFRESH_FREQ || settingsPage == SP_REFRESH_START || settingsPage == SP_REFRESH_END ||
+      settingsPage == SP_REFRESH_TARGET || settingsPage == SP_REFRESH_BATTERY)
+    return settingsOpenPage(SP_REFRESH);
+  settingsOpenPage(SP_MAIN);
 }
 
 static void wifiScanStart() {
@@ -3269,6 +3437,26 @@ static void settingsTap(int y) {
         listPage = 0;
         render(true);
         return;
+      }
+      if (settingsPage == SP_REFRESH_FREQ) {
+        refreshSetStr("refresh.interval", refreshIntervalCode((RefreshInterval)r.id));
+        return settingsOpenPage(SP_REFRESH);
+      }
+      if (settingsPage == SP_REFRESH_START) {
+        refreshSetInt("refresh.start_hour", r.id);
+        return settingsOpenPage(SP_REFRESH);
+      }
+      if (settingsPage == SP_REFRESH_END) {
+        refreshSetInt("refresh.end_hour", r.id);
+        return settingsOpenPage(SP_REFRESH);
+      }
+      if (settingsPage == SP_REFRESH_TARGET) {
+        refreshSetStr("refresh.target", refreshTargetCode((RefreshTarget)r.id));
+        return settingsOpenPage(SP_REFRESH);
+      }
+      if (settingsPage == SP_REFRESH_BATTERY) {
+        refreshSetInt("refresh.min_battery", r.id);
+        return settingsOpenPage(SP_REFRESH);
       }
       if (settingsPage == SP_ROTATION) settings.turn = r.id;
       else if (settingsPage == SP_TEMPERATURE) settings.fahrenheit = r.id == 1;
@@ -3432,7 +3620,7 @@ static uint8_t *photoBuffer;  // BODY_H rows of four-grey pixels
 
 static void openApp(int next);
 static void fetchFor(int which, bool force);
-static void deepSleep();
+static void deepSleep(bool redraw = true);
 
 static int openTasks() {
   int n = 0;
@@ -3553,6 +3741,7 @@ static void appIcon(int a, int cx, int cy, int s) {
     case APP_GAMES: gamesFolderIcon(cx, cy, s * 135 / 100); break;  // a folder: four of its games, small
     case APP_BOOKS: booksIcon(cx, cy, s); break;
     case APP_BUS: busIcon(cx, cy, s, t); break;
+    case APP_QR: qrIcon(cx, cy, s, t); break;
     case APP_CLUJBUS: clujBusIcon(cx, cy, s, t); break;
     case APP_ABOUT: {
       ring(cx, cy, r, t);
@@ -3863,7 +4052,7 @@ static void quickTap(int x, int y) {
         break;
       case Q_WIFI: reconnectAsk = true; break;
       case Q_CLEAN: render(true); return;
-      case Q_SLEEP: deepSleep(); return;
+      case Q_SLEEP: screen = quickFrom; deepSleep(); return;
       case Q_SETTINGS:
         settingsPage = SP_MAIN, listPage = 0;
         openApp(APP_SETTINGS);
@@ -5219,6 +5408,7 @@ static void render(bool full) {
       break;
     case APP_CLAUDE: xSemaphoreTake(dataLock, portMAX_DELAY); drawClaude(); xSemaphoreGive(dataLock); break;
     case APP_BUS: xSemaphoreTake(dataLock, portMAX_DELAY); drawBus(); xSemaphoreGive(dataLock); break;
+    case APP_QR: drawQrApp(); break;
     case APP_CLUJBUS: drawClujBus(); break;  // timetables in flash: no network, no lock
     case APP_CALENDAR: xSemaphoreTake(dataLock, portMAX_DELAY); drawCalendar(); xSemaphoreGive(dataLock); break;
     case APP_NOTES: drawNotes(); break;
@@ -5415,14 +5605,20 @@ static void logHeap(const char *step) {
 
 // ---------------------------------------------------------------- sleep
 
-static void deepSleep() {
+static void deepSleep(bool redraw) {
   updMarkGood("deep sleep");  // waking is a restart: it mustn't go back to the old firmware
   booksSync();  // the place in the book, onto the card
+  // Persist the latest weather in RTC memory so wakes show it right away.
+  if (dataLock) xSemaphoreTake(dataLock, portMAX_DELAY);
+  if (weather.ok) rtcWeather = weather;
+  if (dataLock) xSemaphoreGive(dataLock);
   // The screen stays as it was (e-paper keeps a picture with no power), drawn
   // once more with a full refresh and the moon that says it's asleep.
-  sleepingNow = true;
-  render(true);
-  seeed_epaper_panel_sleep(panel);
+  if (redraw && panel) {
+    sleepingNow = true;
+    render(true);
+  }
+  if (panel) seeed_epaper_panel_sleep(panel);
   while (digitalRead(PIN_BTN_OK) == LOW) delay(20);  // or the held button wakes it at once
   delay(60);
 
@@ -5443,8 +5639,19 @@ static void deepSleep() {
   gpio_pullup_en((gpio_num_t)PIN_BTN_OK);
   gpio_hold_en((gpio_num_t)PIN_BTN_OK);
   esp_sleep_enable_ext1_wakeup_io(1ULL << PIN_BTN_OK, ESP_EXT1_WAKEUP_ANY_LOW);
+
+  RefreshConfig rc = loadRefreshConfig();
+  RefreshContext rctx = makeRefreshContext();
+  RefreshScreenKind rscr = currentRefreshScreen();
+  uint32_t wakeAfterS = refreshScreenEligible(rc.target, rscr) ? refreshNextWakeSeconds(rc, rctx) : 0;
+  if (wakeAfterS > 0) {
+    esp_sleep_enable_timer_wakeup((uint64_t)wakeAfterS * 1000000ULL);
+    Serial.printf("power: deep sleep, OK or timer in %lu s (fails %u, battery %d%%%s)\n",
+                  (unsigned long)wakeAfterS, (unsigned)refreshFailCount, now.percent, now.usb ? " USB" : "");
+  } else {
+    Serial.println("power: deep sleep, OK wakes");
+  }
   gpio_deep_sleep_hold_en();
-  Serial.println("power: deep sleep, OK wakes");
   Serial.flush();
   esp_deep_sleep_start();
 }
@@ -5689,7 +5896,11 @@ static void netTask(void *) {
           Weather fresh;
           ok = fetchWeather(fresh, error);
           xSemaphoreTake(dataLock, portMAX_DELAY);
-          if (ok) weather = fresh;
+          if (ok) {
+            weather = fresh;
+            rtcWeather = fresh;
+            refreshFailCount = 0;
+          }
           weatherError = error;
           xSemaphoreGive(dataLock);
         } else if (which == APP_CLAUDE) {
@@ -5890,6 +6101,7 @@ static void moveBy(int move) {
   if (screen == SCREEN_HOME) return homeMove(move);
   if (app == APP_GAMES) return gamesMove(move);  // as at home: the ring (2048: the tiles)
   if (app == APP_BOOKS) return booksMove(move);  // the pages, or the ring in the library
+  if (app == APP_QR && qrCardCount() > 1) return qrStep(move);  // multiple QR cards: previous / next card
   if (app == APP_CLUJBUS && clujBusMove(move)) return;  // UP / DOWN turn the pages when there are some
   if (app == APP_NOTES && noteOpen >= 0 && !notesTyping) {
     noteStep(move);
@@ -5940,6 +6152,7 @@ static void swipe(int x0, int y0, int dx, int dy) {
   if (vertical && dy < 0 && y0 > H - 70) return goHome();
   if (app == APP_CALENDAR && calendarSwipe(dx, dy)) return;  // up / down: the agenda's pages
   if (app == APP_BUS && busSwipe(dx, dy)) return;            // up / down: later and earlier buses
+  if (app == APP_QR && qrSwipe(dx, dy)) return;              // next / previous QR card
   if (app == APP_CLUJBUS && clujBusSwipe(dx, dy)) return;    // up / down: the pages
   if (app == APP_WEATHER && hourlyDate) return hourlySwipe(dx, dy);  // a day's hours: sideways the next day
   if (app == APP_RECIPES && recipesSwipe(dx, dy)) return;
@@ -6030,6 +6243,11 @@ static void action() {  // OK, or a tap in the middle of the screen
   if (app == APP_RECIPES) return recipesAction();
   if (app == APP_GAMES) return gamesOk();
   if (app == APP_BOOKS) return booksOk();
+  if (app == APP_QR) {
+    if (qrCardCount() > 1) qrStep(1);
+    else render(true);
+    return;
+  }
   if (app == APP_CLUJBUS) return clujBusOk();  // OK: the table again, as of now
   if (app == APP_BUS) busPage = 0;  // OK: back to now, and fetch
   readSensors();
@@ -6075,7 +6293,8 @@ static void tap(int x, int y) {
   if (screen == SCREEN_HOME) return homeTap(x, y);
   bool full = fullScreenOn();
   if (y < BAR_H + 10 && !full) return goHome();  // the status bar, with its house: home (full screen has none)
-  if (fullScreenApp(app) && !(app == APP_QUOTE && !full && onQuoteButton(x, y))) return contentTap(x, y);
+  if (fullScreenApp(app) && !(app == APP_QUOTE && !full && onQuoteButton(x, y)) && !(app == APP_QR && !full && onQrButton(x, y)))
+    return contentTap(x, y);
   if (app == APP_BOOKS) return booksTap(x, y);
   if (app == APP_TIMER) return timerTap(x, y);
   if (app == APP_SETTINGS && wifiTyping) return wifiTypeResult(keyboardTap(wifiKb, x, y));
@@ -6087,6 +6306,7 @@ static void tap(int x, int y) {
   if (app == APP_WEATHER && weatherTap(x, y)) return;  // a day: its hours
   if (app == APP_QUOTE) return quoteTap(x, y);
   if (app == APP_BUS) return busTap(x, y);
+  if (app == APP_QR) return qrTap(x, y);
   if (app == APP_CLUJBUS) return clujBusTap(x, y);
   if (app == APP_RECIPES) return recipesTap(x, y);
   if (app == APP_GAMES) return gamesTap(x, y);
@@ -6121,6 +6341,7 @@ static void setDemo(bool on) {
   recipesDemo(on);
   gamesDemo(on);
   busDemo(on);
+  qrDemo(on);
   clujBusDemo(on);
   if (!on) crossplayDemoEnded();
   if (recipeMode == RM_OPEN) recipeMode = RM_LIST;
@@ -6444,6 +6665,8 @@ static void devCommands() {
       gaugeDump();
     } else if (line == "bus" || line.startsWith("bus ")) {  // the Bus app's stops and what each last got (busapp.ino)
       busCommand(line.substring(3));
+    } else if (line == "qr" || line.startsWith("qr ")) {  // the QR app's cards (qrapp.ino; never prints WiFi passwords)
+      qrCommand(line.substring(2));
     } else if (line == "clujbus" || line.startsWith("clujbus ")) {  // the ClujBus app's state and test commands (clujbus.ino)
       clujBusCommand(line.substring(7));
     } else if (line.startsWith("fetch ")) {  // fetch now for that app (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does
@@ -6510,11 +6733,25 @@ static void devCommands() {
     } else if (line == "settings language") {  // Settings, its Language page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_LANGUAGE);
-    } else if (line == "keyboard" || line == "keyboard accents") {  // Notes' keyboard (and its page of accented letters, or the Latin letters in Russian)
+    } else if (line == "settings refresh") {  // Settings, its Background refresh page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_REFRESH);
+    } else if (line == "refresh") {  // Background refresh state and next scheduled wake
+      RefreshConfig rc = loadRefreshConfig();
+      RefreshContext rctx = makeRefreshContext();
+      RefreshScreenKind rscr = currentRefreshScreen();
+      bool elig = refreshScreenEligible(rc.target, rscr);
+      uint32_t nextS = elig ? refreshNextWakeSeconds(rc, rctx) : 0;
+      Serial.printf("refresh: interval=%s window=%02d:00-%02d:00 target=%s min_battery=%d%% "
+                    "battery=%d%%%s fails=%u eligible=%s next=%lu s\n",
+                    refreshIntervalCode(rc.interval), rc.startHour, rc.endHour, refreshTargetCode(rc.target),
+                    rc.minBattery, now.percent, now.usb ? "(USB)" : "", (unsigned)refreshFailCount,
+                    elig ? "yes" : "no", (unsigned long)nextS);
+    } else if (line == "keyboard" || line == "keyboard accents") {  // Notes' keyboard (and its page of accented letters, or the Latin letters in Russian and Ukrainian)
       openApp(APP_NOTES);
       typeNote();
       if (line.endsWith("accents")) {
-        if (i18nLang() == L_RU) noteKb.alt = true;
+        if (kbOwnAlphabet()) noteKb.alt = true;
         else noteKb.layer = 3;
         render(false);
       }
@@ -6546,8 +6783,9 @@ static void devCommands() {
         tap(line.substring(at, space).toInt(), line.substring(space + 1).toInt());
       }
     } else if (line == "full") {  // which apps are full screen
-      Serial.printf("full: photos %s, quote %s, on screen %s\n", settings.fullScreen >> APP_PHOTOS & 1 ? "on" : "off",
-                    settings.fullScreen >> APP_QUOTE & 1 ? "on" : "off", fullScreenOn() ? "yes" : "no");
+      Serial.printf("full: photos %s, quote %s, qr %s, on screen %s\n", settings.fullScreen >> APP_PHOTOS & 1 ? "on" : "off",
+                    settings.fullScreen >> APP_QUOTE & 1 ? "on" : "off", settings.fullScreen >> APP_QR & 1 ? "on" : "off",
+                    fullScreenOn() ? "yes" : "no");
     }
     line = "";
   }
@@ -6564,6 +6802,168 @@ static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota"
 // (one join try holds it 10 s at most), then the app is told "busy, try again".
 static bool wifiLockForSetup() { return netLockWifi(2000); }
 static void wifiUnlockForSetup() { netUnlockWifi(); }
+
+// ---- silent timer-wake background refresh
+
+static bool anyButtonPressed() {
+  return digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW ||
+         okPresses > 0 || upPresses > 0 || downPresses > 0;
+}
+
+struct SilentRefreshJob {
+  RefreshTarget target;
+  RefreshScreenKind screenKind;
+  volatile bool abort;
+  volatile bool done;
+  bool wifiOk;
+  bool anyFresh;
+  bool allOk;
+};
+
+static volatile bool *silentAbortFlag = nullptr;
+static bool silentShouldAbort() {
+  return (silentAbortFlag && *silentAbortFlag) || anyButtonPressed();
+}
+
+// Runs on a 12 KB stack (like netTask) so TLS handshakes and iCal streaming
+// never overflow the 8 KB Arduino loop task stack.
+static void silentRefreshTask(void *arg) {
+  SilentRefreshJob *j = (SilentRefreshJob *)arg;
+  silentAbortFlag = &j->abort;
+
+  bool needWeather = weatherConfigured();
+  bool needCal = j->target == REFRESH_WEATHER_CALENDAR && calendarConfigured() &&
+                 (j->screenKind == REFRESH_SCREEN_HOME || j->screenKind == REFRESH_SCREEN_CALENDAR);
+
+  if (!needWeather && !needCal) {
+    j->allOk = true;
+    silentAbortFlag = nullptr;
+    j->done = true;
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  j->wifiOk = netConnectFast(6000, 3000, silentShouldAbort);
+  if (!j->wifiOk || silentShouldAbort()) {
+    silentAbortFlag = nullptr;
+    j->done = true;
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  bool wOk = !needWeather;
+  if (needWeather) {
+    if (!weatherKnowsWhere() && cfg::flag("weather.locate") && !silentShouldAbort()) weatherLocate();
+    if (weatherKnowsWhere() && !silentShouldAbort()) {
+      Weather fresh;
+      String err;
+      wOk = fetchWeather(fresh, err);
+      xSemaphoreTake(dataLock, portMAX_DELAY);
+      if (wOk) {
+        weather = fresh;
+        rtcWeather = fresh;
+      }
+      weatherError = err;
+      xSemaphoreGive(dataLock);
+      if (wOk) j->anyFresh = true;
+    }
+  }
+
+  bool calOk = !needCal;
+  if (needCal && !silentShouldAbort()) {
+    CalList fresh;
+    String err;
+    bool any = false;
+    calOk = calendarFetch(true, fresh, err, any);
+    xSemaphoreTake(dataLock, portMAX_DELAY);
+    if (any) {
+      events.swap(fresh);
+      calendarOk = true;
+    }
+    calendarError = err;
+    xSemaphoreGive(dataLock);
+    if (calOk || any) j->anyFresh = true;
+  }
+
+  j->allOk = wOk && calOk;
+  silentAbortFlag = nullptr;
+  j->done = true;
+  vTaskDelete(nullptr);
+}
+
+// Handles ESP_SLEEP_WAKEUP_TIMER silently: no boot splash, no beep, no AI/OTA/telemetry.
+// Returns true if a button was pressed and setup() should promote to an interactive wake;
+// otherwise calls deepSleep() and does not return.
+static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited) {
+  Serial.println("refresh: silent timer wake");
+  if (anyButtonPressed()) return true;
+
+  RefreshConfig rc = loadRefreshConfig();
+  RefreshContext rctx = makeRefreshContext();
+  RefreshScreenKind rscr = currentRefreshScreen();
+  if (rc.interval == REFRESH_OFF || !refreshScreenEligible(rc.target, rscr) || !refreshBatteryAllowed(rc, rctx)) {
+    Serial.printf("refresh: skipped (interval=%s battery=%d%%%s floor=%d%%)\n",
+                  refreshIntervalCode(rc.interval), now.percent, now.usb ? " USB" : "", rc.minBattery);
+    deepSleep(false);
+    return false;
+  }
+
+  netBegin();
+  netInited = true;
+
+  SilentRefreshJob job = {};
+  job.target = rc.target;
+  job.screenKind = rscr;
+  if (xTaskCreatePinnedToCore(silentRefreshTask, "sref", 12288, &job, 1, nullptr, 0) != pdPASS) {
+    if (refreshFailCount < 10) refreshFailCount++;
+    deepSleep(false);
+    return false;
+  }
+
+  bool promoted = false;
+  while (!job.done) {
+    if (anyButtonPressed()) {
+      promoted = true;
+      job.abort = true;
+    }
+    delay(20);
+  }
+  delay(10);  // let FreeRTOS finish cleaning up the deleted worker task
+  if (promoted || anyButtonPressed()) return true;
+
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+
+  bool ok = job.allOk || (rscr != REFRESH_SCREEN_CALENDAR && job.anyFresh);
+  if (!job.wifiOk || (!job.anyFresh && !job.allOk)) {
+    if (refreshFailCount < 10) refreshFailCount++;
+    Serial.printf("refresh: failed (%u in a row), back to sleep\n", (unsigned)refreshFailCount);
+    if (anyButtonPressed()) return true;
+    deepSleep(false);
+    return false;
+  }
+
+  if (ok) refreshFailCount = 0;
+  else if (refreshFailCount < 10) refreshFailCount++;
+
+  if (!screenOk) {
+    screenOk = screenBegin();
+    Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
+  }
+  if (screenOk) {
+    readSensors();  // fresh indoor climate + SSD2677 waveform temperature
+    setRotation(wantedRotation());
+  }
+  if (screen == SCREEN_HOME && !notesInited) {
+    notesBegin();  // keeps the open-tasks badge accurate on the Home screen
+    notesInited = true;
+  }
+  if (anyButtonPressed()) return true;
+
+  Serial.printf("refresh: updated in %lu ms, back to sleep\n", (unsigned long)millis());
+  deepSleep(true);
+  return false;
+}
 
 void setup() {
   powerLatch();
@@ -6585,8 +6985,20 @@ void setup() {
   pinMode(PIN_SD_DETECT, INPUT_PULLUP);
   pinMode(PIN_BUZZER, OUTPUT);
 
-  bool screenOk = screenBegin();
-  Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
+  esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
+  bool timerWake = wakeCause == ESP_SLEEP_WAKEUP_TIMER;
+  if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) {
+    rtcWeather = {};
+    refreshFailCount = 0;
+  } else if (rtcWeather.ok) {
+    weather = rtcWeather;  // cached weather right away on wake instead of "weather coming"
+  }
+
+  bool screenOk = false, notesInited = false, netInited = false;
+  if (!timerWake) {
+    screenOk = screenBegin();
+    Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
+  }
 
   sensorBus = i2cBus(I2C_NUM_1, PIN_SENSOR_SDA, PIN_SENSOR_SCL);
   if (sensorBus) {
@@ -6594,40 +7006,55 @@ void setup() {
     gauge = i2cDevice(sensorBus, ADDR_BQ27220);
   }
   readSensors();
-  touchOk = touchBegin();
-  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   settingsLoad();
   setupMode = prefs.getBool("setup_next", false);
   if (setupMode) prefs.remove("setup_next");  // once: a failed start doesn't come back to it
   if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && !appShown(app))) screen = SCREEN_HOME;
-  if (cfg::wifiNetworks().empty() && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) screen = SCREEN_WELCOME;
+  if (cfg::wifiNetworks().empty() && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) screen = SCREEN_WELCOME;
   if (sensorBus) motionBegin();
-  setRotation(wantedRotation());
-  // The boot screen, the right way up, after a start from off or a restart:
-  // a full refresh, so the screen that follows can be a quick partial one.
-  bool bootShown = screenOk && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
-  if (bootShown) {
-    drawBoot();
-    show(true);
-  }
-  notesBegin();  // mounts LittleFS
-  recipesBegin();
-  gamesBegin();
-  gamesUiBegin();
-  booksBegin();
-  hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
-  busBegin();
-  clujBusBegin();
-  photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
-  netBegin();  // before the network task: what both tasks read is loaded once, here
-  if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
-  revertNotice = prefs.getBool("revnote", false) && !setupMode;
 
   dataLock = xSemaphoreCreateMutex();
   attachInterrupt(PIN_BTN_UP, [] { buttonEdge(PIN_BTN_UP, upDown, upAt, upPresses); }, CHANGE);
   attachInterrupt(PIN_BTN_DOWN, [] { buttonEdge(PIN_BTN_DOWN, downDown, downAt, downPresses); }, CHANGE);
   attachInterrupt(PIN_BTN_OK, [] { buttonEdge(PIN_BTN_OK, okDown, okAt, okPresses); }, CHANGE);
   loopTask = xTaskGetCurrentTaskHandle();
+
+  if (timerWake && !setupMode) {
+    if (!runSilentRefresh(screenOk, notesInited, netInited)) return;
+    Serial.println("refresh: button pressed, promoting to interactive wake");
+    noInterrupts();
+    upPresses = downPresses = okPresses = 0;
+    interrupts();
+  }
+
+  if (!screenOk) {
+    screenOk = screenBegin();
+    Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
+    if (screenOk) readSensors();
+  }
+  touchOk = touchBegin();
+  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
+  setRotation(wantedRotation());
+  // The boot screen, the right way up, after a start from off or a restart:
+  // a full refresh, so the screen that follows can be a quick partial one.
+  bool bootShown = screenOk && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED;
+  if (bootShown) {
+    drawBoot();
+    show(true);
+  }
+  if (!notesInited) notesBegin();  // mounts LittleFS
+  recipesBegin();
+  gamesBegin();
+  gamesUiBegin();
+  booksBegin();
+  hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
+  busBegin();
+  qrBegin();
+  clujBusBegin();
+  photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
+  if (!netInited) netBegin();  // before the network task: what both tasks read is loaded once, here
+  if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
+  revertNotice = prefs.getBool("revnote", false) && !setupMode;
 
   // The setup app's requests, over the cable now and over Bluetooth in setup mode.
   ProvDevice d;

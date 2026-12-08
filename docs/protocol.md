@@ -15,17 +15,23 @@ notification one frame (`provframe.h`), encrypted and authenticated (LE
 Secure Connections, passkey shown on the screen).
 
 A key with a fixed set of values lists them as `options`: `device.language`
-(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro"]`,
-and `set` refuses anything else (`device.language: not a valid value`). An
-older board has no `device.language`; the setup app then shows no
-Language step.
+(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro","uk"]`,
+`refresh.interval` has `["off","30m","1h","2h","3h","6h","daily"]`,
+`refresh.target` has `["weather","weather_calendar"]`, and
+`qr.wifi_auth` (Guest WiFi QR security) has `["WPA","WEP","nopass"]`; `set`
+refuses anything else (`<key>: not a valid value`). An older board has no
+`device.language` (the setup app then shows no Language step), `refresh.*` or
+`qr.*` keys.
 
-`keys` never returns a secret's value. Two secret keys say a little about
+`keys` never returns a secret's value (such as `qr.wifi_pass`). Two secret keys say a little about
 theirs: `wifi.networks` lists its `ssids`, and `calendar.ics` (the calendar
 links) its `labels`, one per link (`""` for none) with `max_items` (3); the
 links themselves only go in, with `set`, as text: one a line, an optional
 label, a space, the address. `webcal://` is stored as `https://`; anything
 but https is refused (except in a `STICKY_ICS_HTTP=1` test build).
+`qr.cards` (non-secret, `max_items` 6) holds custom QR cards, one a line,
+as `label|payload` or bare `payload` (label up to 32 UTF-8 bytes, payload
+1 to 200 UTF-8 bytes).
 
 **Photos (`info.photos.v` 2).** `info` also has `storage` (`total`, `used`,
 `free` bytes of LittleFS) and `photos`: `count`, `max` (100), `max_bytes`

@@ -546,12 +546,16 @@ export const GROUPS = [
     blurb: 'Optional. The Calendar app shows your calendars: paste their secret iCal links (Google, iCloud, Outlook). The board reads them every 30 minutes, straight from your calendar service. An InfluxDB bucket you keep filled works too; both are merged.' },
   { id: 'bus', title: 'Bus stop', prefixes: ['bus'], optional: true,
     blurb: 'Optional, for Great Britain. The Bus app shows the next buses at one or two stops. London’s stops get live times from TfL, free and with no sign-up. Other stops get them from NextBuses, through TransportAPI: sign up at developer.transportapi.com for a free app ID and key (30 requests a day; the board asks only while the app is on screen).' },
+  { id: 'qr', title: 'QR codes', prefixes: ['qr'], optional: true,
+    blurb: 'Optional. Show a Guest WiFi QR code and up to six website, link or text QR cards on the board. The QR codes app stays hidden on the home screen until you add Guest WiFi or a card.' },
   { id: 'telemetry', title: 'Telemetry', prefixes: ['telemetry'], optional: true,
     blurb: 'Optional. Readings from the sensors and the battery, sent to your own MQTT broker and nowhere else.' },
   { id: 'quotes', title: 'Quote of the Day', prefixes: ['quotes'], optional: true,
     blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
   { id: 'games', title: 'Games', prefixes: ['games'], optional: true,
     blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key above) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
+  { id: 'refresh', title: 'Background refresh', prefixes: ['refresh'], optional: true,
+    blurb: 'Wake silently while asleep to update the screen on a schedule, then go straight back to sleep. Off by default; also in Settings → Background refresh on the board.' },
   { id: 'update', title: 'Software updates', prefixes: ['update'], optional: true,
     blurb: 'New versions come from the project’s GitHub releases. The board checks once a day and shows when there is one; it installs them by itself only if you turn that on.' },
 ];
@@ -559,7 +563,7 @@ export const GROUPS = [
 // advanced: shown under a collapsed "Advanced" in its group.
 export const KEY_INFO = {
   'wifi.networks':     { label: 'Networks' },
-  'device.language':   { label: 'Language', type: 'lang', group: 'language', help: 'English, Spanish, Portuguese, French, German, Italian, Russian, Turkish, Polish or Romanian. Also in Settings → Language on the board.' },
+  'device.language':   { label: 'Language', type: 'lang', group: 'language', help: 'English, Spanish, Portuguese, French, German, Italian, Russian, Turkish, Polish, Romanian or Ukrainian. Also in Settings → Language on the board.' },
   'device.name':       { label: 'Name', placeholder: 'e.g. Kitchen', help: 'Helps you tell boards apart.' },
   'device.timezone':   { label: 'Time zone', type: 'tz', help: 'The board gets the time from the internet. This sets the local time it shows.' },
   'weather.locate':    { label: 'Find my town automatically', help: 'Once after each start, the board asks ip-api.com which town its internet address is in. Off: it always uses the place below.' },
@@ -587,9 +591,25 @@ export const KEY_INFO = {
   'bus.stops':         { label: 'Stops', placeholder: 'e.g. 490008660N or https://bustimes.org/stops/2500717', help: 'One or two. Find your stop on bustimes.org and paste its address, or type its ATCO code (on bustimes.org, the number in the address). Two stops: tap the screen to switch.' },
   'bus.tapi_id':       { label: 'TransportAPI app ID', help: 'Only for stops outside London. From developer.transportapi.com, under your app’s credentials.' },
   'bus.tapi_key':      { label: 'TransportAPI app key', help: 'Kept on the board, never sent back. The board sends it only to transportapi.com.' },
+  'qr.wifi_ssid':      { label: 'Guest WiFi network name', placeholder: 'e.g. Guest-WiFi', help: 'Leave empty if you do not want a Guest WiFi QR card.' },
+  'qr.wifi_pass':      { label: 'Guest WiFi password', placeholder: 'Password', help: 'Kept on the board, never sent back and never shown in plain text on the screen.' },
+  'qr.wifi_auth':      { label: 'Guest WiFi security', type: 'qrauth', help: 'Most networks use WPA. Pick Open if the network has no password.' },
+  'qr.wifi_hidden':    { label: 'Hidden network', advanced: true, help: 'Turn on only if the Guest WiFi does not broadcast its name (SSID).' },
+  'qr.cards':          { label: 'QR cards', type: 'qrcards', help: 'Up to six. Each card shows a label (optional) and a QR code for a website URL, link or short text (at most 200 bytes).' },
   'telemetry.enabled': { label: 'Send readings to my broker' },
   'quotes.online':     { label: 'Quotes from ZenQuotes', help: 'Once a day, and when you tap New quote, the board asks zenquotes.io for a quote. Without WiFi, or when ZenQuotes asks for a pause, the board’s own list stands in.' },
   'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an OpenAI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
+  'refresh.interval':  { label: 'Frequency', options: {
+    off: 'Off', '30m': 'Every 30 minutes', '1h': 'Every hour', '2h': 'Every 2 hours',
+    '3h': 'Every 3 hours', '6h': 'Every 6 hours', daily: 'Once a day',
+  }, help: 'How often the board wakes silently while asleep. Off by default. If WiFi fails, the gap doubles up to 6 hours until it connects again.' },
+  'refresh.start_hour': { label: 'Active from', type: 'hour', help: 'Start of the active refresh window (local time). In Once a day mode, this is the hour the board wakes.' },
+  'refresh.end_hour':  { label: 'Active until', type: 'hour', help: 'End of the active refresh window (local time). Quiet hours outside this range are skipped. Set equal to Active from for 24/7.' },
+  'refresh.target':    { label: 'What to refresh', options: {
+    weather: 'Weather only (Home and Weather, ~5 s wake)',
+    weather_calendar: 'Weather and calendar (also Calendar and Home events)',
+  }, help: 'Weather only is fastest and lightest on the battery. Weather and calendar also fetches your iCal links.' },
+  'refresh.min_battery': { label: 'Minimum battery (%)', help: 'Skip timer wakes when battery is below this percentage (5–50%). Ignored while on USB power.' },
   'update.auto':       { label: 'Install updates automatically', help: 'Off at first. On: only when the board is idle, on USB power or above half its battery, and never while a timer runs. Off: Settings → Software update shows when there is one, and Install puts it on.' },
   'update.url':        { label: 'Release feed URL', advanced: true, placeholder: 'empty: GitHub', help: 'For a fork: the address of a releases/latest JSON like GitHub’s. Leave it empty for the official releases.' },
 };
@@ -600,7 +620,7 @@ export const ESSENTIALS = ['device.language', 'wifi.networks', 'device.timezone'
 // device.language's choices, as each calls itself (the board's i18n.h LANGS).
 export const LANGUAGES = {
   en: 'English', es: 'Español', pt: 'Português', fr: 'Français', de: 'Deutsch',
-  it: 'Italiano', ru: 'Русский', tr: 'Türkçe', pl: 'Polski', ro: 'Română',
+  it: 'Italiano', ru: 'Русский', tr: 'Türkçe', pl: 'Polski', ro: 'Română', uk: 'Українська',
 };
 export function languageName(code) { return LANGUAGES[code] || code; }
 // The browser's language, if the board has it: what the overview suggests.
@@ -658,6 +678,37 @@ export function icsSetValue(rows) {
 }
 // What the board says about the links it has, never their addresses: the labels.
 export function icsLabels(k) { return Array.isArray(k?.labels) ? k.labels.map((l) => (typeof l === 'string' ? l : '')) : []; }
+
+// qr.cards: up to QR_CARDS_MAX cards, one a line, "label|payload" or bare "payload".
+export const QR_CARDS_MAX = 6;
+export const QR_CARD_LABEL_MAX = 32;
+export const QR_CARD_PAYLOAD_MAX = 200;
+export const QR_AUTH_LABELS = { WPA: 'WPA / WPA2 / WPA3', WEP: 'WEP', nopass: 'Open (no password)' };
+
+export function qrCardsFromValue(v) {
+  return String(v || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const bar = l.indexOf('|');
+    if (bar < 0) return { label: '', payload: l };
+    return { label: l.slice(0, bar).trim(), payload: l.slice(bar + 1).trim() };
+  }).filter((c) => c.payload.length > 0);
+}
+
+export function qrCardsSetValue(rows) {
+  const lines = [];
+  for (const [i, r] of (rows || []).entries()) {
+    const label = String(r?.label ?? '').trim();
+    const payload = String(r?.payload ?? '').trim();
+    if (!label && !payload) continue;
+    if (!payload) throw new Error(`Card ${i + 1}: enter a URL or text, or clear the label.`);
+    if (label.includes('|')) throw new Error(`Card ${i + 1}: labels can’t contain "|".`);
+    if (/[\x00-\x1f\x7f]/.test(label) || /[\x00-\x1f\x7f]/.test(payload)) throw new Error(`Card ${i + 1}: must be on one line.`);
+    if (enc.encode(label).length > QR_CARD_LABEL_MAX) throw new Error(`Card ${i + 1}: a label is ${QR_CARD_LABEL_MAX} bytes at most.`);
+    if (enc.encode(payload).length > QR_CARD_PAYLOAD_MAX) throw new Error(`Card ${i + 1}: text or URL is ${QR_CARD_PAYLOAD_MAX} bytes at most.`);
+    lines.push(label || payload.includes('|') ? `${label}|${payload}` : payload);
+  }
+  if (lines.length > QR_CARDS_MAX) throw new Error(`At most ${QR_CARDS_MAX} QR cards.`);
+  return lines.join('\n');
+}
 
 export function isWifiList(k) { return k.key === 'wifi.networks' || ['wifi_list', 'networks'].includes(k.type); }
 
@@ -1361,7 +1412,7 @@ class App {
     }
     const r = await this.client.request('keys');
     this.keys = (r.keys || []).map(normalizeKey);
-    this.edits.clear(); this.errors.clear(); this.scan = null;
+    this.edits.clear(); this.errors.clear(); this.scan = null; this.qrDraft = null;
     if (this.ph.boardId !== this.info?.id) { this.ph.list = null; this.ph.thumbs.clear(); this.ph.boardId = this.info?.id; }
     this.resetWifi();
     this.setStatus();
@@ -1522,6 +1573,7 @@ class App {
     let control, labelFor = id;
 
     if (type === 'ics') { control = this.icsControl(k, id, describedBy); labelFor = null; }
+    else if (type === 'qrcards') { control = this.qrCardsControl(k, id, describedBy); labelFor = null; }
     else if (k.secret) { control = this.secretControl(k, id, info, describedBy); labelFor = null; }
     else if (type === 'bool') {
       const v = edit?.kind === 'set' ? edit.value : !!k.value;
@@ -1533,11 +1585,21 @@ class App {
       const codes = Array.isArray(k.options) && k.options.length ? k.options : Object.keys(LANGUAGES);
       control = h('select', { id, lang: cur, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, e.target.value) },
         ...codes.map((o) => h('option', { value: o, lang: o, selected: o === cur }, languageName(o))));
+    } else if (type === 'hour') {
+      const cur = Number(edit?.kind === 'set' ? edit.value : (k.value ?? 0));
+      control = h('select', { id, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, Number(e.target.value)) },
+        ...Array.from({ length: 24 }, (_, hr) => h('option', { value: String(hr), selected: hr === cur }, `${String(hr).padStart(2, '0')}:00`)));
+    } else if (type === 'qrauth') {
+      const cur = (edit?.kind === 'set' ? edit.value : k.value) || 'WPA';
+      const opts = Array.isArray(k.options) && k.options.length ? k.options : Object.keys(QR_AUTH_LABELS);
+      control = h('select', { id, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, e.target.value) },
+        ...opts.map((o) => h('option', { value: o, selected: o === cur }, QR_AUTH_LABELS[o] || String(o))));
     }
     else if (Array.isArray(k.options)) {
       const cur = edit?.kind === 'set' ? edit.value : k.value;
+      const labels = info.options || {};
       control = h('select', { id, 'aria-describedby': describedBy, onchange: (e) => this.stage(k, e.target.value) },
-        ...k.options.map((o) => h('option', { value: o, selected: o === cur }, String(o))));
+        ...k.options.map((o) => h('option', { value: o, selected: o === cur }, labels[o] || String(o))));
     } else if (type === 'pem') {
       const cur = edit?.kind === 'set' ? edit.value : (k.value ?? '');
       control = h('textarea.pem', { id, rows: 6, spellcheck: false, placeholder: info.placeholder || '', 'aria-describedby': describedBy, maxlength: k.max_len,
@@ -1656,6 +1718,45 @@ class App {
       where);
   }
 
+  // qr.cards: up to QR_CARDS_MAX rows of [Label, URL or text].
+  qrCardsControl(k, id, describedBy) {
+    const edit = this.edits.get(k.key);
+    const max = k.max_items || QR_CARDS_MAX;
+    if (!this.qrDraft) {
+      const cur = edit?.kind === 'set' ? edit.value : edit?.kind === 'clear' ? '' : (k.value ?? '');
+      this.qrDraft = qrCardsFromValue(cur);
+    }
+    const rows = this.qrDraft;
+    const shown = Math.min(max, Math.max(rows.length + 1, 2));
+    while (rows.length < shown) rows.push({ label: '', payload: '' });
+    const sync = () => {
+      try {
+        const val = qrCardsSetValue(rows);
+        this.stage(k, val);
+      } catch (e) {
+        this.fieldError(k, e.message);
+      }
+    };
+    const els = rows.slice(0, max).map((r, i) => {
+      const lab = h('input', {
+        id: `${id}-${i}-label`, type: 'text', value: r.label, placeholder: 'Label (optional)',
+        maxlength: QR_CARD_LABEL_MAX, autocomplete: 'off', 'aria-label': `QR card ${i + 1} label`,
+        onchange: (e) => { r.label = e.target.value; sync(); },
+      });
+      const pay = h('input', {
+        id: `${id}-${i}-payload`, type: 'text', value: r.payload, placeholder: 'https://… or text',
+        maxlength: QR_CARD_PAYLOAD_MAX, autocomplete: 'off', spellcheck: false,
+        'aria-label': `QR card ${i + 1} URL or text`, 'aria-describedby': describedBy,
+        onchange: (e) => { r.payload = e.target.value; sync(); },
+      });
+      return h('div.qr-row', h('span.prio', { 'aria-hidden': 'true' }, String(i + 1)), lab, pay);
+    });
+    const addBtn = rows.length < max
+      ? h('button.btn.quiet.small', { type: 'button', onclick: () => { rows.push({ label: '', payload: '' }); this.rerender(); } }, '+ Add card')
+      : null;
+    return h('div.qr-cards', ...els, addBtn ? h('div.row', addBtn) : null);
+  }
+
   tzControl(k, id, describedBy) {
     const edit = this.edits.get(k.key);
     const cur = edit?.kind === 'set' ? edit.value : (k.value || '');
@@ -1708,7 +1809,7 @@ class App {
     if (!quiet) this.rerender();
   }
   stageClear(k) { this.errors.delete(k.key); this.edits.set(k.key, { kind: 'clear' }); this.rerender(); }
-  unstage(key) { this.edits.delete(key); this.errors.delete(key); this.rerender(); }
+  unstage(key) { this.edits.delete(key); this.errors.delete(key); if (key === 'qr.cards') this.qrDraft = null; this.rerender(); }
   fieldError(k, msg) { this.errors.set(k.key, msg); this.rerender(); }
 
   // ------------------------------------------------------------- WiFi
@@ -1825,7 +1926,7 @@ class App {
       h('span.savebar-text', { role: 'status' }, ops.length ? h('b', `${ops.length} unsaved change${ops.length > 1 ? 's' : ''}`) : 'No unsaved changes',
         ops.length ? h('span.muted.small', ble ? ' · Saving restarts the board and ends setup mode' : ' · Saving restarts the board') : null),
       h('span.savebar-actions',
-        ops.length ? h('button.btn.quiet', { onclick: () => { this.edits.clear(); this.errors.clear(); this.resetWifi(); this.rerender(); } }, 'Discard') : null,
+        ops.length ? h('button.btn.quiet', { onclick: () => { this.edits.clear(); this.errors.clear(); this.qrDraft = null; this.resetWifi(); this.rerender(); } }, 'Discard') : null,
         ops.length ? h('button.btn.primary', { onclick: () => this.save() }, 'Save and restart')
           : ble ? h('button.btn.secondary', { onclick: () => this.save() }, 'Leave setup mode') : null)));
   }

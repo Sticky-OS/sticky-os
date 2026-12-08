@@ -38,10 +38,10 @@ without touching the board:
 
 | Command | Does |
 |---|---|
-| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus, 14 ClujBus). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
+| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus, 14 QR, 15 ClujBus). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
 | `home`, `quick`, `ok`, `move <n>` | home screen, quick settings, the OK button, UP / DOWN |
-| `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos and Quote: full screen on or off). In Photos and Quote a single tap acts 0.35 s later, once no second one came |
-| `full` | which apps are full screen: `full: photos on/off, quote on/off, on screen yes/no` |
+| `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos, Quote and QR: full screen on or off). In Photos, Quote and QR a single tap acts 0.35 s later, once no second one came |
+| `full` | which apps are full screen: `full: photos on/off, quote on/off, qr on/off, on screen yes/no` |
 | `turn <0-4>` | rotation: 0 automatic, 1 landscape, 2 landscape flipped, 3 portrait, 4 portrait flipped |
 | `sleep`, `sleep preview` | deep sleep now, as Quick settings → Sleep now (the screen stays as it was, with a moon in the status bar); or draw that screen without sleeping, for `shot` |
 | `demo on` / `demo off` | made-up events, notes, town and network, for screenshots |
@@ -58,6 +58,7 @@ without touching the board:
 | `note ai <lines>` | applies `<lines>` to the Notes list as if the AI had answered them, `\|` between lines, e.g. `note ai TASK: Buy eggs\|TASK: Buy bread\|DONE: 1\|SAY: Added eggs and bread.` (numbers count from 1 in the order the items were added, as the AI sees the list, not the order shown). The new items get their *NEW* pill; in demo mode nothing is saved. Prints `note: <the SAY line>` |
 | `fetch <n>` | fetch now for app n (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does |
 | `bus`, `bus next` | the Bus app's stops: `bus: <n> stops, showing <i>; <n> NextBuses requests today`, then each stop's code, source, name, departures and age, its last error, and a line a departure (`bus:   214 20:22 live Highgate Village`); `next` switches to the other stop, as a tap does; `up` and `down` turn the later pages, as a swipe does. `demo on` shows a made-up stop |
+| `qr`, `qr next`, `qr prev`, `qr <n>`, `qr full` | the QR app's cards: `qr: <n> cards, showing <i>, full on/off`, then each card (Guest WiFi prints SSID and auth type only, never the password); `next`, `prev` and `<n>` (1-based) open and switch cards; `full` toggles full screen. `demo on` shows made-up cards |
 | `clujbus` | the ClujBus app's state: its screen, the favourite neighborhood and lines, the direction, the time it uses (Cluj's, with where it came from) and the page, then the ids that can be tapped on screen. `clujbus pick <id>` presses one (1 refresh, 2 All, 3 Outbound, 4 Return, 5 favourite lines only, 6 Lines, 7 Neighborhoods, 8 back, 9 the header's star, 10 / 11 page back / next, 100 + n neighborhood n opens, 200 + n its star, 300 + n line n opens, 500 + n its star; the top of `clujbus.ino` has them), `clujbus up` and `down` turn the pages as a swipe does, `clujbus search <text>` sets the search of the Lines and Neighborhoods lists (`-` clears it) and redraws, and `clujbus search` prints the query and how many lines and neighborhoods match (ids 12 and 13 are the search field, which opens the keyboard, and its clear cross), `clujbus open home\|areas\|lines\|area <slug>\|line <label>` goes to a screen, `clujbus fav <slug\|none>` and `clujbus lines <labels\|none>` set the favorites (`clujbus fav andrei-muresanu`, `clujbus lines 32,32B`; they are kept, as the buttons keep them). `clujbus time <epoch\|off>`: test builds only (a `dev-*` version): the time to use instead of the clock, to check the 20 minutes' window and summer time. `demo on` shows Wednesday 2 December 2026, 08:50 in Cluj, with Andrei Mureșanu and line 32 as favorites, and puts yours back after |
 | `cal` | the Calendar's sources: InfluxDB and each link (its label and host, never the address), how many events, the last read (status, bytes, time, ETag) and why it failed |
 | `wifi scan` | Settings → WiFi → Add network (the network task scans) |
@@ -72,9 +73,10 @@ without touching the board:
 | `daily date <YYYYMMDD>`, `daily date off` | test builds only (a `dev-*` version): today's date for the daily puzzles (Daily maths, Sudoku, Nonogram), to check that two boards agree and that a streak rolls over at midnight; `off` goes back to the clock |
 | `game type <words>` | Quiz or Adventure on screen: the words as if typed for *Your own theme* / *Your own idea* |
 | `game slide <0-3>`, `game pick <id>` | 2048: slide left, right, up, down; press what has that id (a card, an answer, a choice, a level, a square; 900 Back, 901 New game, 902 Again, 903 Games, 904 Next, 905 Cancel, 906 the built-in quiz or story, 907 Practice, 908 Play, 909 Try again; Tutor: 25 the class, 30 the subject, 70 to 73 the units (4, 5, 6, 7), 40 to 59 the lessons (by place in the list of all units), 20 / 21 / 22 a lesson's summary, examples and exercises, 0 to 3 an exercise's answers, 10 its clues; Solitaire: pile x 30 + a card's place in it from the bottom (piles 0 the stock, 1 the waste, 2 to 5 the foundations, 6 to 12 the columns), pile x 30 + 29 the pile itself (29 turns the stock), 400 Undo, 410 / 411 deal draw 1 / draw 3; Mines: 0 up a square (row x columns + column, held upright), 200 Dig, 201 Flag, 210 to 212 a new small, medium or large board; Four in a Row: 0 to 6 a column, 10 to 12 the level; Chess: 100 + a square (a1 = 0 to h8 = 63, so e2 is 112), 30 to 33 promote to a queen, rook, bishop or knight, 10 to 12 the level, 20 Undo, 21 Resign, 40 Menu, and 1000 + from x 64 + to plays that move at once (e2e4 is 1796); the Daily screen: 10 Daily maths, 11 Sudoku, 12 Nonogram; Sudoku: 0 to 80 a square (row x 9 + column), 101 to 109 the numbers, 110 Erase, 111 Pencil, 112 Undo, 113 Hint, 120 to 122 a level on the levels card, 130 Levels; Nonogram: 0 up a square (row x side + column: 0 to 63 at 8 x 8, 0 to 99 at 10 x 10), 200 Fill, 201 Cross, 210 / 211 the 8 x 8 / 10 x 10 on the sizes card, 230 Size; `game peek` lists the ids on screen) |
-| `lang <code>` | Settings → Language: `en`, `es`, `pt`, `fr`, `de`, `it`, `ru`, `tr`, `pl`, `ro` (kept, as the setting) |
+| `lang <code>` | Settings → Language: `en`, `es`, `pt`, `fr`, `de`, `it`, `ru`, `tr`, `pl`, `ro`, `uk` (kept, as the setting) |
 | `settings language` | Settings, on its Language page |
-| `keyboard`, `keyboard accents` | Notes' keyboard; `accents`: on its page of accented letters (in Russian: the Latin letters) |
+| `settings refresh`, `refresh` | Settings, on its Background refresh page; or print the refresh schedule state and next wake time |
+| `keyboard`, `keyboard accents` | Notes' keyboard; `accents`: on its page of accented letters (in Russian and Ukrainian: the Latin letters) |
 | `listen show`, `listen think`, `listen off` | the voice card on its own over the current screen, for screenshots: *Listening...* (the microphone), *Thinking...* (the speech bubble), or gone. Recording shows the first by itself; the board reads no serial while it records, so a `shot` waits for the end |
 | `airelay <host> <port>`, `airelay off` | until the next restart, the AI's requests (notes, recipes and the games) go to `https://host:port` without checking its certificate and without the OpenAI key: a fake server on a computer can answer (`/v1/audio/transcriptions` with `{"text":...}`, `/v1/responses` with an `output_text`; the request's `text.format.name` says what's wanted: `recipe`, `quiz` or `adventure`). Never saved |
 | `book`, `book list`, `book open <n>` | Books: the app (the book left open, else the library); the books on the card, one `BOOK <n> <status> <percent> <format> "<title>" "<author>" <path>` line each, then `END`; open book n of that list (the first time, it waits while the book is got ready and says how long it took); `book start <n>` opens it as a tap does, the loop going on (the progress screen shows) |
@@ -108,6 +110,8 @@ What each section needs:
 |---|---|---|
 | Translations | every translation: ids, placeholders, plurals, letters the fonts can draw | `firmware/test/i18n/run.sh` |
 | Calendar | the iCalendar parser and repeating events | `firmware/test/ics/run.sh` |
+| Background refresh | timer-wake scheduling, quiet hours, daily targeting, exponential failure backoff, battery floor | `firmware/test/refresh/run.sh` |
+| QR codes | the QR encoder (V1–V10, RS syndromes), WiFi QR escaping, and QR cards config | `firmware/test/qr/run.sh` |
 | Books | the readers (EPUB, MOBI, AZW3, PDF), pages, library, fonts | `firmware/test/ebook/run.sh`, `firmware/test/ebook/fonts.sh` |
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them: Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
@@ -140,7 +144,7 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
 
 **Also:**
 
-- New text goes through `S()` with all ten languages (see [Languages](#languages)).
+- New text goes through `S()` with all eleven languages (see [Languages](#languages)).
 - `src/sticky_drivers/` holds Seeed's screen and touch drivers. Keep them as
   close to Seeed's as you can, but changing them is fine when the change works
   on a board: say in the pull request how you tested it (the timings from the
@@ -157,7 +161,7 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
 ## How the code is laid out
 
 - `firmware/sticky-os/sticky-os.ino`: the apps, the home screen, input and drawing.
-- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `notes.*` notes and
+- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `notes.*` notes and
   voice, and the network part of a recipe; `recipes.*` the recipe JSON (the
   schema the AI answers in, the defensive parser, the saved ones);
   `quotes.*` ZenQuotes, the built-in quotes and today's cache; `games.h` /
@@ -189,7 +193,9 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
   arguments); `influx.*` the InfluxDB events; `psalloc.h` a PSRAM allocator
   for vectors; `photos.*` the microSD photos; `photostore.*` the photos
   sent from the setup app (their file format, and the `photo_*` ops);
-  `config.*` and `prov*` the settings and the setup protocol; `card.*` the microSD
+  `config.*` and `prov*` the settings and the setup protocol; `refresh_schedule.*`
+  the silent timer-wake schedule and backoff engine (plain C++, tested on a computer:
+  `firmware/test/refresh/run.sh`); `card.*` the microSD
   card's mount, shared by Photos and Books.
 - ClujBus: `clujbus.ino` draws it and takes its taps (a tab, like `games.ino`). Under it, in plain C++ tested on a computer
   (`firmware/test/clujbus/run.sh`): `clujbus_core.*` Europe/Bucharest time from UTC (the board's own time zone is not
@@ -273,7 +279,7 @@ in English, use it with `T()`, and add the translations you can; leave the
 others, they fall back to English. Keep the placeholders (`%s`, `%d`...) in
 the same order in every language; a list (`S_DAYS`) keeps its number of
 items; a plural string has the forms its language needs (`one|other`, or
-`one|few|many` in Russian, Polish and Romanian), each with `%ld`.
+`one|few|many` in Russian, Ukrainian, Polish and Romanian), each with `%ld`.
 
 **A new language:** add it to `Lang` in `i18n.h`, `LANGS` in `i18n_tables.cpp`
 (its code, its own name, its English name for the AI, the decimal comma and
