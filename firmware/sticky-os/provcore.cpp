@@ -88,6 +88,16 @@ static String keysJson() {
       for (int j = 0; j < LANGUAGE_COUNT; j++) s += String(j ? "," : "") + "\"" + LANGUAGE_CODES[j] + "\"";
       s += "]";
     }
+    if (k.check == CHK_REFRESH_INT) {
+      s += ",\"options\":[";
+      for (int j = 0; j < REFRESH_INTERVAL_COUNT; j++) s += String(j ? "," : "") + "\"" + REFRESH_INTERVALS[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_REFRESH_TGT) {
+      s += ",\"options\":[";
+      for (int j = 0; j < REFRESH_TARGET_COUNT; j++) s += String(j ? "," : "") + "\"" + REFRESH_TARGETS[j] + "\"";
+      s += "]";
+    }
     if (k.check == CHK_QRAUTH) {
       s += ",\"options\":[";
       for (int j = 0; j < QR_AUTH_COUNT; j++) s += String(j ? "," : "") + "\"" + QR_AUTH_CODES[j] + "\"";

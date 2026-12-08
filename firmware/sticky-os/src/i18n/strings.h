@@ -297,6 +297,31 @@ S(S_BUTTON_SOUNDS, "Button sounds")
 S(S_SOUND_ON, "A beep for buttons and taps")
 S(S_SOUND_OFF, "Silent (the timer still rings)")
 S(S_SLEEP_AFTER, "After %d minutes without a touch")
+S(S_SET_REFRESH, "Background refresh")  // Settings -> Sound and power: row and subpage title
+S(S_SET_REFRESH_HINT, "Wakes silently while asleep to update the screen.")
+S(S_SET_REFRESH_FREQ, "Frequency")
+S(S_SET_REFRESH_START, "Active from")
+S(S_SET_REFRESH_TIME, "Refresh time")  // used instead of "Active from" in daily mode
+S(S_SET_REFRESH_END, "Active until")
+S(S_SET_REFRESH_TARGET, "What to refresh")
+S(S_SET_REFRESH_BATTERY, "Minimum battery")
+S(S_SET_REFRESH_BATTERY_HINT, "Skip timer wakes below this level (ignored on USB)")
+S(S_REFRESH_OFF, "Off")
+S(S_REFRESH_30M, "Every 30 minutes")
+S(S_REFRESH_1H, "Every hour")
+S(S_REFRESH_2H, "Every 2 hours")
+S(S_REFRESH_3H, "Every 3 hours")
+S(S_REFRESH_6H, "Every 6 hours")
+S(S_REFRESH_DAILY, "Once a day")
+S(S_REFRESH_SUM_DAILY, "Daily at %02d:00")  // main Settings summary in daily mode
+S(S_REFRESH_SUM_ALL_DAY, "%s, all day")  // "Every hour, all day"
+S(S_REFRESH_SUM_WINDOW, "%s, %02d:00-%02d:00")  // "Every hour, 07:00-22:00"
+S(S_REFRESH_ALL_DAY, "all day")  // shown in "07:00 (all day)" when start == end
+S(S_REFRESH_ALL_DAY_HINT, "Same as start: 24 hours, no quiet hours")
+S(S_REFRESH_WEATHER, "Weather only")
+S(S_REFRESH_WEATHER_HINT, "Home and Weather screens (~5 s wake)")
+S(S_REFRESH_WEATHER_CAL, "Weather and calendar")
+S(S_REFRESH_WEATHER_CAL_HINT, "Also updates Home and Calendar events")
 S(S_SET_CONNECTIONS, "CONNECTIONS")  // a heading
 S(S_NO_NETWORKS_TAP, "No networks saved: tap to add one")
 S(S_NOT_CONNECTED, "Not connected")

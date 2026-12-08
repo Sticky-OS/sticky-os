@@ -15,11 +15,13 @@ notification one frame (`provframe.h`), encrypted and authenticated (LE
 Secure Connections, passkey shown on the screen).
 
 A key with a fixed set of values lists them as `options`: `device.language`
-(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro"]`,
-`qr.wifi_auth` (Guest WiFi QR security) has `["WPA","WEP","nopass"]`,
-and `set` refuses anything else (`<key>: not a valid value`). An
-older board has no `device.language`; the setup app then shows no
-Language step.
+(the board's language) has `["en","es","pt","fr","de","it","ru","tr","pl","ro","uk"]`,
+`refresh.interval` has `["off","30m","1h","2h","3h","6h","daily"]`,
+`refresh.target` has `["weather","weather_calendar"]`, and
+`qr.wifi_auth` (Guest WiFi QR security) has `["WPA","WEP","nopass"]`; `set`
+refuses anything else (`<key>: not a valid value`). An older board has no
+`device.language` (the setup app then shows no Language step), `refresh.*` or
+`qr.*` keys.
 
 `keys` never returns a secret's value (such as `qr.wifi_pass`). Two secret keys say a little about
 theirs: `wifi.networks` lists its `ssids`, and `calendar.ics` (the calendar

@@ -153,7 +153,7 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   const raw = JSON.stringify(keys);
   assert.ok(!raw.includes('SECRET') && !raw.includes('hunter2'), 'no secret value in the key list');
   const groups = groupKeys(keys.map(normalizeKey));
-  assert.deepEqual(groups.map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice', 'mqtt', 'claude', 'calendar', 'bus', 'qr', 'telemetry', 'quotes', 'games', 'update']);
+  assert.deepEqual(groups.map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice', 'mqtt', 'claude', 'calendar', 'bus', 'qr', 'telemetry', 'quotes', 'games', 'refresh', 'update']);
   assert.deepEqual(groups.filter((g) => !g.optional).map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice']);
   const voice = groups.find((g) => g.id === 'voice');
   assert.deepEqual(voice.keys.filter((k) => !isAdvanced(k)).map((k) => k.key), ['openai.api_key'], 'a first-time visitor sees only the key');
@@ -165,13 +165,13 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   for (const k of keys) assert.ok(KEY_INFO[k.key]?.label, `no label for ${k.key}`);
 });
 
-test('language: the first step, the board\'s ten choices by their own names, checked by the board', async () => {
+test('language: the first step, the board\'s eleven choices by their own names, checked by the board', async () => {
   const { transport, client } = rig();
   await transport.connect();
   const c = client();
   const { keys } = await c.request('keys');
   const k = keys.find((x) => x.key === 'device.language');
-  assert.deepEqual(k.options, ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro']);
+  assert.deepEqual(k.options, ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro', 'uk']);
   assert.equal(k.value, 'en', 'English until chosen');
   assert.equal(ESSENTIALS[0], 'device.language', 'the overview asks before WiFi');
   assert.equal(groupOf('device.language'), 'language');
@@ -179,14 +179,42 @@ test('language: the first step, the board\'s ten choices by their own names, che
   assert.equal(KEY_INFO['device.language'].type, 'lang');
   for (const o of k.options) assert.ok(LANGUAGES[o] && languageName(o) !== o, `a name for ${o}`);
   assert.equal(languageName('ro'), 'Română');
+  assert.equal(languageName('uk'), 'Українська');
   assert.equal(languageName('xx'), 'xx');
   assert.equal(browserLanguage(['ro-RO', 'en-GB']), 'ro');
+  assert.equal(browserLanguage(['uk-UA', 'ru-RU']), 'uk');
   assert.equal(browserLanguage(['ja-JP', 'de-AT']), 'de');
   assert.equal(browserLanguage(['ja-JP']), 'en');
   assert.equal((await c.request('set', { key: 'device.language', value: 'ro' })).ok, true);
   assert.equal((await c.request('keys')).keys.find((x) => x.key === 'device.language').value, 'ro');
   await assert.rejects(c.request('set', { key: 'device.language', value: 'zh' }), /not a valid value/);
   await assert.rejects(c.request('set', { key: 'device.language', value: 'RO' }), /not a valid value/);
+});
+
+test('background refresh: dedicated group, defaults, choices and range checks', async () => {
+  const { transport, client } = rig();
+  await transport.connect();
+  const c = client();
+  const { keys } = await c.request('keys');
+  const by = (name) => keys.find((x) => x.key === name);
+  assert.equal(groupOf('refresh.interval'), 'refresh');
+  assert.deepEqual(by('refresh.interval').options, ['off', '30m', '1h', '2h', '3h', '6h', 'daily']);
+  assert.equal(by('refresh.interval').value, 'off', 'off by default for existing boards');
+  assert.equal(by('refresh.start_hour').value, 7);
+  assert.equal(by('refresh.end_hour').value, 22);
+  assert.deepEqual(by('refresh.target').options, ['weather', 'weather_calendar']);
+  assert.equal(by('refresh.target').value, 'weather');
+  assert.equal(by('refresh.min_battery').value, 15);
+  assert.equal((await c.request('set', { key: 'refresh.interval', value: '1h' })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.start_hour', value: 8 })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.end_hour', value: 21 })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.target', value: 'weather_calendar' })).ok, true);
+  assert.equal((await c.request('set', { key: 'refresh.min_battery', value: 20 })).ok, true);
+  await assert.rejects(c.request('set', { key: 'refresh.interval', value: '5m' }), /not a valid value/);
+  await assert.rejects(c.request('set', { key: 'refresh.target', value: 'everything' }), /not a valid value/);
+  await assert.rejects(c.request('set', { key: 'refresh.start_hour', value: 24 }), /0\.\.23/);
+  await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 4 }), /5\.\.50/);
+  await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 55 }), /5\.\.50/);
 });
 
 test('calendar links: the value the app sends; webcal is https; bad links are refused with a reason', () => {

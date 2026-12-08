@@ -192,6 +192,17 @@ static void testTzid() {
   (void)s;
 }
 
+// A zone written with its whole history (iCloud): more parts than a zone has
+// rules now, the ones in force last. Issue #35.
+static void testZoneHistory() {
+  Run r = parseFile("history.ics", FROM, TO);
+  CHECK(r.st.zones == 2, "%u VTIMEZONEs", r.st.zones);
+  expectOne(r, "New York two, winter", "2026-12-03 19:00", "2026-12-03 20:00");
+  expectOne(r, "Plus three two", "2026-12-04 11:00", "2026-12-04 12:00");
+  Run s = parseFile("history.ics", U("2026-06-20 00:00"), U("2026-07-20 00:00"));
+  expectOne(s, "New York two, summer", "2026-07-01 18:00", "2026-07-01 19:00");
+}
+
 static void testWeekly() {
   Run r = parseFile("weekly.ics", FROM, TO);
   expectStarts(r, "Gym", {"2026-11-16 08:00", "2026-11-23 08:00", "2026-12-02 08:00", "2026-12-07 08:00", "2026-12-09 08:00"});
@@ -368,6 +379,7 @@ int main(int argc, char **argv) {
   testSimple();
   testAllDay();
   testTzid();
+  testZoneHistory();
   testWeekly();
   testMonthly();
   testYearly();

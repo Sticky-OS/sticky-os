@@ -111,6 +111,10 @@ then 1, 2, 4 and every 5 minutes.
 | `update.url` | The release feed, for a fork: a `releases/latest` JSON like GitHub's. Empty: GitHub. Must be https (plain `http://` only in a test build, see [development](development.md)) | none |
 | `quotes.online` | Quote of the Day from ZenQuotes (zenquotes.io); off: only the board's own list, and the board never asks ZenQuotes. Also a switch in Settings | on |
 | `games.ai` | Quiz and Adventure ask the AI (`notes.ai_model`, with the OpenAI key) for a quiz on any theme and each scene of a story; off: only their built-in questions and story, and nothing is sent. Also a switch in Settings (*AI in games*) | on |
+| `refresh.interval` | Silent timer-wake refresh while asleep: `off`, `30m`, `1h`, `2h`, `3h`, `6h` or `daily` (once a day at `refresh.start_hour`). Also in Settings → Background refresh on the board | `off` |
+| `refresh.start_hour`, `refresh.end_hour` | Active window for background refresh (`0` to `23`, local time). Quiet hours outside `[start_hour, end_hour)` are skipped; equal values mean 24/7 with no quiet hours, and `start_hour > end_hour` wraps overnight. In `daily` mode, `start_hour` is the wake hour | `7`, `22` |
+| `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar) | `weather` |
+| `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
 
 The board's own preferences (rotation, sound, temperature unit, sleep,
 hidden apps and games) stay in the board's Settings. *Erase settings* in the setup app
@@ -120,9 +124,9 @@ tasks and photos stay.
 ## Languages
 
 English, Español, Português, Français, Deutsch, Italiano, Русский, Türkçe,
-Polski, Română. Choose one in the setup app (the first step on its
+Polski, Română, Українська. Choose one in the setup app (the first step on its
 overview, *Language*, before WiFi) or on the board: **Settings → Language**,
-a list of the ten by their own names; the choice takes effect at once (no
+a list of the eleven by their own names; the choice takes effect at once (no
 restart) and is the same setting the setup app edits (`device.language`).
 
 What changes:
@@ -142,7 +146,7 @@ What changes:
 Text that comes from elsewhere shows with its own letters: calendar
 events, notes, recipes, quotes and AI answers in any Latin or Cyrillic
 language. Characters the fonts don't have (Chinese, Arabic, emoji) become
-an ASCII look-alike or are left out.
+an ASCII look-alike or are left out; Ukrainian ґ shows as г.
 
 Still English in this version: the setup app's own pages, the built-in quiz
 questions and adventure story, the offline quotes and the Recipes example.
@@ -251,7 +255,7 @@ timer adds an hourglass and its minutes left when there is room.
 | QR codes | A Guest WiFi QR code and up to six website, link or text QR cards, drawn sharply with integer module scaling and a wide quiet zone for reliable scanning on e-paper. The WiFi card shows the network name and never displays the password on screen. With multiple cards, swipe, press UP / DOWN or OK, or tap *Prev* / *Next* to switch (`1 / N`). Double-tap the code for full screen (no status bar, no buttons, ideal for leaving frozen in deep sleep). Hidden on the home screen until Guest WiFi or a card is set | The board's settings (`qr.wifi_*`, `qr.cards`), generated on the board; works completely offline |
 | Games | A folder of twelve games (see Games below): 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku and a Nonogram of the day), Quiz, Adventure, X and O, Tutor, Solitaire, Mines, Four in a Row, Chess | The board; Quiz and Adventure also the model in `notes.ai_model` when there's a key, WiFi and `games.ai` is on. Progress in the board's flash (`/games.txt`, `/games-practice.txt`, today's sudoku and nonogram in `/daily.txt`) |
 | Claude | This week's Claude Code usage, all models and Fable alone, with reset times | Retained numbers under `claude.topic` on your MQTT broker: `…/seven_day/percent`, `…/seven_day/resets_at_unix`, `…/weekly_scoped/percent`, `…/age_seconds` |
-| Settings | Laid out like Android's: headings (Display, Sound and power, Connections, Apps, System), an icon, title and summary on each row. Tap a row with `>` for a page of choices (rotation, temperature, sleep on battery, which apps the home screen shows); tap a switch to turn it on or off; WiFi has the saved networks and adds new ones; *Connect to the setup app* starts Bluetooth setup | Kept in the board's flash |
+| Settings | Laid out like Android's: headings (Display, Sound and power, Connections, Apps, System), an icon, title and summary on each row. Tap a row with `>` for a page of choices (rotation, temperature, sleep on battery, background refresh, which apps the home screen shows); tap a switch to turn it on or off; WiFi has the saved networks and adds new ones; *Connect to the setup app* starts Bluetooth setup | Kept in the board's flash |
 | About | First, the project: the Sticky OS logo, that it's free, open-source firmware not made by or affiliated with Seeed Studio, and where it lives: the website (sticky-os.space.fast, with a QR code to scan), the source code (github.com/Sticky-OS/sticky-os) and the videos (youtube.com/@stickyosapp). Then, a page at a time: firmware, chip, memory, network, screen, touch, battery, sensors, card, uptime, in large type with each value under its label | The board itself; OK also prints it on the serial port |
 
 Controls inside an app:
@@ -320,8 +324,9 @@ Controls inside an app:
   two, e.g. `ăâ`) opens a page of them: ă â î ș ț „ ” in Romanian, ä ö ü ß
   in German, ç ğ ı ö ş ü in Turkish (where shift makes i İ), and so on;
   `abc` goes back. In Russian the letters are the ЙЦУКЕН layout (with ъ and
-  ё) and a globe key switches to the Latin letters and back; a password
-  starts on the Latin ones. `?123`
+  ё), in Ukrainian its own ЙЦУКЕН (with і, ї, є and the apostrophe ’; no ґ,
+  which the fonts haven't got), and a globe key switches to the Latin letters
+  and back; a password starts on the Latin ones. `?123`
   for digits and `@ # & - + ( ) / : ? ! ' " ; % *`, then `=\<` for
   `[ ] { } < > ^ ~ | \ $ _ =` and the backquote, backspace, space and
   Done (OK does the same). For a password it shows dots (*Show* reveals
@@ -344,7 +349,19 @@ Controls inside an app:
 - **Hold UP and DOWN for 2 seconds:** deep sleep. OK wakes it. The screen
   stays as it was (a quote, a photo, your list), with a small moon in the
   status bar, or in the top corner in full screen, to say the board is asleep
-  and the screen isn't updating.
+  and the screen isn't updating. The last forecast and located town stay in
+  RTC memory across sleep, so waking shows them at once.
+- **Background refresh while asleep** (Settings → Background refresh, or the
+  setup app's *Background refresh* section; off by default): when sleeping on
+  Home, Weather, or (with *Weather and calendar*) Calendar, the board sets a
+  timer wake alongside OK. On a timer wake there is no boot screen and no
+  beep: it joins WiFi with a tight timeout, fetches only the configured
+  target (no AI, OTA or telemetry), redraws the same screen with the moon, and
+  goes straight back to sleep. Quiet hours outside `[start_hour, end_hour)`
+  are skipped, failed wakes double their gap up to 6 hours and reset on
+  success, and wakes are skipped below `refresh.min_battery`% on battery
+  (USB power is always allowed). Pressing a button during a silent wake turns
+  it smoothly into a normal interactive wake.
 
 ## Games
 
@@ -532,6 +549,6 @@ from the full picture, at the exact size it's shown. So the browser does it
 and the board only copies bytes to the screen (a photo is on screen about
 1.7 s after the swipe, the four-grey refresh itself).
 
-Not done yet: waking on a timer to refresh while asleep, the board's
-clock chip (time comes from WiFi), and photo rotation from EXIF.
+Not done yet: the board's clock chip (time comes from WiFi), and photo
+rotation from EXIF.
 

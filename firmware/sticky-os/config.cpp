@@ -53,6 +53,11 @@ static const CfgKey KEYS[] = {
   {"update.url",          "upd_url",     CFG_STR,    false, CHK_URL,    0,    200,   "",                       "Release feed URL (empty: GitHub)"},
   {"quotes.online",       "quote_online",CFG_BOOL,   false, CHK_TEXT,   0,    0,     "true",                   "Quote of the Day from ZenQuotes (off: the board's own list)"},
   {"games.ai",            "games_ai",    CFG_BOOL,   false, CHK_TEXT,   0,    0,     "true",                   "Quiz and Adventure ask the AI (off: the board's own quiz and story)"},
+  {"refresh.interval",    "ref_int",     CFG_STR,    false, CHK_REFRESH_INT, 2, 8,  "off",                    "Background refresh frequency while asleep"},
+  {"refresh.start_hour",  "ref_start",   CFG_INT,    false, CHK_TEXT,   0,    23,    "7",                      "Start of active refresh window (0..23)"},
+  {"refresh.end_hour",    "ref_end",     CFG_INT,    false, CHK_TEXT,   0,    23,    "22",                     "End of active refresh window (0..23; equal to start: 24/7)"},
+  {"refresh.target",      "ref_target",  CFG_STR,    false, CHK_REFRESH_TGT, 1, 20, "weather",                "What background refresh updates"},
+  {"refresh.min_battery", "ref_minbat",  CFG_INT,    false, CHK_TEXT,   5,    50,    "15",                     "Minimum battery (%) for background refresh"},
 };
 static const size_t N = sizeof(KEYS) / sizeof(KEYS[0]);
 
@@ -442,6 +447,14 @@ static bool checkString(const CfgKey &k, const String &v, String &err) {
     case CHK_LANG:
       ok = false;
       for (const char *code : LANGUAGE_CODES) ok |= v == code;
+      break;
+    case CHK_REFRESH_INT:
+      ok = false;
+      for (const char *code : REFRESH_INTERVALS) ok |= v == code;
+      break;
+    case CHK_REFRESH_TGT:
+      ok = false;
+      for (const char *code : REFRESH_TARGETS) ok |= v == code;
       break;
     case CHK_QRAUTH:
       ok = qrValidWifiAuth(v.c_str());
