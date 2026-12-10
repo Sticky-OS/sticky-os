@@ -17,7 +17,8 @@
     sticky-monitor --print         only print the message, send nothing
     sticky-monitor --every 30      another interval, in seconds (10 or more; above 60 leaves gaps in
                                  the last hour's graph)
-    sticky-monitor --no-usb        never use the cable
+    sticky-monitor --no-usb        never use the cable (--usb: use it again; --no-broker: forget the
+                                 saved broker, its user and password)
     sticky-monitor --save          keep the options given (broker, user, password, ca, name, every,
                                  no-usb) in ~/.config/sticky-monitor/config.json, readable by you only
     sticky-monitor --install       --save, and start by itself from now on: at login (macOS, a
@@ -242,11 +243,19 @@ def encode(values):
     return "".join("." if v is None else ALPHABET[round(max(0, min(100, v)) * 63 / 100)] for v in values)
 
 
+def row_parts(row):
+    """A row's label and percent ("-": none): label|value|percent, with or without a |key after."""
+    f = row.split("|")
+    if len(f) >= 4 and re.fullmatch(r"\d+|-", f[-2]) and re.fullmatch(r"[a-z]+", f[-1]):
+        return f[0], f[-2]
+    return f[0], f[-1] if re.fullmatch(r"\d+|-", f[-1]) else "-"
+
+
 def history_lines(history, rows, now, room):
     """The @ lines for the rows that have a percent, first rows first, as many whole rows as fit in `room` bytes."""
     out = []
     for i, row in enumerate(rows):
-        label, pct = row.split("|", 1)[0], row.rsplit("|", 1)[1]
+        label, pct = row_parts(row)
         if pct == "-" or history.column(label) is None:
             continue
         lines = []
@@ -274,31 +283,31 @@ def message(given=None, history=None, now=None):
     rows = []
     c = cpu_percent()
     if c is not None:
-        rows.append(f"CPU|{c}%|{c}")
+        rows.append(f"CPU|{c}%|{c}|cpu")
     m = memory()
     if m:
         g = lambda n: f"{n / 2 ** 30:.1f}"  # memory is sold in powers of two: a 16 GB computer reads 16
-        rows.append(f"Memory|{g(m[0])} / {g(m[1])} GB|{round(100 * m[0] / m[1])}")
+        rows.append(f"Memory|{g(m[0])} / {g(m[1])} GB|{round(100 * m[0] / m[1])}|mem")
     try:
         d = shutil.disk_usage("/System/Volumes/Data" if MAC and os.path.isdir("/System/Volumes/Data") else "/")
-        rows.append(f"Disk|{gb(d.total - d.free)} / {gb(d.total)} GB|{round(100 * (d.total - d.free) / d.total)}")
+        rows.append(f"Disk|{gb(d.total - d.free)} / {gb(d.total)} GB|{round(100 * (d.total - d.free) / d.total)}|disk")
     except (OSError, ZeroDivisionError):
         pass
     b = battery()
     if b:
-        rows.append(f"Battery|{b[0]}%, {re.sub(r'[^A-Za-z ]', ' ', b[1])[:24]}|{max(0, min(100, b[0]))}")
+        rows.append(f"Battery|{b[0]}%, {re.sub(r'[^A-Za-z ]', ' ', b[1])[:24]}|{max(0, min(100, b[0]))}|batt")
     try:
-        rows.append("Load|" + " ".join(f"{x:.2f}" for x in os.getloadavg()) + "|-")
+        rows.append("Load|" + " ".join(f"{x:.2f}" for x in os.getloadavg()) + "|-|load")
     except OSError:
         pass
     u = uptime()
     if u:
-        rows.append(f"Uptime|{u}|-")
+        rows.append(f"Uptime|{u}|-|up")
     clean = lambda s: re.sub(r"[\x00-\x1f]", " ", s.replace("|", "/")).encode()[:39].decode(errors="ignore")  # the app's 39 bytes
     text = f"{clean(name)}|{time.strftime('%H:%M', time.localtime(now))}|{now}\n" + "\n".join(rows) + "\n"
     text = text.encode()[:1024].decode(errors="ignore")
     if history is not None:
-        history.record(now // 60, {r.split("|", 1)[0]: int(r.rsplit("|", 1)[1]) for r in rows if r.rsplit("|", 1)[1] != "-"})
+        history.record(now // 60, {l: int(p) for l, p in map(row_parts, rows) if p != "-"})
         text += history_lines(history, rows, now // 60, 4096 - len(text.encode()))
     return text
 
@@ -356,6 +365,11 @@ def options(args):
         sys.exit("--broker: the host and port only; the user goes in --user, and the password is asked for")
     if "--no-usb" in args:
         o["no_usb"] = True
+    if "--usb" in args:
+        o.pop("no_usb", None)
+    if "--no-broker" in args:
+        for k in ("broker", "user", "password", "ca"):
+            o.pop(k, None)
     if o.get("ca"):
         o["ca"] = os.path.abspath(os.path.expanduser(o["ca"]))
     if o.get("broker") and o.get("user") and not o.get("password") and sys.stdin.isatty() and "--print" not in args:
@@ -396,6 +410,7 @@ def publish(o, text):
         said = []
         c.on_connect = lambda *a: said.append(a[3] if len(a) > 3 else None)  # the broker's answer to the login
         socket.setdefaulttimeout(15)
+        c.connect_timeout = 10  # also the TLS handshake's: a broker that says nothing doesn't cost the minute
         c.connect(u.hostname, u.port or (8883 if secure else 1883), keepalive=30)
         c.loop_start()
         try:
@@ -483,7 +498,11 @@ def autostart(what):
             plistlib.dump({"Label": LABEL, "ProgramArguments": cmd, "RunAtLoad": True, "KeepAlive": True,
                            "ProcessType": "Background", "ThrottleInterval": 30,
                            "StandardOutPath": LOG, "StandardErrorPath": LOG}, f)
-        r = subprocess.run(["launchctl", "bootstrap", domain, PLIST], capture_output=True, text=True)
+        for _ in range(5):  # the one just taken out may still be on its way: launchd says error 5 until it is gone
+            r = subprocess.run(["launchctl", "bootstrap", domain, PLIST], capture_output=True, text=True)
+            if not r.returncode:
+                break
+            time.sleep(1)
         if r.returncode:
             sys.exit(f"launchctl: {r.stderr.strip() or r.returncode}")
         print(f"installed: running now, and at every login ({PLIST}); its log is {LOG}")
@@ -502,7 +521,7 @@ def autostart(what):
         print("removed: it no longer starts by itself")
         return 0
     os.makedirs(os.path.dirname(UNIT), exist_ok=True)
-    quoted = " ".join('"' + c.replace('"', '\\"') + '"' for c in cmd)
+    quoted = " ".join('"' + c.replace('"', '\\"').replace("%", "%%") + '"' for c in cmd)
     open(UNIT, "w").write("[Unit]\nDescription=Sticky OS System Monitor: this computer's numbers to the board\n\n"
                           f"[Service]\nExecStart={quoted}\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n")
     ctl("daemon-reload")
@@ -544,7 +563,7 @@ def once(o):
 
 def main():
     args = sys.argv[1:]
-    known = {"--help", "-h", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
+    known = {"--help", "-h", "--usb", "--no-broker", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
     valued = {"--broker", "--user", "--ca", "--name", "--every"}
     skip = False
     for a in args:
@@ -569,9 +588,12 @@ def main():
         print(why or f"taken off the broker: sticky/app/sysmon/{machine_name(o.get('name'))}")
         return 1 if why else 0
     if "--save" in args or "--install" in args:
+        o["name"] = machine_name(o.get("name"))  # kept as it is now: a host name that changes later makes no second screen
         save(o)
         print(f"saved {CONFIG}")
     if "--install" in args:
+        note, ok = once(o)  # tried here first, where its answer is seen
+        print(("works: " if ok else "not working yet (it will keep trying): ") + note)
         return autostart("install")
     if "--once" in args:
         note, ok = once(o)

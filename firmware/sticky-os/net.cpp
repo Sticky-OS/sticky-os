@@ -940,6 +940,7 @@ static void onAppMessage(char *topic, uint8_t *payload, unsigned int length) {
   const char *channel = topic + appMsgPrefix;
   size_t n = strlen(channel);
   if (!n || n >= sizeof appMsgOut->channel || !length || length >= sizeof appMsgOut->text) return;
+  if (memchr(payload, 0, length)) return;  // text: an app gets it as a C string
   for (size_t i = 0; i < n; i++) {
     char c = channel[i];
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return;

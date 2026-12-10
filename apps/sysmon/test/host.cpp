@@ -30,10 +30,18 @@ static void rc(int x, int y, int w, int h, int) { inside(x, y, w, h); }
 static void rr(int x, int y, int w, int h, int, int, int) { inside(x, y, w, h); }
 static void ln(int x0, int y0, int x1, int y1, int) { inside(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, abs(x1 - x0), abs(y1 - y0)); }
 static void ci(int, int, int, int, int) { shapes++; }
-static int tw(int f, const char *s) { return (int)strlen(s) * (f == 3 || f == 4 ? 16 : f == 0 || f == 5 ? 8 : 11); }
+static int tw(int f, const char *s) {
+  int n = 0;  // characters, not bytes: a letter of two bytes is as wide as one of one
+  for (; *s; s++) n += ((unsigned char)*s & 0xC0) != 0x80;
+  return n * (f == 3 || f == 4 ? 16 : f == 0 || f == 5 ? 8 : 11);
+}
 static void tx(int x, int y, int f, int, const char *s) {
   CHECK(y > TOP && y < H);
-  if (*s) { CHECK(x >= 0 && x + tw(f, s) <= W); shown.push_back(s); }
+  if (*s) {
+    if (!(x >= 0 && x + tw(f, s) <= W)) printf("off screen at %d: %s\n", x, s);
+    CHECK(x >= 0 && x + tw(f, s) <= W);
+    shown.push_back(s);
+  }
 }
 static uint32_t ms() { return 0; }
 static int64_t nowUtc;  // 0: the board doesn't know the time
@@ -51,7 +59,8 @@ static void fe(void *p) { free(p); }
 static int fm(char *b, uint32_t n, const char *f, ...) { va_list a; va_start(a, f); int r = vsnprintf(b, n, f, a); va_end(a); return r; }
 static int rf(const char *, uint32_t, void *, uint32_t) { return -1; }
 static int64_t utc() { return nowUtc; }
-static const char *lang() { return "en"; }
+static const char *langCode = "en";
+static const char *lang() { return langCode; }
 static void tri(int, int, int, int, int, int, int, int) { shapes++; }
 static void thick(int, int, int, int, int, int) { shapes++; }
 static int load(const char *k, void *b, uint32_t n) {
@@ -386,6 +395,22 @@ int main() {
     draw("measured 2 days ago, in the chart");
     CHECK(hasPart("2 d ago") && hasPart("Box, "));
     CHECK(ev(STICKY_EV_OK, 0, 0) == STICKY_REDRAW);
+    // The board's language: the rows it knows by their key, the app's own words; a row without a key as sent.
+    langCode = "ro";
+    send("box", std::string("Box|t|") + std::to_string(nowUtc - 2 * 86400 - 5000) + "\nCPU|50%|50|cpu\nMemory|1 / 2 GB|50|mem\nGPU|9%|9\nUptime|3d|-|up\nX|1|5|nosuchkey\n");
+    draw("in Romanian");
+    CHECK(has("Memorie") && has("GPU") && has("Pornit de") && has("X") && !has("Memory") && has("acum 2 z") && has("CPU, ultima or\xC4\x83"));
+    CHECK(app->tap(st, &api, 30, TOP + 62 + 20) == 1);
+    draw("a chart in Romanian");
+    CHECK(has("< \xC3\x8Enapoi") && hasPart("acum 2 z"));
+    CHECK(ev(STICKY_EV_OK, 0, 0) == STICKY_REDRAW);
+    langCode = "uk";
+    draw("in Ukrainian");
+    CHECK(has("\xD0\x9D\xD0\xB0\xD0\xB2\xD0\xB0\xD0\xBD\xD1\x82\xD0\xB0\xD0\xB6\xD0\xB5\xD0\xBD\xD0\xBD\xD1\x8F") == false && has("\xD0\x9F\xD0\xB0\xD0\xBC'\xD1\x8F\xD1\x82\xD1\x8C"));
+    langCode = "xx";  // a language the app has no words for: English
+    draw("in an unknown language");
+    CHECK(has("Memory") && has("Uptime"));
+    langCode = "en";
     // West of UTC, across midnight: 02:30 UTC is 21:30 the day before. East, the other way: 23:10 is 01:10.
     nowUtc = 1796947200 - 1796947200 % 86400 + 2 * 3600 + 30 * 60 + 60, tzOff = -5 * 3600;
     send("box", timed(60));
@@ -396,9 +421,12 @@ int main() {
     draw("east of UTC, the day after");
     CHECK(has("01:10"));
     // Its clock ahead of the board's: no "ago". No epoch, a bad one, or no clock here: as the machine worded it.
-    send("box", timed(-500));
-    draw("measured in the future");
+    send("box", timed(-200));
+    draw("measured a little in the future");
     CHECK(!hasPart("ago") && !hasPart("sender-time"));
+    send("box", timed(-5000));  // far ahead: its clock is wrong, so its own words
+    draw("measured far in the future");
+    CHECK(has("sender-time"));
     send("box", "Box|sender-time\nCPU|50%|50\n");
     draw("no epoch");
     CHECK(has("sender-time"));

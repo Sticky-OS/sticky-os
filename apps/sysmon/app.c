@@ -39,6 +39,7 @@ static const char *const SPAN_FROM[SPANS] = {"-1h", "-24h", "-7d", "-30d"};
 typedef struct {
   char label[24], value[48];
   int pct;  // -1: no bar
+  int key;  // one of the rows the app has its own word for (T_CPU...), -1: the label as sent
 } sysmon_row;
 
 typedef struct {
@@ -156,6 +157,56 @@ static uint32_t epoch_of(const char *p) {
   return num[i] ? 0 : e;  // more digits than a time has, or something that isn't one
 }
 
+// ---------------------------------------------------------------- the board's eleven languages
+// One block of text, a language a line: its code, then the texts in the order of the enum. No table
+// of pointers: the app is loaded wherever there is room, and plain text needs no fixing up.
+enum { T_CPU, T_MEM, T_DISK, T_BATT, T_LOAD, T_UP, T_WAIT, T_INSTALL, T_THEN, T_BACK, T_NODATA, T_NOW, T_MIN, T_AVG, T_MAX, T_AGO_MIN, T_AGO_H, T_AGO_D, T_COMPUTER, T_BROKER, T_LASTHOUR, T_COUNT };
+static const char TEXTS[] =
+  "en\0" "CPU\0" "Memory\0" "Disk\0" "Battery\0" "Load\0" "Uptime\0" "Waiting for a computer.\0" "Install the sticky-monitor program on your computer:\0" "Then leave the USB cable in, or set your MQTT broker.\0" "Back\0" "No data for this span yet\0" "now\0" "min\0" "avg\0" "max\0" "%d min ago\0" "%d h ago\0" "%d d ago\0" "Computer\0" "Broker\0" "%s, last hour\0"
+  "es\0" "CPU\0" "Memoria\0" "Disco\0" "Batería\0" "Carga\0" "Encendido\0" "Esperando un ordenador.\0" "Instala el programa sticky-monitor en tu ordenador:\0" "Luego deja el cable USB puesto o configura tu broker MQTT.\0" "Atrás\0" "Aún no hay datos de este periodo\0" "ahora\0" "mín\0" "med\0" "máx\0" "hace %d min\0" "hace %d h\0" "hace %d d\0" "Ordenador\0" "Broker\0" "%s, última hora\0"
+  "pt\0" "CPU\0" "Memória\0" "Disco\0" "Bateria\0" "Carga\0" "Ligado há\0" "À espera de um computador.\0" "Instale o programa sticky-monitor no seu computador:\0" "Depois deixe o cabo USB ligado ou configure o seu broker MQTT.\0" "Voltar\0" "Ainda sem dados para este período\0" "agora\0" "mín\0" "méd\0" "máx\0" "há %d min\0" "há %d h\0" "há %d d\0" "Computador\0" "Broker\0" "%s, última hora\0"
+  "fr\0" "CPU\0" "Mémoire\0" "Disque\0" "Batterie\0" "Charge\0" "Allumé depuis\0" "En attente d'un ordinateur.\0" "Installez le programme sticky-monitor sur votre ordinateur :\0" "Puis laissez le câble USB branché, ou réglez votre broker MQTT.\0" "Retour\0" "Pas encore de données pour cette période\0" "maint.\0" "min\0" "moy\0" "max\0" "il y a %d min\0" "il y a %d h\0" "il y a %d j\0" "Ordinateur\0" "Broker\0" "%s, dernière heure\0"
+  "de\0" "CPU\0" "Speicher\0" "Festplatte\0" "Akku\0" "Last\0" "Laufzeit\0" "Warte auf einen Computer.\0" "Installiere das Programm sticky-monitor auf deinem Computer:\0" "Lass dann das USB-Kabel stecken oder richte deinen MQTT-Broker ein.\0" "Zurück\0" "Noch keine Daten für diesen Zeitraum\0" "jetzt\0" "Min\0" "Mittel\0" "Max\0" "vor %d Min.\0" "vor %d Std.\0" "vor %d T.\0" "Computer\0" "Broker\0" "%s, letzte Stunde\0"
+  "it\0" "CPU\0" "Memoria\0" "Disco\0" "Batteria\0" "Carico\0" "Acceso da\0" "In attesa di un computer.\0" "Installa il programma sticky-monitor sul tuo computer:\0" "Poi lascia il cavo USB collegato o imposta il tuo broker MQTT.\0" "Indietro\0" "Ancora nessun dato per questo periodo\0" "ora\0" "min\0" "med\0" "max\0" "%d min fa\0" "%d h fa\0" "%d g fa\0" "Computer\0" "Broker\0" "%s, ultima ora\0"
+  "ru\0" "ЦП\0" "Память\0" "Диск\0" "Батарея\0" "Нагрузка\0" "Работает\0" "Ожидание компьютера.\0" "Установите программу sticky-monitor на компьютер:\0" "Затем оставьте кабель USB подключённым или настройте брокер MQTT.\0" "Назад\0" "Пока нет данных за этот период\0" "сейчас\0" "мин\0" "сред\0" "макс\0" "%d мин назад\0" "%d ч назад\0" "%d дн назад\0" "Компьютер\0" "Брокер\0" "%s, последний час\0"
+  "tr\0" "CPU\0" "Bellek\0" "Disk\0" "Pil\0" "Yük\0" "Çalışma süresi\0" "Bilgisayar bekleniyor.\0" "Bilgisayarınıza sticky-monitor programını kurun:\0" "Sonra USB kablosunu takılı bırakın veya MQTT broker'ınızı ayarlayın.\0" "Geri\0" "Bu aralık için henüz veri yok\0" "şimdi\0" "min\0" "ort\0" "maks\0" "%d dk önce\0" "%d sa önce\0" "%d g önce\0" "Bilgisayar\0" "Broker\0" "%s, son saat\0"
+  "pl\0" "CPU\0" "Pamięć\0" "Dysk\0" "Bateria\0" "Obciążenie\0" "Czas pracy\0" "Czekam na komputer.\0" "Zainstaluj program sticky-monitor na komputerze:\0" "Potem zostaw kabel USB podłączony albo ustaw brokera MQTT.\0" "Wstecz\0" "Brak danych z tego okresu\0" "teraz\0" "min\0" "śr\0" "maks\0" "%d min temu\0" "%d godz. temu\0" "%d dni temu\0" "Komputer\0" "Broker\0" "%s, ostatnia godzina\0"
+  "ro\0" "CPU\0" "Memorie\0" "Disc\0" "Baterie\0" "Încărcare\0" "Pornit de\0" "Se așteaptă un calculator.\0" "Instalează programul sticky-monitor pe calculator:\0" "Apoi lasă cablul USB conectat sau configurează brokerul MQTT.\0" "Înapoi\0" "Încă nu sunt date pentru această perioadă\0" "acum\0" "min\0" "med\0" "max\0" "acum %d min\0" "acum %d h\0" "acum %d z\0" "Calculator\0" "Broker\0" "%s, ultima oră\0"
+  "uk\0" "ЦП\0" "Пам'ять\0" "Диск\0" "Батарея\0" "Навантаження\0" "Працює\0" "Очікування комп'ютера.\0" "Встановіть програму sticky-monitor на комп'ютер:\0" "Потім залиште кабель USB підключеним або налаштуйте брокер MQTT.\0" "Назад\0" "Ще немає даних за цей період\0" "зараз\0" "мін\0" "сер\0" "макс\0" "%d хв тому\0" "%d год тому\0" "%d дн тому\0" "Комп'ютер\0" "Брокер\0" "%s, остання година\0";
+#define LANGS 11
+// The text `id` in the language `lang` (an index into TEXTS' lines).
+static const char *tr(int lang, int id) {
+  const char *p = TEXTS;
+  for (int skip = lang * (T_COUNT + 1) + 1 + id; skip > 0; skip--) {
+    while (*p) p++;
+    p++;
+  }
+  return p;
+}
+// The board's language as an index, English when it is another.
+static int lang_of(const sticky_api *api) {
+  const char *code = api->size >= __builtin_offsetof(sticky_api, language) + sizeof(api->language) && api->language ? api->language() : 0;
+  if (!code) return 0;
+  for (int l = 0; l < LANGS; l++) {
+    const char *c = tr(l, -1);
+    if (c[0] == code[0] && c[1] == code[1]) return l;
+  }
+  return 0;
+}
+// What a row's fourth field names, so its label is said in the board's language: the text's id, -1 for another.
+static int key_of(const char *k) {
+  static const char KEYS[] = "cpu\0mem\0disk\0batt\0load\0up\0";
+  const char *p = KEYS;
+  for (int id = 0; *p; id++) {
+    const char *a = p, *b = k;
+    while (*a && *a == *b) a++, b++;
+    if (!*a && !*b) return id;
+    while (*p) p++;
+    p++;
+  }
+  return -1;
+}
+
 static void parse(machine *mc, const char *msg) {
   char num[16];
   const char *p = field(msg, mc->title, sizeof mc->title);
@@ -176,13 +227,13 @@ static void parse(machine *mc, const char *msg) {
     const char *q = field(p, r->label, sizeof r->label);
     r->value[0] = 0, r->pct = -1;
     if (*q == '|') q = field(q + 1, r->value, sizeof r->value);
+    r->key = -1;
     if (*q == '|') {
-      field(q + 1, num, 8);
-      if (num[0] >= '0' && num[0] <= '9') {
-        int v = 0;
-        for (int i = 0; num[i] >= '0' && num[i] <= '9'; i++) v = v * 10 + (num[i] - '0');
-        r->pct = v > 100 ? 100 : v;
-      }
+      q = field(q + 1, num, 8);
+      int v = 0, i = 0;
+      for (; num[i] >= '0' && num[i] <= '9'; i++) v = v * 10 + (num[i] - '0');
+      if (i && !num[i]) r->pct = v > 100 ? 100 : v;  // digits and nothing else
+      if (*q == '|') field(q + 1, num, 8), r->key = key_of(num);
     }
     mc->n++;  // even with no label: history lines name rows by their place
   }
@@ -217,19 +268,28 @@ static void point(const machine *mc, int row, int span, int i, int *avg, int *ma
 
 // When a machine measured: in the board's time when both clocks are known ("21:14", and how long
 // ago once that is 3 minutes), else as the machine worded it.
+// A row's label: the board's own word for the rows it knows, else as sent.
+static const char *row_label(const sticky_api *api, const sysmon_row *r) {
+  return r->key >= 0 ? tr(lang_of(api), r->key) : r->label;
+}
+
 static void when(const sticky_api *api, const machine *mc, char *out, int cap) {
   int64_t u = api->utc ? api->utc() : 0;
   uint32_t now = u > 0 && u < 4294967295LL ? (uint32_t)u : 0;
   int hh = 0, mm = 0, ss = 0, wd = 0;
-  if (!mc->epoch || !now || !api->local_time || !api->local_time(&hh, &mm, &ss, &wd)) return copy(out, mc->sub, cap);
+  // No clock on one side, or the machine's is ahead of the board's by more than 5 minutes: its own words.
+  if (!mc->epoch || !now || mc->epoch > now + 300 || !api->local_time || !api->local_time(&hh, &mm, &ss, &wd)) {
+    copy(out, mc->sub, cap);
+    return;
+  }
   int t = (int)(mc->epoch % 86400u) + (hh * 3600 + mm * 60 + ss) - (int)(now % 86400u);
   t = ((t % 86400) + 86400) % 86400;
   uint32_t age = now > mc->epoch ? now - mc->epoch : 0;
   // Once it is old, how old says more than the time, and is short enough to leave the name its room.
   if (age <= 180) api->format(out, (uint32_t)cap, "%02d:%02d", t / 3600, t % 3600 / 60);
-  else if (age < 3600) api->format(out, (uint32_t)cap, "%d min ago", (int)(age / 60));
-  else if (age < 86400) api->format(out, (uint32_t)cap, "%d h ago", (int)(age / 3600));
-  else api->format(out, (uint32_t)cap, "%d d ago", (int)(age / 86400));
+  else if (age < 3600) api->format(out, (uint32_t)cap, tr(lang_of(api), T_AGO_MIN), (int)(age / 60));
+  else if (age < 86400) api->format(out, (uint32_t)cap, tr(lang_of(api), T_AGO_H), (int)(age / 3600));
+  else api->format(out, (uint32_t)cap, tr(lang_of(api), T_AGO_D), (int)(age / 86400));
 }
 
 // The machine of a channel, made if it's new and there is room: its index, -1 when full.
@@ -330,7 +390,7 @@ static void fit(const sticky_api *api, int font, const char *src, int maxw, char
 
 // A label at x and its value ending at x + cw: the value in the small font when it is long, never over the label.
 static void label_value(const sticky_api *api, int x, int y, int cw, int lfont, const char *label, const char *value) {
-  char v[48], l[24];
+  char v[48], l[64];
   fit(api, lfont, label, value[0] ? cw * 2 / 3 : cw, l, sizeof l);
   api->text(x, y, lfont, STICKY_INK, l);
   int lw = api->text_width(lfont, l) + 10, room = cw - lw;
@@ -396,12 +456,14 @@ static void draw_detail(const sysmon_state *s, const sticky_api *api) {
   const sysmon_row *r = &mc->rows[s->detail];
   int w = api->width, h = api->height, top = api->top, m = MARGIN;
   char t[112], line[112], wt[64];
-  api->text(m, top + 36, STICKY_FONT_BOLD, STICKY_INK, "< Back");
+  char back[48];
+  api->format(back, sizeof back, "< %s", tr(lang_of(api), T_BACK));
+  api->text(m, top + 36, STICKY_FONT_BOLD, STICKY_INK, back);
   pager(s, api);
   api->line(m, top + 52, w - m, top + 52, STICKY_INK);
-  label_value(api, m, top + 96, w - 2 * m, api->text_width(STICKY_FONT_TITLE, r->label) <= (w - 2 * m) * 2 / 3 ? STICKY_FONT_TITLE : STICKY_FONT_BOLD, r->label, r->value);
+  label_value(api, m, top + 96, w - 2 * m, api->text_width(STICKY_FONT_TITLE, row_label(api, r)) <= (w - 2 * m) * 2 / 3 ? STICKY_FONT_TITLE : STICKY_FONT_BOLD, row_label(api, r), r->value);
   when(api, mc, wt, sizeof wt);
-  api->format(t, sizeof t, "%s%s%s", mc->title[0] ? mc->title : "Computer", wt[0] ? ", " : "", wt);
+  api->format(t, sizeof t, "%s%s%s", mc->title[0] ? mc->title : tr(lang_of(api), T_COMPUTER), wt[0] ? ", " : "", wt);
   fit(api, STICKY_FONT_SMALL, t, w - 2 * m, line, sizeof line);
   api->text(m, top + 124, STICKY_FONT_SMALL, STICKY_INK, line);
   // The spans: the one drawn is inked in.
@@ -418,7 +480,7 @@ static void draw_detail(const sysmon_state *s, const sticky_api *api) {
   if (gh < 40) return;
   if (gh > 320) gh = 320;
   if (!chart(api, mc, s->detail, s->span, m, gy, gw, gh)) {
-    centre_at(api, w / 2, gy + gh / 2 - 12, STICKY_FONT_BODY, "No data for this span yet");
+    centre_at(api, w / 2, gy + gh / 2 - 12, STICKY_FONT_BODY, tr(lang_of(api), T_NODATA));
     return;
   }
   int lo = 101, hi = -1, sum = 0, cnt = 0;
@@ -433,9 +495,10 @@ static void draw_detail(const sysmon_state *s, const sticky_api *api) {
   // Under the box: from when to now, and between them what the points come to.
   int by = gy + gh + 18;
   api->text(m, by, STICKY_FONT_SMALL, STICKY_INK, SPAN_FROM[s->span]);
-  right(api, w - m, by, STICKY_FONT_SMALL, "now");
+  right(api, w - m, by, STICKY_FONT_SMALL, tr(lang_of(api), T_NOW));
   int room = gw - 2 * (api->text_width(STICKY_FONT_SMALL, SPAN_FROM[s->span]) + 12);
-  api->format(t, sizeof t, "min %d%%   avg %d%%   max %d%%", lo, (sum + cnt / 2) / cnt, hi);
+  int L = lang_of(api);
+  api->format(t, sizeof t, "%s %d%%   %s %d%%   %s %d%%", tr(L, T_MIN), lo, tr(L, T_AVG), (sum + cnt / 2) / cnt, tr(L, T_MAX), hi);
   fit(api, STICKY_FONT_SMALL, t, room, line, sizeof line);
   centre_at(api, w / 2, by, STICKY_FONT_SMALL, line);
 }
@@ -446,13 +509,13 @@ static void sysmon_draw(void *state, const sticky_api *api) {
   if (!s || !s->nm) {
     int y = top + (h - top) / 3;
     centre_at(api, w / 2, y, STICKY_FONT_TITLE, "System Monitor");
-    centre_at(api, w / 2, y + 50, STICKY_FONT_BODY, "Waiting for a computer.");
-    centre_at(api, w / 2, y + 96, STICKY_FONT_SMALL, "Install the sticky-monitor program on your computer:");
+    centre_at(api, w / 2, y + 50, STICKY_FONT_BODY, tr(lang_of(api), T_WAIT));
+    centre_at(api, w / 2, y + 96, STICKY_FONT_SMALL, tr(lang_of(api), T_INSTALL));
     centre_at(api, w / 2, y + 122, STICKY_FONT_BOLD, "stickyos.org/monitor");
-    centre_at(api, w / 2, y + 152, STICKY_FONT_SMALL, "Then leave the USB cable in, or set your MQTT broker.");
+    centre_at(api, w / 2, y + 152, STICKY_FONT_SMALL, tr(lang_of(api), T_THEN));
     if (s && s->why[0]) {
       char l[128], lf[128];
-      api->format(l, sizeof l, "Broker: %s", s->why);
+      api->format(l, sizeof l, "%s: %s", tr(lang_of(api), T_BROKER), s->why);
       fit(api, STICKY_FONT_SMALL, l, w - 2 * m, lf, sizeof lf);
       centre_at(api, w / 2, y + 190, STICKY_FONT_SMALL, lf);
     }
@@ -467,7 +530,7 @@ static void sysmon_draw(void *state, const sticky_api *api) {
   when(api, mc, wt, sizeof wt);
   fit(api, STICKY_FONT_SMALL, wt, (endx - m) * 3 / 5, ws, sizeof ws);  // a long one leaves the name its part
   int room = endx - m - api->text_width(STICKY_FONT_SMALL, ws) - 12;
-  const char *name = mc->title[0] ? mc->title : "Computer";
+  const char *name = mc->title[0] ? mc->title : tr(lang_of(api), T_COMPUTER);
   int tf = api->text_width(STICKY_FONT_TITLE, name) <= room ? STICKY_FONT_TITLE : STICKY_FONT_BOLD;
   fit(api, tf, name, room, t, sizeof t);
   api->text(m, top + 38, tf, STICKY_INK, t);
@@ -480,7 +543,7 @@ static void sysmon_draw(void *state, const sticky_api *api) {
     int x, ry, cw, rh;
     row_at(mc, api, i, &x, &ry, &cw, &rh);
     if (ry + rh > h) break;
-    label_value(api, x, ry + 24, cw, STICKY_FONT_BOLD, r->label, r->value);
+    label_value(api, x, ry + 24, cw, STICKY_FONT_BOLD, row_label(api, r), r->value);
     if (r->pct >= 0) {
       int by = ry + 34, bh = 14, fill = (cw - 4) * r->pct / 100;
       api->round_rect(x, by, cw, bh, 4, STICKY_INK, 0);
@@ -495,8 +558,8 @@ static void sysmon_draw(void *state, const sticky_api *api) {
   int cy = bottom + 12, ch = h - cy - 34;
   if (first < 0 || ch < 60) return;
   if (ch > 220) ch = 220;
-  char cap[48], capf[48];
-  api->format(cap, sizeof cap, "%s, last hour", mc->rows[first].label);
+  char cap[96], capf[96];
+  api->format(cap, sizeof cap, tr(lang_of(api), T_LASTHOUR), row_label(api, &mc->rows[first]));
   fit(api, STICKY_FONT_SMALL, cap, w - 2 * m - 60, capf, sizeof capf);
   api->text(m, cy + 14, STICKY_FONT_SMALL, STICKY_INK, capf);
   right(api, w - m, cy + 14, STICKY_FONT_SMALL, "100%");
@@ -529,7 +592,7 @@ static int sysmon_tap(void *state, const sticky_api *api, int x, int y) {
     for (int i = 0; i < SPANS; i++) {
       int sx, sy;
       sel_at(api, i, &sx, &sy);
-      if (x >= sx && x < sx + SEL_W && y >= sy && y < sy + SEL_H) {
+      if (x >= sx - SEL_GAP / 2 && x < sx + SEL_W + SEL_GAP / 2 && y >= sy - 6 && y < sy + SEL_H + 6) {  // no dead strips between them
         if (s->span == i) return 0;
         return s->span = i, 1;
       }

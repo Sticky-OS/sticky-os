@@ -92,7 +92,8 @@ UTF-8 text, at most 4096 bytes, retained under `sticky/app/sysmon/<name>` or sen
 with `channel` set to the name:
 
     title|time|when            the computer's name | its own clock, as text | UTC seconds (optional)
-    label|value|percent        a row; percent 0..100 draws a bar, "-" none
+    label|value|percent|key    a row; percent 0..100 draws a bar, "-" none; key (optional): cpu, mem,
+                               disk, batt, load or up, for the label in the board's language
     @h|<row>|<avg>             the row's last hour: a character a point, oldest first
     @d|<row>|<avg>|<max>       24 hours; @w 7 days; @m 30 days
 
