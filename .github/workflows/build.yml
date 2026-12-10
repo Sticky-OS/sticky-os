@@ -32,7 +32,9 @@ jobs:
       - name: Installed apps' storage (board or card, the card going in and out)
         run: firmware/sticky-os/test/run.sh
       - name: Apps build (unsigned; the release job signs)
-        run: for d in apps/*/; do [ -f "$d/app.json" ] && apps/sdk/build.sh "$d"; done
+        run: |
+          python3 -m pip install --quiet pillow
+          for d in apps/*/; do [ -f "$d/app.json" ] && apps/sdk/build.sh "$d"; done
       - name: Translations
         run: firmware/test/i18n/run.sh
       - name: Books (readers, pager, library, fonts)

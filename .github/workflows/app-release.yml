@@ -44,6 +44,7 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          pip install pillow==11.3.0
       - name: The app's tests
         run: '[ ! -x "apps/${{ steps.tag.outputs.id }}/test/run.sh" ] || "apps/${{ steps.tag.outputs.id }}/test/run.sh"'
       - name: Build (unsigned)
@@ -63,7 +64,7 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          pip install cryptography==44.0.0
+          pip install cryptography==44.0.0 pillow==11.3.0
       - name: Build, sign, publish to the site's store
         env:
           STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
