@@ -770,10 +770,21 @@ uintptr_t esp_elf_map_sym(esp_elf_t *elf, uintptr_t sym)
         return 0;
     }
 #if CONFIG_ELF_LOADER_BUS_ADDRESS_MIRROR
-    for (int i = 0; i < ELF_SECS; i++) {
-        if (elf->sec[i].addr && sym >= elf->sec[i].v_addr &&
-                sym - elf->sec[i].v_addr < elf->sec[i].size) {
-            return sym - elf->sec[i].v_addr + elf->sec[i].addr;
+    /* Sticky OS: .text's size here is rounded up to a whole word (it is copied in
+     * words), so when the section's real size isn't one, its last word reaches into
+     * the section after it, usually .rodata. An address there belongs to that
+     * section: mapped as .text it becomes an instruction-bus address, and reading a
+     * string through one panics (LoadStoreError). So every other section is asked
+     * first, and .text last. */
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < ELF_SECS; i++) {
+            if ((i == ELF_SEC_TEXT) != (pass == 1)) {
+                continue;
+            }
+            if (elf->sec[i].addr && sym >= elf->sec[i].v_addr &&
+                    sym - elf->sec[i].v_addr < elf->sec[i].size) {
+                return sym - elf->sec[i].v_addr + elf->sec[i].addr;
+            }
         }
     }
 #else

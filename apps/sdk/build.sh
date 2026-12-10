@@ -34,13 +34,21 @@ done
 # libgcc for 64-bit division and the like, without its unwind tables: they leave R_XTENSA_NONE
 # relocations the loader refuses, and an app never unwinds (no exceptions).
 "${CC%gcc}objcopy" --remove-section=.eh_frame --remove-section=.rela.eh_frame "$("$CC" -print-libgcc-file-name)" "$objs/libgcc.a"
-"$CC" -nostartfiles -nostdlib -shared -e app_main -Wl,-z,defs -Wl,--gc-sections \
-  -Wl,--strip-all -Wl,--strip-discarded "$objs"/*.o "$objs/libgcc.a" -o "$out/app.elf"
+# The code ends on a whole word: a word of padding, aligned, linked last. Sticky OS up to 1.14
+# takes .text as rounded up to 4 bytes, so with a size that isn't, the first bytes after it (the
+# first string of .rodata) count as code, and reading them crashes the board.
+printf '.section .text.zz_sticky_end,"ax",@progbits\n.balign 4\n.global __sticky_text_end\n__sticky_text_end:\n.word 0\n' > "$objs/textend.S"
+"$CC" -c "$objs/textend.S" -o "$objs/zz_textend.obj"
+"$CC" -nostartfiles -nostdlib -shared -e app_main -Wl,-z,defs -Wl,--gc-sections -Wl,--undefined=__sticky_text_end \
+  -Wl,--strip-all -Wl,--strip-discarded "$objs"/*.o "$objs/libgcc.a" "$objs/zz_textend.obj" -o "$out/app.elf"
 "${CC%gcc}strip" --strip-unneeded --remove-section=.comment --remove-section=.dynamic \
   --remove-section=.xt.lit --remove-section=.xt.prop --remove-section=.xtensa.info "$out/app.elf"
 # Nothing may be left for the loader to find by name: the API table is the only way in.
 # (-z defs already fails the link; this checks the result too, from its dynamic symbols:
 # nm sees nothing in a stripped file.)
+tsize=$("${CC%gcc}readelf" -S -W "$out/app.elf" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == ".text") print $(i + 4)}')
+[ -n "$tsize" ] || { echo "no .text in app.elf" >&2; exit 1; }
+[ $((0x$tsize % 4)) = 0 ] || { echo ".text is 0x$tsize bytes, not a whole number of words" >&2; exit 1; }
 undef=$("${CC%gcc}readelf" --dyn-syms "$out/app.elf" | awk '$7 == "UND" && $8 != "" {print $8}')
 [ -z "$undef" ] || { echo "app imports firmware symbols, which apps can't:" >&2; echo "$undef" >&2; exit 1; }
 [ -d "$app/data" ] && cp -R "$app/data" "$out/data"
