@@ -34,7 +34,7 @@ jobs:
       - name: Apps build (unsigned; the release job signs)
         run: |
           python3 -m pip install --quiet pillow
-          for d in apps/*/; do [ -f "$d/app.json" ] && apps/sdk/build.sh "$d"; done
+          for d in apps/*/; do if [ -f "$d/app.json" ]; then apps/sdk/build.sh "$d"; fi; done
       - name: Translations
         run: firmware/test/i18n/run.sh
       - name: Books (readers, pager, library, fonts)
