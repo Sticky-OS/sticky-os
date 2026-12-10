@@ -1,7 +1,7 @@
-// Usage: what computers are doing: CPU, memory, disk, battery. One screen a machine.
-// Each computer measures and words it (host/sticky_usage.py, once a minute) and sends it
+// System Monitor: what computers are doing: CPU, memory, disk, battery. One screen a machine.
+// Each computer measures and words it (host/sticky_monitor.py, once a minute) and sends it
 // over the cable (the setup protocol's app_data) or through the owner's MQTT broker
-// (sticky/app/usage/<machine>); this app only lays it out, so any computer can feed it.
+// (sticky/app/sysmon/<machine>); this app only lays it out, so any computer can feed it.
 //
 // A message is text (up to 4 KB), a line each:
 //   title|subtitle|epoch        the computer's name | when it was measured, as it says it | the same, UTC seconds (optional)
@@ -39,12 +39,12 @@ static const char *const SPAN_FROM[SPANS] = {"-1h", "-24h", "-7d", "-30d"};
 typedef struct {
   char label[24], value[48];
   int pct;  // -1: no bar
-} usage_row;
+} sysmon_row;
 
 typedef struct {
   char chan[CHAN], title[40], sub[32];
   uint32_t epoch;  // when it was measured, UTC seconds; 0: it didn't say
-  usage_row rows[MAX_ROWS];
+  sysmon_row rows[MAX_ROWS];
   int n, hn;
   unsigned char hist[MAX_ROWS][HIST];                 // a sample a message: the hour of a row sent without @h
   unsigned char has[MAX_ROWS][SPANS];                 // the last message had this span for this row
@@ -57,8 +57,9 @@ typedef struct {
   int span;             // which span the detail screen draws
   char want[CHAN];      // the machine last looked at, until it turns up
   int wantOn;
+  char why[96];         // why the broker couldn't be read, as the firmware words it; "" when it could
   char buf[MSG_MAX + 1];
-} usage_state;
+} sysmon_state;
 
 static int same(const char *a, const char *b) {
   while (*a && *a == *b) a++, b++;
@@ -85,8 +86,11 @@ static const char *field(const char *p, char *dst, int cap) {
     p++;
   }
   if (cut) {  // not inside a character
-    while (k > 0 && ((unsigned char)dst[k - 1] & 0xC0) == 0x80) k--;
-    if (k > 0 && ((unsigned char)dst[k - 1] & 0xC0) == 0xC0) k--;
+    int j = k;
+    while (j > 0 && ((unsigned char)dst[j - 1] & 0xC0) == 0x80) j--;
+    unsigned char c = j > 0 ? (unsigned char)dst[j - 1] : 0;
+    if (k - j + 1 < (c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1)) k = j - 1;  // only a character that isn't whole
+    if (k < 0) k = 0;
   }
   dst[k] = 0;
   return p;
@@ -114,7 +118,7 @@ static const char *points(const char *p, unsigned char *dst, int n) {
   while (p[k] && p[k] != '|' && p[k] != '\n' && p[k] != '\r') k++;
   int use = k < n ? k : n;
   for (int i = 0; i < n - use; i++) dst[i] = NONE;
-  for (int i = 0; i < use; i++) dst[n - use + i] = (unsigned char)point_value(p[i]);
+  for (int i = 0; i < use; i++) dst[n - use + i] = (unsigned char)point_value(p[k - use + i]);
   return p + k;
 }
 // "@d|2|avg|max": a row's span. Anything that doesn't fit is left out.
@@ -135,22 +139,28 @@ static void history_line(machine *mc, const char *p) {
   mc->has[row][span] = 1;
 }
 
+// The third field of the first line as a time, 0 when it isn't one.
+static uint32_t epoch_of(const char *p) {
+  char num[16];
+  for (int bars = 0; bars < 2; p++) {
+    if (!*p || *p == '\n' || *p == '\r') return 0;
+    if (*p == '|') bars++;
+  }
+  field(p, num, sizeof num);
+  uint32_t e = 0;
+  int i = 0;
+  for (; num[i] >= '0' && num[i] <= '9' && i < 10; i++) {
+    if (e > 429496729u || (e == 429496729u && num[i] > '5')) return 0;  // past 32 bits: not a time
+    e = e * 10 + (uint32_t)(num[i] - '0');
+  }
+  return num[i] ? 0 : e;  // more digits than a time has, or something that isn't one
+}
+
 static void parse(machine *mc, const char *msg) {
   char num[16];
   const char *p = field(msg, mc->title, sizeof mc->title);
-  mc->sub[0] = 0, mc->epoch = 0;
+  mc->sub[0] = 0, mc->epoch = epoch_of(msg);
   if (*p == '|') p = field(p + 1, mc->sub, sizeof mc->sub);
-  if (*p == '|') {
-    field(p + 1, num, sizeof num);
-    uint32_t e = 0;
-    int i = 0;
-    for (; num[i] >= '0' && num[i] <= '9' && i < 10; i++) {
-      if (e > 429496729u || (e == 429496729u && num[i] > '5')) { e = 0; break; }  // past 32 bits: not a time
-      e = e * 10 + (uint32_t)(num[i] - '0');
-    }
-    if (num[i]) e = 0;  // more digits than a time has, or something that isn't one
-    mc->epoch = e;
-  }
   p = next_line(p);
   mc->n = 0;
   for (int r = 0; r < MAX_ROWS; r++)
@@ -160,8 +170,9 @@ static void parse(machine *mc, const char *msg) {
       history_line(mc, p);
       continue;
     }
+    if (*p == '#' || *p == '!' || *p == '\n' || *p == '\r') continue;  // kept for later kinds of line; an empty line
     if (mc->n >= MAX_ROWS) continue;
-    usage_row *r = &mc->rows[mc->n];
+    sysmon_row *r = &mc->rows[mc->n];
     const char *q = field(p, r->label, sizeof r->label);
     r->value[0] = 0, r->pct = -1;
     if (*q == '|') q = field(q + 1, r->value, sizeof r->value);
@@ -173,7 +184,7 @@ static void parse(machine *mc, const char *msg) {
         r->pct = v > 100 ? 100 : v;
       }
     }
-    if (r->label[0]) mc->n++;
+    mc->n++;  // even with no label: history lines name rows by their place
   }
   for (int r = mc->n; r < MAX_ROWS; r++)  // a past for a row that isn't there
     for (int k = 0; k < SPANS; k++) mc->has[r][k] = 0;
@@ -214,14 +225,15 @@ static void when(const sticky_api *api, const machine *mc, char *out, int cap) {
   int t = (int)(mc->epoch % 86400u) + (hh * 3600 + mm * 60 + ss) - (int)(now % 86400u);
   t = ((t % 86400) + 86400) % 86400;
   uint32_t age = now > mc->epoch ? now - mc->epoch : 0;
+  // Once it is old, how old says more than the time, and is short enough to leave the name its room.
   if (age <= 180) api->format(out, (uint32_t)cap, "%02d:%02d", t / 3600, t % 3600 / 60);
-  else if (age < 3600) api->format(out, (uint32_t)cap, "%02d:%02d, %d min ago", t / 3600, t % 3600 / 60, (int)(age / 60));
-  else if (age < 86400) api->format(out, (uint32_t)cap, "%02d:%02d, %d h ago", t / 3600, t % 3600 / 60, (int)(age / 3600));
-  else api->format(out, (uint32_t)cap, "%02d:%02d, %d d ago", t / 3600, t % 3600 / 60, (int)(age / 86400));
+  else if (age < 3600) api->format(out, (uint32_t)cap, "%d min ago", (int)(age / 60));
+  else if (age < 86400) api->format(out, (uint32_t)cap, "%d h ago", (int)(age / 3600));
+  else api->format(out, (uint32_t)cap, "%d d ago", (int)(age / 86400));
 }
 
 // The machine of a channel, made if it's new and there is room: its index, -1 when full.
-static int machine_for(usage_state *s, const char *chan, int *isNew) {
+static int machine_for(sysmon_state *s, const char *chan, int *isNew) {
   *isNew = 0;
   for (int i = 0; i < s->nm; i++)
     if (same(s->m[i].chan, chan)) return i;
@@ -241,17 +253,45 @@ static int has_host(const sticky_api *api) {
 }
 
 // A message into its machine: the machine's index, -1 if there was no room; *isNew, *took (it became the one shown).
-static int take(usage_state *s, const char *chan, const char *msg, int *isNew, int *took) {
+static int take(sysmon_state *s, const sticky_api *api, const char *chan, const char *msg, int *isNew, int *took) {
   *took = 0;
   int i = machine_for(s, chan, isNew);
   if (i < 0) return -1;
+  // An older measurement than the one shown (the broker's retained copy read after the cable's newer one): not taken,
+  // unless the one shown is from a clock ahead of the board's.
+  uint32_t e = epoch_of(msg), cur = s->m[i].epoch;
+  int64_t now = api->utc ? api->utc() : 0;
+  if (!*isNew && e && e < cur && !(now > 0 && (int64_t)cur > now + 300)) return -1;
   parse(&s->m[i], msg);
   if (*isNew && s->wantOn && same(s->want, chan)) s->sel = i, s->detail = -1, s->wantOn = 0, *took = 1;
   return i;
 }
 
-static void *usage_open(const sticky_api *api) {
-  usage_state *s = (usage_state *)api->alloc(sizeof(usage_state));
+// Every machine the firmware holds, from nothing: at the start, and when some were taken away.
+// The one shown stays the one shown if it is still there.
+static void read_all(sysmon_state *s, const sticky_api *api) {
+  char chan[CHAN], shown[CHAN];
+  int had = s->nm > 0;
+  if (had) copy(shown, s->m[s->sel].chan, CHAN);
+  s->nm = 0;
+  if (!has_host(api)) return;
+  for (int i = 0; i < MAX_MACH; i++) {
+    chan[0] = 0;
+    if (api->host_read(i, chan, sizeof chan, s->buf, sizeof s->buf, 0) < 0) break;
+    chan[CHAN - 1] = 0, s->buf[sizeof s->buf - 1] = 0;
+    int isNew, took;
+    take(s, api, chan, s->buf, &isNew, &took);
+  }
+  if (!had) return;
+  int at = -1;
+  for (int i = 0; i < s->nm; i++)
+    if (same(s->m[i].chan, shown)) at = i;
+  if (at < 0) s->sel = 0, s->detail = -1;
+  else s->sel = at;
+}
+
+static void *sysmon_open(const sticky_api *api) {
+  sysmon_state *s = (sysmon_state *)api->alloc(sizeof(sysmon_state));
   if (!s) return 0;
   s->nm = s->sel = 0, s->detail = -1, s->span = 0;
   s->want[0] = 0, s->wantOn = 0;
@@ -259,17 +299,8 @@ static void *usage_open(const sticky_api *api) {
     int n = api->load("machine", s->want, CHAN - 1);
     if (n >= 0) s->want[n] = 0, s->wantOn = 1;
   }
-  // What came while the app was closed: shown at once, as old as it is.
-  if (has_host(api)) {
-    char chan[CHAN];
-    for (int i = 0; i < MAX_MACH + 8; i++) {
-      chan[0] = 0;
-      if (api->host_read(i, chan, sizeof chan, s->buf, sizeof s->buf, 0) < 0) break;
-      chan[CHAN - 1] = 0, s->buf[sizeof s->buf - 1] = 0;
-      int isNew, took;
-      take(s, chan, s->buf, &isNew, &took);
-    }
-  }
+  s->why[0] = 0;
+  read_all(s, api);  // what came while the app was closed: shown at once, as old as it is
   return s;
 }
 
@@ -299,9 +330,10 @@ static void fit(const sticky_api *api, int font, const char *src, int maxw, char
 
 // A label at x and its value ending at x + cw: the value in the small font when it is long, never over the label.
 static void label_value(const sticky_api *api, int x, int y, int cw, int lfont, const char *label, const char *value) {
-  char v[48];
-  api->text(x, y, lfont, STICKY_INK, label);
-  int lw = api->text_width(lfont, label) + 10, room = cw - lw;
+  char v[48], l[24];
+  fit(api, lfont, label, value[0] ? cw * 2 / 3 : cw, l, sizeof l);
+  api->text(x, y, lfont, STICKY_INK, l);
+  int lw = api->text_width(lfont, l) + 10, room = cw - lw;
   if (room < 20) return;
   int vf = api->text_width(STICKY_FONT_BODY, value) <= room ? STICKY_FONT_BODY : STICKY_FONT_SMALL;
   fit(api, vf, value, room, v, sizeof v);
@@ -349,7 +381,7 @@ static void row_at(const machine *mc, const sticky_api *api, int i, int *x, int 
 }
 
 // "< 2/3 >" at the right of the title line, when there are several machines.
-static void pager(const usage_state *s, const sticky_api *api) {
+static void pager(const sysmon_state *s, const sticky_api *api) {
   if (s->nm < 2) return;
   int w = api->width, y = api->top + 36;
   char t[16];
@@ -359,15 +391,15 @@ static void pager(const usage_state *s, const sticky_api *api) {
   if (s->sel < s->nm - 1) centre_at(api, w - 28, y, STICKY_FONT_BOLD, ">");
 }
 
-static void draw_detail(const usage_state *s, const sticky_api *api) {
+static void draw_detail(const sysmon_state *s, const sticky_api *api) {
   const machine *mc = &s->m[s->sel];
-  const usage_row *r = &mc->rows[s->detail];
+  const sysmon_row *r = &mc->rows[s->detail];
   int w = api->width, h = api->height, top = api->top, m = MARGIN;
   char t[112], line[112], wt[64];
   api->text(m, top + 36, STICKY_FONT_BOLD, STICKY_INK, "< Back");
   pager(s, api);
   api->line(m, top + 52, w - m, top + 52, STICKY_INK);
-  label_value(api, m, top + 96, w - 2 * m, STICKY_FONT_TITLE, r->label, r->value);
+  label_value(api, m, top + 96, w - 2 * m, api->text_width(STICKY_FONT_TITLE, r->label) <= (w - 2 * m) * 2 / 3 ? STICKY_FONT_TITLE : STICKY_FONT_BOLD, r->label, r->value);
   when(api, mc, wt, sizeof wt);
   api->format(t, sizeof t, "%s%s%s", mc->title[0] ? mc->title : "Computer", wt[0] ? ", " : "", wt);
   fit(api, STICKY_FONT_SMALL, t, w - 2 * m, line, sizeof line);
@@ -408,15 +440,22 @@ static void draw_detail(const usage_state *s, const sticky_api *api) {
   centre_at(api, w / 2, by, STICKY_FONT_SMALL, line);
 }
 
-static void usage_draw(void *state, const sticky_api *api) {
-  usage_state *s = (usage_state *)state;
+static void sysmon_draw(void *state, const sticky_api *api) {
+  sysmon_state *s = (sysmon_state *)state;
   int w = api->width, h = api->height, top = api->top, m = MARGIN;
   if (!s || !s->nm) {
     int y = top + (h - top) / 3;
-    centre_at(api, w / 2, y, STICKY_FONT_TITLE, "Usage");
+    centre_at(api, w / 2, y, STICKY_FONT_TITLE, "System Monitor");
     centre_at(api, w / 2, y + 50, STICKY_FONT_BODY, "Waiting for a computer.");
-    centre_at(api, w / 2, y + 96, STICKY_FONT_SMALL, "Start sticky-usage on it: over the USB cable,");
-    centre_at(api, w / 2, y + 120, STICKY_FONT_SMALL, "or through your MQTT broker.");
+    centre_at(api, w / 2, y + 96, STICKY_FONT_SMALL, "Install the sticky-monitor program on your computer:");
+    centre_at(api, w / 2, y + 122, STICKY_FONT_BOLD, "stickyos.org/monitor");
+    centre_at(api, w / 2, y + 152, STICKY_FONT_SMALL, "Then leave the USB cable in, or set your MQTT broker.");
+    if (s && s->why[0]) {
+      char l[128], lf[128];
+      api->format(l, sizeof l, "Broker: %s", s->why);
+      fit(api, STICKY_FONT_SMALL, l, w - 2 * m, lf, sizeof lf);
+      centre_at(api, w / 2, y + 190, STICKY_FONT_SMALL, lf);
+    }
     return;
   }
   machine *mc = &s->m[s->sel];
@@ -437,7 +476,7 @@ static void usage_draw(void *state, const sticky_api *api) {
   api->line(m, top + 52, w - m, top + 52, STICKY_INK);
   int bottom = top + HEAD + 6;
   for (int i = 0; i < mc->n; i++) {
-    usage_row *r = &mc->rows[i];
+    sysmon_row *r = &mc->rows[i];
     int x, ry, cw, rh;
     row_at(mc, api, i, &x, &ry, &cw, &rh);
     if (ry + rh > h) break;
@@ -456,9 +495,10 @@ static void usage_draw(void *state, const sticky_api *api) {
   int cy = bottom + 12, ch = h - cy - 34;
   if (first < 0 || ch < 60) return;
   if (ch > 220) ch = 220;
-  char cap[48];
+  char cap[48], capf[48];
   api->format(cap, sizeof cap, "%s, last hour", mc->rows[first].label);
-  api->text(m, cy + 14, STICKY_FONT_SMALL, STICKY_INK, cap);
+  fit(api, STICKY_FONT_SMALL, cap, w - 2 * m - 60, capf, sizeof capf);
+  api->text(m, cy + 14, STICKY_FONT_SMALL, STICKY_INK, capf);
   right(api, w - m, cy + 14, STICKY_FONT_SMALL, "100%");
   chart(api, mc, first, 0, m, cy + 22, w - 2 * m, ch - 22);
 }
@@ -466,7 +506,7 @@ static void usage_draw(void *state, const sticky_api *api) {
 // ---------------------------------------------------------------- taps and events
 
 // To the machine before (-1) or after (+1): 1 when it changed. The choice is remembered.
-static int step(usage_state *s, const sticky_api *api, int d) {
+static int step(sysmon_state *s, const sticky_api *api, int d) {
   int to = s->sel + d;
   if (to < 0 || to >= s->nm) return 0;
   s->sel = to, s->wantOn = 0;
@@ -476,8 +516,8 @@ static int step(usage_state *s, const sticky_api *api, int d) {
   return 1;
 }
 
-static int usage_tap(void *state, const sticky_api *api, int x, int y) {
-  usage_state *s = (usage_state *)state;
+static int sysmon_tap(void *state, const sticky_api *api, int x, int y) {
+  sysmon_state *s = (sysmon_state *)state;
   if (!s || !s->nm) return 0;
   int w = api->width, top = api->top;
   if (y < top + HEAD) {  // the title line
@@ -500,13 +540,13 @@ static int usage_tap(void *state, const sticky_api *api, int x, int y) {
   for (int i = 0; i < mc->n; i++) {
     int rx, ry, cw, rh;
     row_at(mc, api, i, &rx, &ry, &cw, &rh);
-    if (mc->rows[i].pct >= 0 && x >= rx && x < rx + cw && y >= ry && y < ry + rh) return s->detail = i, 1;
+    if (mc->rows[i].pct >= 0 && x >= rx && x < rx + cw && y >= ry && y < ry + rh) return s->detail = i, s->wantOn = 0, 1;
   }
   return 0;
 }
 
-static int usage_event(void *state, const sticky_api *api, const sticky_event *e) {
-  usage_state *s = (usage_state *)state;
+static int sysmon_event(void *state, const sticky_api *api, const sticky_event *e) {
+  sysmon_state *s = (sysmon_state *)state;
   if (!s || !e) return STICKY_IGNORED;
   if (e->type == STICKY_EV_MOVE) return s->nm > 1 && step(s, api, e->a < 0 ? -1 : 1) ? STICKY_REDRAW : STICKY_IGNORED;
   if (e->type == STICKY_EV_SWIPE) {
@@ -520,6 +560,13 @@ static int usage_event(void *state, const sticky_api *api, const sticky_event *e
     return STICKY_REDRAW;
   }
   if (e->type != STICKY_EV_HOST) return STICKY_IGNORED;
+  if (e->a == -1) return read_all(s, api), STICKY_REDRAW;  // some were taken away
+  if (e->a == -2) {  // the broker couldn't be read: said on the empty screen
+    if (!e->text || same(s->why, e->text)) return STICKY_HANDLED;
+    copy(s->why, e->text, sizeof s->why);
+    return s->nm ? STICKY_HANDLED : STICKY_REDRAW;
+  }
+  if (e->a < 0) return STICKY_IGNORED;
   char chan[CHAN];
   const char *msg = e->text;
   chan[0] = 0;
@@ -530,12 +577,13 @@ static int usage_event(void *state, const sticky_api *api, const sticky_event *e
     chan[0] = 0;
   }
   if (!msg) return STICKY_IGNORED;
-  int isNew, took, i = take(s, chan, msg, &isNew, &took);
-  if (i < 0) return STICKY_HANDLED;  // a ninth machine: no room for it
+  int isNew, took, i = take(s, api, chan, msg, &isNew, &took);
+  if (i < 0) return STICKY_HANDLED;  // a ninth machine (no room for it), or an older message than the one shown
+  s->why[0] = 0;
   return i == s->sel || isNew || took ? STICKY_REDRAW : STICKY_HANDLED;
 }
 
-static void usage_close(void *state, const sticky_api *api) { api->free(state); }
+static void sysmon_close(void *state, const sticky_api *api) { api->free(state); }
 
-static const sticky_app usage = {3, sizeof(sticky_app), usage_open, usage_draw, usage_tap, usage_close, usage_event};
-STICKY_APP(usage)
+static const sticky_app sysmon = {3, sizeof(sticky_app), sysmon_open, sysmon_draw, sysmon_tap, sysmon_close, sysmon_event};
+STICKY_APP(sysmon)

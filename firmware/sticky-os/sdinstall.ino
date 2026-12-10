@@ -362,8 +362,11 @@ static bool appOpData(const pj::Val &doc, String &rest) {
   if (!pj::member(doc, "app", v) || !pj::str(v, id) || !appIdOk(id)) return appFail(rest, "no id");
   if (!pj::member(doc, "data", v) || !pj::str(v, data) || !data.length() || data.length() > SD_HOST_MAX) return appFail(rest, "data: text, 1 to 4096 bytes");
   if (pj::member(doc, "channel", v) && (!pj::str(v, channel) || !sdChannelOk(channel.c_str()))) return appFail(rest, "channel: a-z, 0-9, _ and -, up to 31");
-  if (sdFind(id.c_str()) < 0) return appFail(rest, id + " isn't installed");
-  if (sdHostMessage(id.c_str(), channel.c_str(), data.c_str(), data.length()) < 0) return appFail(rest, "no room: 8 senders at most");
+  int at = sdFind(id.c_str());
+  if (at < 0) return appFail(rest, id + " isn't installed");
+  if (!sdPkgs[at].host) return appFail(rest, id + " takes no messages");
+  int k = sdHostMessage(id.c_str(), channel.c_str(), data.c_str(), data.length());
+  if (k < 0) return appFail(rest, k == -2 ? "no memory" : k == -3 ? "another app is open" : "no room: 8 senders at most");
   bool open = sdRunning >= 0 && !strcmp(sdPkgs[sdRunning].id, id.c_str());
   rest = String(",\"open\":") + (open ? "true" : "false");
   return true;

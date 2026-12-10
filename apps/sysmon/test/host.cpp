@@ -1,4 +1,4 @@
-// Usage on this computer: the app with a stand-in firmware (no screen: drawing is recorded and
+// System Monitor on this computer: the app with a stand-in firmware (no screen: drawing is recorded and
 // checked to stay on the app's part of it), fed the messages computers send, good and bad,
 // from several machines, in both orientations.
 #include "sticky_app.h"
@@ -253,10 +253,29 @@ int main() {
     CHECK(ev(STICKY_EV_MOVE, 1, 0) == STICKY_REDRAW && send("linux", lin) == STICKY_REDRAW);
     draw("another was chosen first: it stays");
     CHECK(has("2/3"));
-    raw.a = -1;
-    CHECK(app->event(st, &api, &raw) == STICKY_REDRAW);  // new: the pager changes
-    draw("and the cable's own text");
-    CHECK(has("2/4"));
+    // The one shown is taken off the broker: the firmware says "read them all again" (a = -1).
+    host.erase(host.begin() + 1);
+    CHECK(ev(STICKY_EV_HOST, -1, 0) == STICKY_REDRAW);
+    draw("the one shown was taken away");
+    CHECK(has("1/2") && has("Mac Studio") && !hasPart("m1"));
+    // Another goes: the one shown stays the one shown.
+    CHECK(ev(STICKY_EV_MOVE, 1, 0) == STICKY_REDRAW);
+    host.erase(host.begin());
+    CHECK(ev(STICKY_EV_HOST, -1, 0) == STICKY_REDRAW);
+    draw("another was taken away");
+    CHECK(has("homeserver") && !hasPart("1/") && !hasPart("2/"));
+    // An older message than the one shown (the broker's copy after the cable's newer one) isn't taken.
+    CHECK(send("linux", "homeserver|t|2000\nCPU|41%|41\n") == STICKY_REDRAW);
+    CHECK(send("linux", "homeserver|t|1000\nCPU|77%|77\n") == STICKY_HANDLED);
+    draw("an older message");
+    CHECK(has("41%") && !has("77%"));
+    // The last goes: the empty screen, and why the broker can't be read (a = -2).
+    host.clear();
+    CHECK(ev(STICKY_EV_HOST, -1, 0) == STICKY_REDRAW);
+    sticky_event why = {STICKY_EV_HOST, -2, 0, "Not authorized"};
+    CHECK(app->event(st, &api, &why) == STICKY_REDRAW && app->event(st, &api, &why) == STICKY_HANDLED);
+    draw("nothing, and the broker's reason");
+    CHECK(has("Waiting for a computer.") && has("stickyos.org/monitor") && has("Broker: Not authorized"));
     app->close(st, &api);
 
 
@@ -354,15 +373,15 @@ int main() {
     send("box", timed(120));
     draw("measured 2 minutes ago");
     CHECK(has(hhmm(nowUtc - 120, tzOff).c_str()) && !hasPart("ago") && !hasPart("sender-time"));
-    send("box", timed(5 * 60 + 59));
+    nowUtc += 5 * 60 + 59 - 120;  // the same message, as the board's clock goes on
     draw("measured 5 minutes ago");
-    CHECK(has((hhmm(nowUtc - 359, tzOff) + ", 5 min ago").c_str()));
-    send("box", timed(3 * 3600 + 3599));
+    CHECK(has("5 min ago") && !hasPart(":"));
+    nowUtc += 3 * 3600 + 3599 - 359;
     draw("measured 3 hours ago");
-    CHECK(has((hhmm(nowUtc - 3 * 3600 - 3599, tzOff) + ", 3 h ago").c_str()));
-    send("box", timed(2 * 86400 + 5000));
+    CHECK(has("3 h ago"));
+    nowUtc += 2 * 86400 + 5000 - 3 * 3600 - 3599;
     draw("measured 2 days ago");
-    CHECK(has((hhmm(nowUtc - 2 * 86400 - 5000, tzOff) + ", 2 d ago").c_str()));
+    CHECK(has("2 d ago"));
     CHECK(app->tap(st, &api, 30, TOP + 62 + 20) == 1);
     draw("measured 2 days ago, in the chart");
     CHECK(hasPart("2 d ago") && hasPart("Box, "));
@@ -428,6 +447,6 @@ int main() {
     CHECK(has("Mac Studio"));
     app->close(st, &old);
   }
-  printf(fails ? "%d FAILED\n" : "usage: ok\n", fails);
+  printf(fails ? "%d FAILED\n" : "sysmon: ok\n", fails);
   return fails ? 1 : 0;
 }

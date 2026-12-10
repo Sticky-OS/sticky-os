@@ -2,7 +2,7 @@
 """Install a built, signed package (apps/dist/<id>) on a board over its USB cable,
 as the setup app does: app_begin, each file in chunks, app_install.
 
-    apps/tools/install.py apps/dist/usage
+    apps/tools/install.py apps/dist/sysmon
 
 PORT=/dev/cu.usbmodem... picks the port. The board opens only packages signed with
 the key its firmware carries, so a package signed with a test key needs a test build.

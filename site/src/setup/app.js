@@ -1221,7 +1221,7 @@ export function appRows(catalog, board, boardApi) {
 // The store's taxonomy. Each app has one category (from the catalog's fixed
 // list; the release job refuses others), tags for search, the countries it's
 // for (none: anywhere), the place in words, its languages, and what it needs
-// ({ internet: [hosts], location: true }), shown before Install.
+// ({ internet: [hosts], location: true, host: true }), shown before Install.
 export const APP_CATEGORIES = [
   { id: 'transport', name: 'Getting around' }, { id: 'outdoors', name: 'Weather and outdoors' },
   { id: 'home', name: 'Home' }, { id: 'learning', name: 'Learning' }, { id: 'games', name: 'Games' },
@@ -2483,8 +2483,9 @@ class App {
     const tags = h('div.app-tags',
       r.board && cat ? h('span.pill', cat) : null,
       r.unlisted ? null : h('span.pill', r.place || (r.regions?.length ? r.regions.join(', ') : 'Works anywhere')),
-      r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted ? null : h('span.pill', 'Works offline'),
+      r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted || r.needs?.host ? null : h('span.pill', 'Works offline'),
       r.needs?.location ? h('span.pill.uses', 'Uses the Weather location') : null,
+      r.needs?.host ? h('span.pill.uses', 'Needs a program on your computer') : null,
       r.sample ? h('span.pill.sample', 'Sample listing') : null);
     const st = ap.storage, cardIn = !!st?.card;
     const need = (r.size || 0) + 8192;

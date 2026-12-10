@@ -1,11 +1,11 @@
-// The Sticky OS app interface, version 1: the only thing an installable app
+// The Sticky OS app interface, version 3: the only thing an installable app
 // (a package on the microSD card, /sd/apps/<id>/) and the firmware share.
 //
 // An app is a position-independent ELF built with the Sticky OS SDK
 // (sdk/build.sh). It may call nothing in the firmware by name: the loader
 // resolves no firmware symbols. Everything it can do goes through the
 // sticky_api table it is handed, so the table is the whole contract and its
-// version is what a package's manifest names ("api": 1).
+// version is what a package's manifest names ("api": 3).
 //
 // Rules for changing it: add fields only at the end, never reorder or remove
 // them; bump STICKY_API_VERSION when you add some. The firmware runs any app
@@ -33,11 +33,13 @@ enum {
   STICKY_EV_SWIPE = 2,  // a swipe on the app's part of the screen: a = dx, b = dy (pixels)
   STICKY_EV_OK = 3,     // the OK button
   STICKY_EV_TEXT = 4,   // the keyboard text_input() opened closed: a = 1 Done, 0 Cancel; text = what was typed
-  STICKY_EV_HOST = 5,   // v3: a computer sent this app a message (see host_read): a = its index there; text = the message
+  STICKY_EV_HOST = 5,   // v3: a computer sent this app a message (see host_read): a = its index there; text = the message.
+                        // a = -1, text null: channels were taken away, so read them all again.
+                        // a = -2: the broker couldn't be read; text says why
 };
 typedef struct sticky_event {
   int type, a, b;
-  const char *text;  // STICKY_EV_TEXT only; valid during the call
+  const char *text;  // STICKY_EV_TEXT, STICKY_EV_HOST; valid during the call
 } sticky_event;
 // What event() returns: not handled (the firmware does what it would: UP / DOWN change app),
 // handled, or handled and the app should be drawn again.
@@ -87,12 +89,13 @@ typedef struct sticky_api {
 
   // ---- v3
   // Messages computers send this app: over the cable (the setup protocol's app_data) or through the
-  // owner's MQTT broker (retained, under sticky/app/<app id>/<channel>; read while the app is open).
+  // owner's MQTT broker (retained, under sticky/app/<app id>/<channel>; read while the app is open; only for an app whose manifest has "needs": {"host": true}). One app's messages are kept at a time: the open app's.
   // Each sender has a channel (its name: a-z, 0-9, _ and -, up to 31; "" for none). The newest
   // message of each channel is kept in RAM: up to 4 KB of text each, up to 8 channels, in the order
   // they first came. host_read(i, ...): the i-th channel (from 0), -1 when there is none; copies its
   // name and its message (each cut to fit, each ending in 0), *age_ms (may be null) how long ago it
-  // came; returns the message's bytes. A new message also comes as STICKY_EV_HOST while the app is open.
+  // came (for one from the broker: since the board first read it); returns the whole message's bytes, so
+  // more than n - 1 says it was cut. A new message also comes as STICKY_EV_HOST while the app is open.
   int (*host_read)(int index, char *channel, uint32_t channel_n, char *buf, uint32_t n, uint32_t *age_ms);
 } sticky_api;
 

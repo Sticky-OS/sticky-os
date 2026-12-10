@@ -847,7 +847,7 @@ struct Broker {
     }
     mqtt.setClient(*c);
     mqtt.setServer(host.c_str(), port);
-    mqtt.setBufferSize(bufferSize);
+    if (!mqtt.setBufferSize(bufferSize)) return why = "no memory", false;
     mqtt.setSocketTimeout(5);  // the wait for the broker's answer; PubSubClient's default is 15 s
     uint32_t start = millis();
     bool tcp = c == &tls ? tls.connect(host.c_str(), port, 4000) : plain.connect(host.c_str(), port, 4000);
@@ -932,6 +932,7 @@ bool appBrokerConfigured() { return cfg::str("mqtt.host").length() > 0; }
 
 static AppMessage *appMsgOut;
 static int appMsgMax, appMsgCount;
+static uint32_t appMsgAt;
 static size_t appMsgPrefix;
 
 static void onAppMessage(char *topic, uint8_t *payload, unsigned int length) {
@@ -950,6 +951,7 @@ static void onAppMessage(char *topic, uint8_t *payload, unsigned int length) {
   strlcpy(appMsgOut[k].channel, channel, sizeof appMsgOut[k].channel);
   memcpy(appMsgOut[k].text, payload, length);
   appMsgOut[k].text[length] = 0, appMsgOut[k].len = length;
+  appMsgAt = millis();
 }
 
 int fetchAppMessages(const char *appId, AppMessage *out, int max, String &error) {
@@ -960,14 +962,17 @@ int fetchAppMessages(const char *appId, AppMessage *out, int max, String &error)
   if (!b.open("sticky-" + deviceId() + "-app", 4096 + 160)) return error = b.why, -1;  // 4 KB of text and its topic
   String prefix = String("sticky/app/") + appId + "/";
   appMsgOut = out, appMsgMax = max, appMsgCount = 0, appMsgPrefix = prefix.length();
-  b.mqtt.subscribe((prefix + "+").c_str());
-  // Retained messages arrive straight after the subscribe.
-  for (uint32_t start = millis(); millis() - start < 1500;) {
-    b.mqtt.loop();
+  appMsgAt = 0;
+  bool ok = b.mqtt.subscribe((prefix + "+").c_str());
+  // Retained messages arrive straight after the subscribe: 1.5 s for the first, and it ends 0.3 s after the last.
+  for (uint32_t start = millis(); ok && millis() - start < 1500 && appMsgCount < max;) {
+    if (!b.mqtt.loop()) ok = false;
+    if (appMsgAt && millis() - appMsgAt > 300) break;
     delay(10);
   }
   appMsgOut = nullptr;
   b.mqtt.disconnect();
+  if (!ok) return error = T(S_N_BROKER_NONE), -1;  // the connection went: not "no messages"
   return appMsgCount;
 }
 

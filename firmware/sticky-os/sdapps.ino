@@ -510,6 +510,8 @@ static const int SD_HOST_CHANNELS = 8;
 struct SdHostMsg {
   char channel[32];
   uint16_t len;
+  bool broker;  // it came from the broker: it goes when the broker no longer has it
+  bool told;    // the app was sent it (not while the keyboard was up: then it is told once that closes)
   uint32_t at;
   char text[SD_HOST_MAX + 1];
 };
@@ -527,7 +529,7 @@ static int apiHostRead(int i, char *channel, uint32_t cn, char *buf, uint32_t n,
     buf[k] = 0;
   }
   if (ageMs) *ageMs = millis() - m.at;
-  return (int)k;
+  return (int)m.len;  // the whole message's bytes, as snprintf: more than n - 1 says it was cut
 }
 
 static sticky_api sdApi;
@@ -556,8 +558,9 @@ static void sdAppClose() {
 
 // An event for the running app (v2 apps; a v1 app has none): SD_TOOK when it took it,
 // SD_DREW when the screen was drawn for it (so the caller doesn't draw it again).
-enum { SD_TOOK = 1, SD_DREW = 2 };
-static int sdSendEv(int type, int a, int b, const char *text) {
+// draw false: the screen is left alone, and SD_WANTS says the app asked for it (the caller draws once).
+enum { SD_TOOK = 1, SD_DREW = 2, SD_WANTS = 4 };
+static int sdSendEv(int type, int a, int b, const char *text, bool draw = true) {
   if (sdRunning < 0 || !sdApp || sdApp->size < offsetof(sticky_app, event) + sizeof(sdApp->event) || !sdApp->event) return 0;
   sticky_event e = {type, a, b, text};
   sdApiFill();
@@ -565,7 +568,11 @@ static int sdSendEv(int type, int a, int b, const char *text) {
   int r = sdApp->event(sdAppState, &sdApi, &e);
   sdGuardClear();
   int out = (r & STICKY_HANDLED) ? SD_TOOK : 0;
-  if ((r & STICKY_REDRAW) == STICKY_REDRAW || sdWantDraw) sdWantDraw = false, render(false), out |= SD_DREW;
+  if ((r & STICKY_REDRAW) == STICKY_REDRAW || sdWantDraw) {
+    sdWantDraw = false;
+    if (draw) render(false), out |= SD_DREW;
+    else out |= SD_WANTS;
+  }
   return out;
 }
 static bool sdSend(int type, int a, int b, const char *text) { return sdSendEv(type, a, b, text) & SD_TOOK; }
@@ -577,28 +584,41 @@ static bool sdChannelOk(const char *c) {
   return n <= 31;
 }
 
+// Whether the running app is on screen and can be sent an event now.
+static bool sdHostShown() {
+  return !setupMode && screen == SCREEN_APP && app == APP_SDAPPS && sdRunning >= 0 && sdApp && !sdTyping;
+}
 // A message from a computer for an app: kept, and told to the app if it's the one on screen.
-// Its place among the app's channels, or -1: no such app installed, a ninth channel, no memory.
-static int sdHostMessage(const char *id, const char *channel, const char *text, size_t len) {
+// Its place among the app's channels; -1: no such app installed or a ninth channel; -2: no memory;
+// -3: another app is open (its messages are the ones kept). draw false: see sdSendEv; *wants is
+// set when the app asked for a redraw.
+static int sdHostMessage(const char *id, const char *channel, const char *text, size_t len, bool broker = false,
+                         bool draw = true, bool *wants = nullptr) {
   if (sdFind(id) < 0 || !sdChannelOk(channel)) return -1;
+  if (sdRunning >= 0 && strcmp(sdPkgs[sdRunning].id, id)) return -3;
   if (!sdHost) sdHost = (SdHostMsg *)heap_caps_malloc(sizeof(SdHostMsg) * SD_HOST_CHANNELS, MALLOC_CAP_SPIRAM);
-  if (!sdHost) return -1;
+  if (!sdHost) return -2;
   if (strcmp(sdHostId, id)) sdHostCount = 0, strlcpy(sdHostId, id, sizeof sdHostId);  // another app's turn
   int k = 0;
   while (k < sdHostCount && strcmp(sdHost[k].channel, channel)) k++;
   if (k == SD_HOST_CHANNELS) return -1;
   len = min(len, SD_HOST_MAX);
-  bool same = k < sdHostCount && sdHost[k].len == len && !memcmp(sdHost[k].text, text, len);
-  if (k == sdHostCount) sdHostCount++;
   SdHostMsg &m = sdHost[k];
-  strlcpy(m.channel, channel, sizeof m.channel);
-  memcpy(m.text, text, len);
-  m.text[len] = 0, m.len = len;
-  if (same) return k;  // the broker's retained message, read again: nothing new for the app
-  m.at = millis();
-  bool shown = !setupMode && screen == SCREEN_APP && app == APP_SDAPPS && sdRunning >= 0 && sdApp && !sdTyping &&
-               !strcmp(sdPkgs[sdRunning].id, id);
-  if (shown) sdSendEv(STICKY_EV_HOST, k, 0, m.text);
+  bool same = k < sdHostCount && m.len == len && !memcmp(m.text, text, len);
+  if (k == sdHostCount) sdHostCount++, m.told = false;
+  m.broker = broker;
+  if (same && m.told) return k;  // the broker's retained message, read again: nothing new for the app
+  if (!same) {
+    strlcpy(m.channel, channel, sizeof m.channel);
+    memcpy(m.text, text, len);
+    m.text[len] = 0, m.len = len, m.told = false;
+    m.at = millis();
+  }
+  if (sdHostShown()) {
+    m.told = true;
+    int r = sdSendEv(STICKY_EV_HOST, k, 0, m.text, draw);
+    if (wants && (r & SD_WANTS)) *wants = true;
+  }
   return k;
 }
 
@@ -607,36 +627,75 @@ static int sdHostMessage(const char *id, const char *channel, const char *text, 
 static AppMessage *sdMqttIn = nullptr;       // SD_HOST_CHANNELS, PSRAM: the network task fills it...
 static volatile int sdMqttInCount = 0;       // ...then raises this, and leaves it alone until the loop took them
 static char sdMqttInId[25] = "";
+static char sdMqttErr[96] = "";             // why the broker couldn't be read, for the app to say
+static volatile bool sdMqttErrReady = false;
+static volatile bool sdMqttInReady = false;  // ...and this too: 0 messages is an answer as well (all were taken away)
+static uint32_t sdHostNextAt;
+static uint8_t sdHostFails;
 static void sdHostNetTick() {
-  static uint32_t nextAt;
-  static uint8_t fails;
   static char lastId[25];
-  int k = sdRunning;
-  if (setupMode || !(screen == SCREEN_APP && app == APP_SDAPPS) || k < 0 || !sdPkgs[k].host || !appBrokerConfigured()) return;
-  if (sdMqttInCount) return;  // the loop hasn't taken the last ones yet
+  if (setupMode || !(screen == SCREEN_APP && app == APP_SDAPPS) || sdRunning < 0 || !appBrokerConfigured()) return;
+  if (sdMqttInReady) return;  // the loop hasn't taken the last ones yet
   char id[25];
-  strlcpy(id, sdPkgs[k].id, sizeof id);
-  if (!strcmp(id, lastId) && nextAt && (int32_t)(millis() - nextAt) < 0) return;
+  strlcpy(id, sdRunId, sizeof id);  // the loop's own copy of the id: sdPkgs can be sorted under us
+  int k = sdFind(id);
+  if (k < 0 || !sdPkgs[k].host) return;
+  if (!strcmp(id, lastId) && sdHostNextAt && (int32_t)(millis() - sdHostNextAt) < 0) return;
   if (aiOnNetwork()) return;  // one TLS session at a time
   if (!sdMqttIn) sdMqttIn = (AppMessage *)heap_caps_malloc(sizeof(AppMessage) * SD_HOST_CHANNELS, MALLOC_CAP_SPIRAM);
   if (!sdMqttIn) return;
   String error;
   int n = fetchAppMessages(id, sdMqttIn, SD_HOST_CHANNELS, error);
-  fails = n >= 0 ? 0 : min<uint8_t>(fails + 1, 6);
-  nextAt = millis() + (n >= 0 ? 60000UL : backoffMs(fails));
-  if (!nextAt) nextAt = 1;
+  sdHostFails = n >= 0 ? 0 : min<uint8_t>(sdHostFails + 1, 3);  // on screen only: never long between tries
+  sdHostNextAt = millis() + (n >= 0 ? 60000UL : backoffMs(sdHostFails));
+  if (!sdHostNextAt) sdHostNextAt = 1;
   strlcpy(lastId, id, sizeof lastId);
-  if (n < 0) return void(Serial.printf("sdapps: no messages for %s from the broker: %s\n", id, error.c_str()));
+  if (n < 0) {
+    Serial.printf("sdapps: no messages for %s from the broker: %s\n", id, error.c_str());
+    if (!sdMqttErrReady) strlcpy(sdMqttErr, error.c_str(), sizeof sdMqttErr), strlcpy(sdMqttInId, id, sizeof sdMqttInId), sdMqttErrReady = true;
+    return;
+  }
   Serial.printf("sdapps: %d message(s) for %s on the broker\n", n, id);
   strlcpy(sdMqttInId, id, sizeof sdMqttInId);
   sdMqttInCount = n;
+  sdMqttInReady = true;
 }
-// On the loop: what the network task read goes to the app.
+// On the loop: what the network task read goes to the app, and the screen is drawn once for all of it.
 static void sdHostPoll() {
-  int n = sdMqttInCount;
-  if (!n) return;
-  for (int i = 0; i < n; i++) sdHostMessage(sdMqttInId, sdMqttIn[i].channel, sdMqttIn[i].text, sdMqttIn[i].len);
-  sdMqttInCount = 0;
+  bool wants = false;
+  if (sdMqttErrReady) {  // the app can say why nothing comes
+    if (sdHostShown() && !strcmp(sdMqttInId, sdPkgs[sdRunning].id) && (sdSendEv(STICKY_EV_HOST, -2, 0, sdMqttErr, false) & SD_WANTS))
+      wants = true;
+    sdMqttErrReady = false;
+  }
+  if (sdMqttInReady) {
+    int n = sdMqttInCount;
+    if (sdRunning >= 0 && !strcmp(sdMqttInId, sdPkgs[sdRunning].id)) {  // else: read for an app since closed
+      for (int i = 0; i < n; i++)
+        sdHostMessage(sdMqttInId, sdMqttIn[i].channel, sdMqttIn[i].text, sdMqttIn[i].len, true, false, &wants);
+      // What the broker no longer has (its sender was taken off it) goes, and the app reads them all again.
+      bool gone = false;
+      if (sdHost && !strcmp(sdHostId, sdMqttInId))
+        for (int k = sdHostCount - 1; k >= 0; k--) {
+          if (!sdHost[k].broker) continue;
+          int i = 0;
+          while (i < n && strcmp(sdMqttIn[i].channel, sdHost[k].channel)) i++;
+          if (i < n) continue;
+          memmove(&sdHost[k], &sdHost[k + 1], sizeof(SdHostMsg) * (sdHostCount - 1 - k));
+          sdHostCount--, gone = true;
+        }
+      if (gone && sdHostShown() && (sdSendEv(STICKY_EV_HOST, -1, 0, nullptr, false) & SD_WANTS)) wants = true;
+    }
+    sdMqttInReady = false;
+  }
+  // What came while the keyboard was up.
+  if (sdHost && sdHostShown() && !strcmp(sdHostId, sdPkgs[sdRunning].id))
+    for (int k = 0; k < sdHostCount; k++)
+      if (!sdHost[k].told) {
+        sdHost[k].told = true;
+        if (sdSendEv(STICKY_EV_HOST, k, 0, sdHost[k].text, false) & SD_WANTS) wants = true;
+      }
+  if (wants) render(false);
 }
 
 // The keyboard's answer: a key (redraw once the typing pauses), Cancel or Done (to the app).
@@ -691,6 +750,7 @@ static bool sdAppOpen(int i) {
   }
   uint32_t tCheck = millis() - t0;
   sdRunning = i;
+  sdHostNextAt = 0, sdHostFails = 0;  // its messages are read from the broker straight away
   strlcpy(sdRunId, p.id, sizeof sdRunId);
   sdApiFill();
   sdGuardSet();

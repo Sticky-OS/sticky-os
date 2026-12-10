@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The history file and the message made from it: python3 apps/usage/host/test_history.py"""
+"""The history file and the message made from it: python3 apps/sysmon/host/test_history.py"""
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sticky_usage as u
+import sticky_monitor as u
 
 H = u.History
 d = tempfile.mkdtemp()
@@ -85,4 +85,14 @@ h4 = H(os.path.join(d, "four.bin"))
 text = u.message("test", h4, now=1796932237)
 first = text.splitlines()[0].split("|")
 assert first[0] == "test" and first[2] == "1796932237" and "@h|0|" in text and len(text.encode()) <= 4096
+# Several samples in one minute: the highest is kept. Another version's file: set aside, not destroyed.
+import tempfile as _t, os as _o
+_d = _t.mkdtemp(); _p = _o.path.join(_d, "h.bin")
+_h = u.History(_p); _h.record(1000, {"CPU": 90}); _h.record(1000, {"CPU": 10})
+assert u.History(_p).series("CPU", 1000, 1, 1)[0] == [90], "the minute's peak"
+open(_p, "wb").write(b"STKU9\n" + bytes(100))
+_h = u.History(_p)
+assert _o.path.getsize(_p) == u.History.SIZE and _o.path.exists(_p + ".old") and _o.stat(_p).st_mode & 0o777 == 0o600
+# A value with a bar in it, and a name with control characters, can't break the message's lines.
+assert u.history_lines(_h, ["Battery|50%, a|b|50"], 1000, 4096) == ""
 print("history: ok")
