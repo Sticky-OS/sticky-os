@@ -322,7 +322,7 @@ static void testQrEncoderAllVersions() {
 
   // Real-world URLs, UTF-8, and WiFi QR payloads
   const char *samples[] = {
-      "https://sticky-os.space.fast/setup/",
+      "https://stickyos.org/setup/",
       "https://example.com/menu?lang=ro&item=caf%C3%A9",
       "WIFI:T:WPA;S:Guest\\;Cafe;P:p\\:a\\,s\\\\s\"123;H:false;;",
       "Bună ziua! Parola nu este afișată. Привет мир! 🦊",
@@ -365,7 +365,7 @@ static void testCardsConfig() {
   // Mix of labelled, bare URL, spaces around '|', blank lines, and payload containing '|'
   const char *raw =
       "\n"
-      "  Website | https://sticky-os.space.fast  \r\n"
+      "  Website | https://stickyos.org  \r\n"
       "https://example.com/bare\n"
       "   \n"
       "Note | a | b | c\n"
@@ -374,7 +374,7 @@ static void testCardsConfig() {
   CHECK(qrValidateCards(raw, err, sizeof(err)), "valid cards pass");
   int n = qrParseCards(raw, cards, QR_MAX_CARDS);
   CHECK(n == 5, "parsed 5 cards");
-  CHECK(strcmp(cards[0].label, "Website") == 0 && strcmp(cards[0].payload, "https://sticky-os.space.fast") == 0, "card 0");
+  CHECK(strcmp(cards[0].label, "Website") == 0 && strcmp(cards[0].payload, "https://stickyos.org") == 0, "card 0");
   CHECK(strcmp(cards[1].label, "") == 0 && strcmp(cards[1].payload, "https://example.com/bare") == 0, "card 1 bare");
   CHECK(strcmp(cards[2].label, "Note") == 0 && strcmp(cards[2].payload, "a | b | c") == 0, "card 2 pipe in payload");
   CHECK(strcmp(cards[3].label, "") == 0 && strcmp(cards[3].payload, "bare | with pipe") == 0, "card 3 empty label + pipe");

@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/Sticky-OS/sticky-os/security/advisories/new
     about: Report it privately, please, not as an issue (see SECURITY.md).
   - name: Website and setup app
-    url: https://sticky-os.space.fast/
+    url: https://stickyos.org/
     about: What Sticky OS is, screenshots, and the browser setup app.
