@@ -527,43 +527,47 @@ function stripMeta(r) { const { id, ok, error, ...rest } = r || {}; return rest;
 // key missing here still shows up, labelled from its name, in its prefix's
 // group (or a group of its own).
 
+// area: where a group sits in the sidebar. board: the board itself; apps: an app's own settings, opened
+// from its row in Apps (app: the home screen app it belongs to, as the board's home_list names it);
+// advanced: what most people never touch.
+export const AREAS = [['board', 'Board'], ['apps', 'Apps'], ['advanced', 'Advanced']];
 export const GROUPS = [
-  { id: 'language', title: 'Language', prefixes: ['language'],
-    blurb: 'The language of the board’s screens, its dates and its keyboard. The AI answers in it too (notes, recipes, Quiz and Adventure). This page stays in English for now.' },
-  { id: 'wifi', title: 'WiFi', prefixes: ['wifi'],
+  { id: 'wifi', title: 'WiFi', prefixes: ['wifi'], area: 'board',
     blurb: 'The networks the board joins, tried from the top. Passwords can be written, never read back.' },
-  { id: 'device', title: 'Device', prefixes: ['device'],
-    blurb: 'A name for the board, and the local time it shows.' },
-  { id: 'weather', title: 'Weather', prefixes: ['weather'],
-    blurb: 'Where the Weather app’s forecast is for. Forecasts come from Open-Meteo, which needs no key.' },
-  { id: 'voice', title: 'Voice notes', prefixes: ['openai', 'voice', 'notes'],
-    blurb: 'Notes turns what you say into tasks and notes with an AI model, using your own OpenAI key. Without a key, every other app works the same.' },
-  { id: 'mqtt', title: 'MQTT broker', prefixes: ['mqtt'], optional: true,
-    blurb: 'Optional. A broker you run, for the Claude usage gauge and for telemetry.' },
-  { id: 'claude', title: 'Claude usage', prefixes: ['claude'], optional: true,
-    blurb: 'Optional. The gauge shows numbers you publish to your MQTT broker as retained messages.' },
-  { id: 'calendar', title: 'Calendar', prefixes: ['calendar', 'influx'], optional: true,
-    blurb: 'Optional. The Calendar app shows your calendars: paste their secret iCal links (Google, iCloud, Outlook). The board reads them every 30 minutes, straight from your calendar service. An InfluxDB bucket you keep filled works too; both are merged.' },
-  { id: 'bus', title: 'Bus stop (Bus UK)', prefixes: ['bus'], optional: true,
-    blurb: 'Optional, for Great Britain. The Bus app shows the next buses at one or two stops. London’s stops get live times from TfL, free and with no sign-up. Other stops get them from NextBuses, through TransportAPI: sign up at developer.transportapi.com for a free app ID and key (30 requests a day; the board asks only while the app is on screen).' },
-  { id: 'qr', title: 'QR codes', prefixes: ['qr'], optional: true,
-    blurb: 'Optional. Show a Guest WiFi QR code and up to six website, link or text QR cards on the board. The QR codes app stays hidden on the home screen until you add Guest WiFi or a card.' },
-  { id: 'telemetry', title: 'Telemetry', prefixes: ['telemetry'], optional: true,
-    blurb: 'Optional. Readings from the sensors and the battery, sent to your own MQTT broker and nowhere else.' },
-  { id: 'quotes', title: 'Quote of the Day', prefixes: ['quotes'], optional: true,
-    blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
-  { id: 'games', title: 'Games', prefixes: ['games'], optional: true,
-    blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key above) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
-  { id: 'refresh', title: 'Background refresh', prefixes: ['refresh'], optional: true,
+  { id: 'device', title: 'Name, language and time', prefixes: ['device', 'language'], area: 'board',
+    blurb: 'What the board is called, the language of its screens, dates and keyboard (the AI answers in it too), and the local time it shows. This page stays in English for now.' },
+  { id: 'refresh', title: 'Background refresh', prefixes: ['refresh'], area: 'board',
     blurb: 'Wake silently while asleep to update the screen on a schedule, then go straight back to sleep. Off by default; also in Settings → Background refresh on the board.' },
-  { id: 'update', title: 'Software updates', prefixes: ['update'], optional: true,
+  { id: 'weather', title: 'Weather', prefixes: ['weather'], area: 'apps', apps: ['weather'],
+    blurb: 'Where the Weather app’s forecast is for. Forecasts come from Open-Meteo, which needs no key.' },
+  { id: 'voice', title: 'Notes', prefixes: ['openai', 'voice', 'notes'], area: 'apps', apps: ['notes', 'recipes'],
+    blurb: 'Notes turns what you say into tasks and notes with an AI model, using your own OpenAI key; Recipes uses the same key. Without a key, every other app works the same.' },
+  { id: 'calendar', title: 'Calendar', prefixes: ['calendar', 'influx'], area: 'apps', apps: ['calendar'],
+    blurb: 'The Calendar app shows your calendars: paste their secret iCal links (Google, iCloud, Outlook). The board reads them every 30 minutes, straight from your calendar service. An InfluxDB bucket you keep filled works too; both are merged.' },
+  { id: 'bus', title: 'Bus UK', prefixes: ['bus'], area: 'apps', apps: ['bus'],
+    blurb: 'For Great Britain. The Bus app shows the next buses at one or two stops. London’s stops get live times from TfL, free and with no sign-up. Other stops get them from NextBuses, through TransportAPI: sign up at developer.transportapi.com for a free app ID and key (30 requests a day; the board asks only while the app is on screen).' },
+  { id: 'qr', title: 'QR codes', prefixes: ['qr'], area: 'apps', apps: ['qr'],
+    blurb: 'Show a Guest WiFi QR code and up to six website, link or text QR cards on the board. The QR codes app stays hidden on the home screen until you add Guest WiFi or a card.' },
+  { id: 'quotes', title: 'Quote', prefixes: ['quotes'], area: 'apps', apps: ['quote'],
+    blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
+  { id: 'games', title: 'Games', prefixes: ['games'], area: 'apps', apps: ['games'],
+    blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key in Notes) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
+  { id: 'claude', title: 'Claude usage', prefixes: ['claude'], area: 'apps', apps: ['claude'],
+    blurb: 'The gauge shows numbers you publish to your MQTT broker (Advanced → MQTT broker) as retained messages.' },
+  { id: 'mqtt', title: 'MQTT broker', prefixes: ['mqtt'], area: 'advanced',
+    blurb: 'A broker you run, for the Claude usage gauge and for telemetry.' },
+  { id: 'telemetry', title: 'Telemetry', prefixes: ['telemetry'], area: 'advanced',
+    blurb: 'Readings from the sensors and the battery, sent to your own MQTT broker and nowhere else.' },
+  { id: 'update', title: 'Software updates', prefixes: ['update'], area: 'advanced',
     blurb: 'New versions come from the project’s GitHub releases. The board checks once a day and shows when there is one; it installs them by itself only if you turn that on.' },
 ];
+// The group that holds a home screen app's settings (its ⚙ in Apps), by the board's app id.
+export function appGroupId(appId) { return GROUPS.find((g) => g.apps?.includes(appId))?.id || null; }
 
 // advanced: shown under a collapsed "Advanced" in its group.
 export const KEY_INFO = {
   'wifi.networks':     { label: 'Networks' },
-  'device.language':   { label: 'Language', type: 'lang', group: 'language', help: 'English, Spanish, Portuguese, French, German, Italian, Russian, Turkish, Polish, Romanian or Ukrainian. Also in Settings → Language on the board.' },
+  'device.language':   { label: 'Language', type: 'lang', group: 'device', help: 'English, Spanish, Portuguese, French, German, Italian, Russian, Turkish, Polish, Romanian or Ukrainian. Also in Settings → Language on the board.' },
   'device.name':       { label: 'Name', placeholder: 'e.g. Kitchen', help: 'Helps you tell boards apart.' },
   'device.timezone':   { label: 'Time zone', type: 'tz', help: 'The board gets the time from the internet. This sets the local time it shows.' },
   'weather.locate':    { label: 'Find my town automatically', help: 'Once after each start, the board asks ip-api.com which town its internet address is in. Off: it always uses the place below.' },
@@ -653,7 +657,7 @@ export function groupKeys(keys) {
   for (const k of keys) { const g = groupOf(k.key); if (!by.has(g)) by.set(g, []); by.get(g).push(k); }
   const out = [];
   for (const g of GROUPS) if (by.has(g.id)) { out.push({ ...g, keys: by.get(g.id) }); by.delete(g.id); }
-  for (const id of [...by.keys()].sort()) out.push({ id, title: humanize(id), blurb: '', optional: true, keys: by.get(id) });
+  for (const id of [...by.keys()].sort()) out.push({ id, title: humanize(id), blurb: '', area: 'advanced', keys: by.get(id) });
   return out;
 }
 
@@ -1125,12 +1129,178 @@ export async function uploadPhoto(client, bytes, { onProgress = () => {}, signal
   }
 }
 
+// ------------------------------------------------------------------ apps
+// Optional apps: the store's catalog (../apps/catalog.json, made by
+// the apps repo's release job) lists signed packages; this page fetches one
+// and sends it to the board, which keeps apps on its microSD card. The page
+// is only a courier: the board checks the store's signature and every file's
+// SHA-256 before it installs anything (app_install), so nothing here is trusted.
+// A package (.sapp) is a plain tar: manifest.json, manifest.sig, app.elf, data/...
+export const APP_CHUNK = 3072;
+export const CATALOG_URL = '../apps/catalog.json';
+
+// The files of an uncompressed (ustar) tar: [{ path, data }], folders skipped.
+export function untar(bytes) {
+  const out = [], td = new TextDecoder();
+  const str = (o, n) => td.decode(bytes.subarray(o, o + n)).replace(/\0.*$/s, '');
+  for (let at = 0; at + 512 <= bytes.length;) {
+    const name = str(at, 100);
+    if (!name) break;   // the two zero blocks at the end
+    const size = parseInt(str(at + 124, 12).trim() || '0', 8), type = str(at + 156, 1) || '0', prefix = str(at + 345, 155);
+    if (!Number.isFinite(size) || size < 0 || at + 512 + size > bytes.length) throw new Error('The package is damaged (a file runs past its end).');
+    const path = (prefix ? prefix + '/' : '') + name.replace(/^\.\//, '');
+    if (type === '0' || type === '\0') out.push({ path, data: bytes.subarray(at + 512, at + 512 + size) });
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+// One file into the install under way: app_file, then app_chunk until it's all there.
+async function sendAppFile(client, f, per, onBytes, retries = 3) {
+  const r0 = await client.request('app_file', { path: f.path, size: f.data.length, sha256: await sha256Hex(f.data) });
+  let at = r0.done ? f.data.length : 0;
+  while (at < f.data.length) {
+    const part = f.data.subarray(at, at + per);
+    let r, tries = 0;
+    for (;;) {
+      try { r = await client.request('app_chunk', { offset: at, data: toBase64(part) }, { quiet: true, timeout: 10000 }); break; }
+      catch (e) {
+        const next = e.response?.next;
+        if (Number.isInteger(next) && next !== at && next <= f.data.length) { r = { next }; break; }
+        if (++tries > retries || e.response) throw e;
+      }
+    }
+    const was = at;
+    at = Number.isInteger(r.next) ? r.next : at + part.length;
+    onBytes(at - was);
+  }
+}
+
+// Installs a package on the board: app_begin, each file, app_install. Any
+// failure (or signal.aborted) sends app_abort, so the board drops what it has.
+// Resolves to the board's answer to app_install ({ app, apps, card }).
+export async function installApp(client, id, sapp, { onProgress = () => {}, signal, chunk = APP_CHUNK, where = 'auto' } = {}) {
+  const files = untar(sapp).filter((f) => !f.path.endsWith('/'));
+  if (!files.some((f) => f.path === 'manifest.json') || !files.some((f) => f.path === 'manifest.sig')) throw new Error('Not an app package: no manifest or signature in it.');
+  const total = files.reduce((n, f) => n + f.data.length, 0);
+  let sent = 0;
+  // size: what it takes on the board's file system (4 KB blocks), so the board can pick where it goes.
+  const size = files.reduce((n, f) => n + Math.ceil(f.data.length / 4096) * 4096, 0) + 4096;
+  const begin = await client.request('app_begin', { app: id, size, where });
+  const per = Math.max(256, Math.min(chunk, begin.chunk || chunk));
+  try {
+    for (const f of files) {
+      if (signal?.aborted) throw Object.assign(new Error('Install stopped.'), { name: 'AbortError' });
+      await sendAppFile(client, f, per, (n) => { sent += n; onProgress(sent, total); });
+    }
+    return await client.request('app_install', { app: id }, { timeout: 30000 });
+  } catch (e) {
+    try { await client.request('app_abort', {}, { timeout: 4000 }); } catch { /* the link is gone: the board drops it after a minute */ }
+    throw e;
+  }
+}
+
+// The catalog's apps with what the board has: [{ ...entry, board, action }]
+// action: 'install' | 'update' | 'installed' | 'newer-os'. Apps on the board
+// that the catalog doesn't list come last, with entry fields from the board.
+export function appRows(catalog, board, boardApi) {
+  const have = new Map((board || []).map((a) => [a.id, a]));
+  const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return Math.sign(d); } return 0; };
+  const rows = (catalog?.apps || []).map((e) => {
+    const b = have.get(e.id); have.delete(e.id);
+    const action = (e.api || 1) > (boardApi || 1) ? 'newer-os' : !b ? 'install'
+      : b.present === false ? 'installed'   // on a card that's out: nothing to do until it's back
+      : cmp(e.version, b.version) > 0 || !b.ok ? 'update' : 'installed';
+    return { ...e, board: b || null, action };
+  });
+  for (const b of have.values()) rows.push({ id: b.id, name: b.name, version: b.version, board: b, action: 'installed', unlisted: true });
+  return rows;
+}
+
+// The store's taxonomy. Each app has one category (from the catalog's fixed
+// list; the release job refuses others), tags for search, the countries it's
+// for (none: anywhere), the place in words, its languages, and what it needs
+// ({ internet: [hosts], location: true }), shown before Install.
+export const APP_CATEGORIES = [
+  { id: 'transport', name: 'Getting around' }, { id: 'outdoors', name: 'Weather and outdoors' },
+  { id: 'home', name: 'Home' }, { id: 'learning', name: 'Learning' }, { id: 'games', name: 'Games' },
+  { id: 'developer', name: 'For developers' }];
+
+// Where this computer seems to be, for "apps for <country>": its time zone,
+// else the region of its languages (en-GB). '' when it can't tell.
+const TZ_COUNTRY = {
+  'Europe/London': 'GB', 'Europe/Belfast': 'GB', 'Europe/Dublin': 'IE', 'Europe/Bucharest': 'RO', 'Europe/Chisinau': 'MD',
+  'Europe/Berlin': 'DE', 'Europe/Paris': 'FR', 'Europe/Madrid': 'ES', 'Europe/Rome': 'IT', 'Europe/Lisbon': 'PT',
+  'Europe/Amsterdam': 'NL', 'Europe/Brussels': 'BE', 'Europe/Vienna': 'AT', 'Europe/Zurich': 'CH', 'Europe/Warsaw': 'PL',
+  'Europe/Prague': 'CZ', 'Europe/Budapest': 'HU', 'Europe/Athens': 'GR', 'Europe/Sofia': 'BG', 'Europe/Stockholm': 'SE',
+  'Europe/Oslo': 'NO', 'Europe/Copenhagen': 'DK', 'Europe/Helsinki': 'FI', 'Europe/Kiev': 'UA', 'Europe/Kyiv': 'UA',
+  'America/New_York': 'US', 'America/Chicago': 'US', 'America/Denver': 'US', 'America/Los_Angeles': 'US',
+  'America/Toronto': 'CA', 'America/Vancouver': 'CA', 'Australia/Sydney': 'AU', 'Australia/Melbourne': 'AU', 'Pacific/Auckland': 'NZ',
+  'Asia/Tokyo': 'JP', 'Asia/Kolkata': 'IN', 'Asia/Singapore': 'SG' };
+export function hereCountry(tz, langs = []) {
+  if (TZ_COUNTRY[tz]) return TZ_COUNTRY[tz];
+  for (const l of langs) { const m = /-([A-Z]{2})$/.exec(l || ''); if (m) return m[1]; }
+  return '';
+}
+
+const fold = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// What the list shows for a search, a country and a category:
+//   board: the apps on the board (always shown, search aside), updates first;
+//   groups: [{ id, name, rows }] the others, by category in the catalog's order;
+//   counts: { all, <category>: n } for the chips, before the category filter;
+//   elsewhere: how many the country filter hid.
+export function appView(rows, { q = '', country = '', cat = '', categories = APP_CATEGORIES } = {}) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const catName = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+  const hits = (r) => {
+    if (!words.length) return true;
+    const hay = fold([r.name, r.id, r.description, r.author, r.place, catName[r.category], ...(r.tags || [])].join(' '));
+    return words.every((w) => hay.includes(w));
+  };
+  const forHere = (r) => !country || !r.regions?.length || r.regions.includes(country);
+  const board = rows.filter((r) => r.board).sort((a, b) => (b.action === 'update') - (a.action === 'update') || fold(a.name).localeCompare(fold(b.name)));
+  const rest = rows.filter((r) => !r.board && hits(r));
+  const here = rest.filter(forHere);
+  const counts = { all: here.length };
+  for (const r of here) counts[r.category] = (counts[r.category] || 0) + 1;
+  const shown = here.filter((r) => !cat || r.category === cat);
+  const groups = [];
+  for (const c of [...categories, { id: '', name: 'Other' }]) {
+    const g = shown.filter((r) => (c.id ? r.category === c.id : !catName[r.category])).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
+    if (g.length) groups.push({ id: c.id, name: c.name, rows: g });
+  }
+  return { board, groups, counts, elsewhere: rest.length - here.length };
+}
+
+// Where an app of `bytes` would go, as the board decides (firmware src/sdapp/appstore.cpp, pick):
+// the board while apps stay within their quota and the board keeps its reserve free, else the card.
+// storage: app_list's { board: { apps, quota, free, reserve }, card: { free } | null }.
+// Answers 'board', 'card', 'needs-card' or 'no-room-card' ('no-room-board' only when asked for the board).
+export function appWhere(storage, bytes, want = null, old = null) {
+  const b = storage?.board, c = storage?.card, MB = 1024 * 1024;
+  if (!b) return c ? 'card' : 'needs-card';   // an older board: apps only on the card
+  const oldB = old?.where === 'board' ? old.bytes || 0 : 0, oldC = old?.where === 'card' ? old.bytes || 0 : 0;
+  const fitsBoard = b.apps - oldB + bytes <= b.quota && b.free + oldB - bytes >= b.reserve;
+  const fitsCard = !!c && c.free + oldC - bytes >= MB;
+  if (want === 'board') return fitsBoard ? 'board' : 'no-room-board';
+  if (want === 'card') return !c ? 'needs-card' : fitsCard ? 'card' : 'no-room-card';
+  if (fitsBoard) return 'board';
+  if (!c) return 'needs-card';
+  return fitsCard ? 'card' : 'no-room-card';
+}
+
 // ======================================================================= UI
 
 function boot() {
   const params = new URLSearchParams(location.search);
   const demo = (params.has('demo') && params.get('demo') !== '0') || (params.has('mock') && params.get('mock') !== '0');
-  const ui = new App({ demo, mockOpts: { mtu: Number(params.get('mtu')) || undefined } });
+  // Demo scenarios: ?demo&card=0 (no microSD card), &boardfree=<KB> (the board's flash nearly full).
+  const appSpace = {};
+  if (params.get('card') === '0') appSpace.card = false;
+  if (params.has('boardfree')) appSpace.boardFree = Number(params.get('boardfree')) * 1024;
+  const ui = new App({ demo, mockOpts: { mtu: Number(params.get('mtu')) || undefined, appSpace } });
   ui.start();
 }
 
@@ -1164,6 +1334,30 @@ const ICONS = {
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="9.5" r="1.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+  more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
+  a_clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+  a_weather: '<path d="M7 17h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 17z"/>',
+  a_calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  a_notes: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+  a_timer: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4"/>',
+  a_photos: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1.5"/>',
+  a_claude: '<path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/><path d="M4 19h16"/>',
+  a_about: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>',
+  a_quote: '<path d="M7 11h3v6H5v-4a5 5 0 0 1 4-5M16 11h3v6h-5v-4a5 5 0 0 1 4-5"/>',
+  a_recipes: '<path d="M7 18h10v2H7zM6 18c-2-4 0-8 3-8 0-3 6-3 6 0 3 0 5 4 3 8"/>',
+  a_games: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><circle cx="16.5" cy="16.5" r="3"/>',
+  a_books: '<path d="M4 6c3-1 6-1 8 1 2-2 5-2 8-1v12c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 7v12"/>',
+  a_bus: '<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 20v-3M16 20v-3"/>',
+  a_qr: '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2M18 18h2v2M14 20h2"/>',
+  a_app: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/>',
+};
+// What each built-in app is, in its row in Apps.
+const APP_BLURBS = {
+  clock: 'The time, big', weather: 'The forecast for your town', calendar: 'Your calendars’ next events', notes: 'Tasks and notes, typed or spoken',
+  timer: 'Countdowns', photos: 'Your photos, in four greys', claude: 'Claude usage gauge', about: 'This board and Sticky OS',
+  quote: 'A quote each day', recipes: 'Recipes from what you have', games: 'Puzzles and games, in a folder', books: 'EPUB and other books from the card',
+  bus: 'The next buses at your stop (Great Britain)', qr: 'Guest WiFi and link QR codes',
 };
 function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1213,6 +1407,8 @@ class App {
     this.wifi = null; this.scan = null; this.section = 'overview'; this.openAdv = new Set();
     this.connected = false; this.busy = false;
     this.ph = { list: null, storage: null, thumbs: new Map(), queue: [], editor: null, loading: false, uploading: null, armed: null };
+    this.ap = { catalog: null, board: null, card: true, loading: false, busy: null, sent: 0, total: 0, error: null, armed: null };
+    this.home = { list: null, loading: false, error: null, menu: null };  // the home screen's apps (home_list), for Apps
   }
 
   async start() {
@@ -1225,6 +1421,8 @@ class App {
       const m = await import('./mock.js');
       this.mockMod = m;
       this.mockDevice = m.sharedDevice({ storage: window.localStorage, ...this.mockOpts });
+      // The demo board's card taken out or put back: the apps list follows, as with a real board.
+      window.addEventListener('sticky-demo-card', () => { if (this.connected && this.info?.apps) this.loadApps(true); });
       this.mockSerial = m.sharedSerial(this.mockDevice);
       m.mountScreen(this.mockDevice, $('#board'));
     }
@@ -1252,6 +1450,7 @@ class App {
   }
 
   setStatus(text) {
+    document.body.classList.toggle('connected', !!this.connected);  // the intro folds away: sections start at the top
     const s = $('#status'); if (!s) return;
     const name = this.info?.name || this.transport?.name;
     const via = this.transport?.kind === 'serial' ? 'USB' : 'Bluetooth';
@@ -1413,6 +1612,7 @@ class App {
     const r = await this.client.request('keys');
     this.keys = (r.keys || []).map(normalizeKey);
     this.edits.clear(); this.errors.clear(); this.scan = null; this.qrDraft = null;
+    this.home = { list: null, loading: false, error: null, menu: null };
     if (this.ph.boardId !== this.info?.id) { this.ph.list = null; this.ph.thumbs.clear(); this.ph.boardId = this.info?.id; }
     this.resetWifi();
     this.setStatus();
@@ -1436,35 +1636,53 @@ class App {
 
   editsIn(g) { return g.keys.filter((k) => this.edits.has(k.key) || (isWifiList(k) && this.wifiDirty)).length; }
 
+  // The sidebar: Board, Apps, Advanced. An app's own settings open from its row in Apps, so they
+  // aren't listed here: "On this board" stays marked while one is open.
   renderNav() {
-    const groups = this.groups();
-    const link = (id, title, n) => h('li', h('a', {
-      href: `#${id}`, 'data-id': id, 'aria-current': id === this.section ? 'page' : null,
+    const groups = this.groups(), at = (a) => groups.filter((g) => (g.area || 'advanced') === a);
+    const appEdits = at('apps').reduce((n, g) => n + this.editsIn(g), 0);
+    const cur = this.navOf(this.section);
+    const link = (id, title, n, cls) => h('li', h('a', {
+      href: `#${id}`, 'data-id': id, class: cls || null, 'aria-current': id === cur ? 'page' : null,
       onclick: (e) => { e.preventDefault(); this.show(id, { focus: true }); },
     }, h('span', title), n ? h('span.count', { 'aria-label': `${n} unsaved` }, String(n)) : null));
-    const main = groups.filter((g) => !g.optional), extra = groups.filter((g) => g.optional);
     $('#nav').replaceChildren(
-      h('ul', link('overview', 'Overview'), ...main.map((g) => link(g.id, g.title, this.editsIn(g))),
-        this.info?.photos ? link('photos', 'Photos', this.ph.queue.length) : null),
-      extra.length ? h('p.nav-label', 'Optional') : null,
-      extra.length ? h('ul', ...extra.map((g) => link(g.id, g.title, this.editsIn(g)))) : null,
-      h('ul.nav-end', link('reset', 'Factory reset')));
+      h('p.nav-label', 'Board'),
+      h('ul', link('overview', 'Overview'), ...at('board').map((g) => link(g.id, g.title, this.editsIn(g)))),
+      h('p.nav-label', 'Apps'),
+      h('ul', link('apps', 'On this board', appEdits + (this.ph.queue.length || 0)),
+        this.info?.apps ? link('store', 'Get more apps') : null),
+      h('p.nav-label', 'Advanced'),
+      h('ul', ...at('advanced').map((g) => link(g.id, g.title, this.editsIn(g))), link('reset', 'Factory reset', 0, 'danger')));
     this.renderSavebar();
   }
 
+  // The sidebar entry a section belongs to: an app's settings (and Photos) to "On this board".
+  navOf(id) {
+    if (id === 'photos') return 'apps';
+    const g = GROUPS.find((x) => x.id === id);
+    return g?.area === 'apps' ? 'apps' : id === 'language' ? 'device' : id;
+  }
+
   show(id, { focus = false } = {}) {
+    if (id === 'language') id = 'device';  // merged into "Name, language and time"
+    if (id !== this.section) this.home.menu = null;  // ⋯ stays open across redraws, not across sections
     this.section = id;
+    const cur = this.navOf(id);
     for (const a of document.querySelectorAll('#nav a')) {
-      if (a.dataset.id === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.id === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     let view;
     if (id === 'overview') view = this.overview();
     else if (id === 'reset') view = this.resetCard();
-    else if (id === 'photos' && this.info?.photos) view = this.photosView();
+    else if (id === 'photos' && this.info?.photos) view = this.appBack(this.photosView(), 'photos');
+    else if (id === 'apps') view = this.homeAppsView();
+    else if (id === 'store' && this.info?.apps) view = this.appsView();
     else {
       const g = this.groups().find((x) => x.id === id);
       if (!g) return this.show('overview', { focus });
       view = this.groupCard(g);
+      if (g.area === 'apps') view = this.appBack(view, g.apps?.[0]);
     }
     this.panel(view);
     if (focus) { const hd = $('#panel h2'); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: false }); } }
@@ -1501,7 +1719,7 @@ class App {
       const v = this.value('device.language') || 'en';
       const chosen = isSet(lk) || this.edits.get(lk.key)?.kind === 'set';
       const b = browserLanguage();
-      item('language', 'Language', chosen ? languageName(v) : `${languageName(v)} (the default)${b !== v ? `; your browser’s is ${languageName(b)}` : ''}`, chosen, true);
+      item('device', 'Language', chosen ? languageName(v) : `${languageName(v)} (the default)${b !== v ? `; your browser’s is ${languageName(b)}` : ''}`, chosen, true);
     }
     if (this.key('wifi.networks')) {
       const n = (this.wifi || []).length;
@@ -1520,10 +1738,9 @@ class App {
     const ai = this.key('openai.api_key');
     if (ai) {
       const e = this.edits.get(ai.key)?.kind, has = e ? e === 'set' : isSet(ai);
-      item('voice', 'OpenAI key', e === 'set' ? 'New key, sent when you save' : e === 'clear' ? 'Will be cleared' : has ? 'Set' : 'Optional: only for voice notes', has, true);
+      item('voice', 'OpenAI key (Notes)', e === 'set' ? 'New key, sent when you save' : e === 'clear' ? 'Will be cleared' : has ? 'Set' : 'Optional: only for voice notes', has, true);
     }
 
-    const other = this.groups().filter((g) => g.optional);
     return h('div.card',
       h('div.card-head', h('h2', 'Overview'), h('button.btn.quiet.small', { onclick: () => this.refreshInfo() }, 'Refresh')),
       items.length ? [h('h3', 'Start here'), h('ol.start', ...items)] : null,
@@ -1534,8 +1751,7 @@ class App {
         i.photos ? row('Photos', h('a', { href: '#photos', onclick: go('photos') }, `${i.photos.count} on the board`)) : null,
         row('Firmware', [i.fw, i.commit ? h('span.muted', ` (${String(i.commit).slice(0, 10)})`) : null]),
         row('WiFi', wifi.ssid ? [wifi.ssid, ' · ', wifi.connected ? h('span.ok', `connected${wifi.rssi != null ? `, ${wifi.rssi} dBm` : ''}`) : h('span.warn', 'not connected')] : h('span.muted', 'not connected'))),
-      other.length ? [h('h3', 'Optional'), h('ul.more', ...other.map((g) => h('li', h('a', { href: `#${g.id}`, onclick: go(g.id) }, g.title),
-        h('span.muted', ` ${g.keys.filter(isSet).length} of ${g.keys.length} set`))))] : null);
+      h('p.muted.small.ov-more', 'Each app’s settings are in ', h('a', { href: '#apps', onclick: go('apps') }, 'Apps'), ', with Show or Hide on the home screen.'));
   }
 
   async refreshInfo() {
@@ -2034,6 +2250,356 @@ class App {
     }
   }
 
+  // ------------------------------------------------------------- Apps: on this board
+  // Every app on the home screen, built-in and installed, in the board's order: Show / Hide (the same
+  // switch as the board's Settings > Home screen apps), ⚙ for its settings, and for installed apps
+  // ⋯ with Update, Move and Remove. Boards older than home_list: the installed apps only.
+  homeAppsView() {
+    const hm = this.home, ap = this.ap;
+    if (this.info?.home && !hm.list && !hm.loading) queueMicrotask(() => this.loadHome());
+    if (this.info?.apps && (!ap.catalog || !ap.board) && !ap.loading) queueMicrotask(() => this.loadApps());
+    const rows = this.homeRows();
+    const shown = rows.filter((r) => r.shown !== false).length;
+    const card = h('div.card.home-apps',
+      h('div.card-head', h('h2', 'Apps'), rows.length ? h('span.muted.small', this.info?.home ? `${shown} of ${rows.length} on the home screen` : `${rows.length} installed`) : null),
+      hm.error ? h('p.notice.error', hm.error) : null,
+      this.info?.apps && ap.storage ? this.appStorageLine() : null,
+      this.info?.home && !hm.list ? h('p.muted', h('span.spinner.inline', { 'aria-hidden': 'true' }), ' Asking the board for its apps…')
+        : rows.length ? h('ul.home-list', ...rows.map((r) => this.homeRow(r)))
+          : h('p.muted', 'No apps to list.'),
+      this.info?.home ? null : h('p.muted.small', 'Show and Hide need a newer Sticky OS on the board; until then, use Settings → Home screen apps on the board.'),
+      this.info?.apps ? this.storeTeaser() : null);
+    return card;
+  }
+
+  // One row each: the board's list (home_list) with what the store knows of installed ones (app_list).
+  homeRows() {
+    const pk = new Map((this.ap.board || []).map((b) => [b.id, b]));
+    const cat = new Map((this.ap.catalog?.apps || []).map((a) => [a.id, a]));
+    const list = this.home.list || (this.ap.board || []).map((b) => ({ id: b.id, name: b.name, builtin: false }));
+    return list.map((r) => {
+      const b = r.builtin ? null : pk.get(r.id), c = cat.get(r.id);
+      const update = b && c && b.present !== false && appRows(this.ap.catalog, [b], this.info?.apps?.api).find((x) => x.id === r.id)?.action === 'update' ? c : null;
+      return { ...r, pkg: b, update };
+    });
+  }
+
+  // What the board has set up for an app, from its keys: shown in its row, so a configured app reads
+  // as configured (secrets say "set", never their value). null: nothing to say beyond its blurb.
+  appSummary(id) {
+    const setNames = new Set(this.info?.keys || []);
+    const isSet = (name) => { const k = this.key(name); if (!k) return false; const e = this.edits.get(name)?.kind; return e ? e === 'set' : !!(k.set || setNames.has(name)); };
+    const v = (name) => this.value(name);
+    const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    switch (id) {
+      case 'weather': return v('weather.locate') ? 'Finds your town by itself' : v('weather.place') ? `For ${v('weather.place')}` : this.key('weather.place') ? 'Not set up: no town yet' : null;
+      case 'calendar': {
+        const all = icsLabels(this.key('calendar.ics')), labels = all.filter(Boolean);  // a label for each link, '' when it has none
+        const links = isSet('calendar.ics') ? (all.length || 1) : 0;
+        const influx = isSet('influx.url');
+        if (!links && !influx) return 'Not set up: no calendar links yet';
+        return [links ? n(links, 'calendar', 'calendars') + (labels.length ? `: ${labels.join(', ')}` : '') : null, influx ? 'InfluxDB' : null].filter(Boolean).join(' · ');
+      }
+      case 'notes': case 'recipes': return isSet('openai.api_key') ? 'OpenAI key set' : 'Not set up: no OpenAI key (typed notes still work)';
+      case 'bus': { const st = String(v('bus.stops') || '').split(/[\n,]+/).map((x) => x.trim()).filter(Boolean); return st.length ? n(st.length, 'stop', 'stops') : 'Not set up: no stop yet'; }
+      case 'qr': {
+        const cards = qrCardsFromValue(v('qr.cards')).length, wifi = !!v('qr.wifi_ssid');
+        return wifi || cards ? [wifi ? 'Guest WiFi' : null, cards ? n(cards, 'card', 'cards') : null].filter(Boolean).join(' · ') : 'Not set up: no Guest WiFi or cards';
+      }
+      case 'quote': return this.key('quotes.online') ? (v('quotes.online') ? 'A new quote from ZenQuotes each day' : 'The board’s own quotes only') : null;
+      case 'games': return this.key('games.ai') ? (v('games.ai') ? 'AI quizzes and stories on' : 'AI off: the board’s own quiz and story') : null;
+      case 'claude': return v('claude.topic') ? `Topic ${v('claude.topic')}` : this.key('claude.topic') ? 'Not set up: no topic yet' : null;
+      case 'photos': return this.info?.photos ? n(this.ph.list ? this.ph.list.length : this.info.photos.count, 'photo', 'photos') + ' on the board' : null;
+      default: return null;
+    }
+  }
+
+  homeRow(r) {
+    const ap = this.ap, hm = this.home, busy = ap.busy === r.id;
+    const gid = r.builtin ? (r.id === 'photos' && this.info?.photos ? 'photos' : appGroupId(r.id)) : null;
+    const hasSettings = gid && (gid === 'photos' || this.groups().some((g) => g.id === gid));
+    const b = r.pkg;
+    let sub = r.builtin ? (this.appSummary(r.id) || APP_BLURBS[r.id] || '') : b ? [b.present === false ? 'Card out: put the microSD card back in to use it'
+      : `${b.version} · ${b.where === 'card' ? 'on the microSD card' : 'on the board'}${b.bytes ? ' · ' + fmtBytes(b.bytes) : ''}`] : 'Installed';
+    if (b && !b.ok && b.present !== false) sub = b.state;
+    if (busy) sub = ap.step || 'Working…';
+    const sw = this.info?.home ? h('label.switch.small', { title: r.shown === false ? 'Hidden from the home screen' : 'On the home screen' },
+      h('input', { id: `show-${r.id}`, type: 'checkbox', role: 'switch', checked: r.shown !== false, disabled: !!hm.busy,
+        'aria-label': `Show ${r.name} on the home screen`, onchange: (e) => this.setShown(r, e.target.checked) }),
+      h('span.track', { 'aria-hidden': 'true' }), h('span.sw-text', r.shown === false ? 'Hidden' : 'Shown')) : h('span');
+    const gear = hasSettings ? h('button.btn.ib', { type: 'button', title: `${r.name} settings`, 'aria-label': `${r.name} settings`,
+      onclick: () => this.show(gid, { focus: true }) }, icon('gear')) : h('span.btn-gap', { 'aria-hidden': 'true' });
+    const more = b && !busy ? h('button.btn.ib', { type: 'button', title: 'Update, move, remove', 'aria-label': `More for ${r.name}`,
+      'aria-expanded': String(hm.menu === r.id), onclick: () => { hm.menu = hm.menu === r.id ? null : r.id; ap.armed = null; this.rerender(); } }, icon('more'))
+      : busy ? h('span.app-progress', h('span.spinner.inline', { 'aria-hidden': 'true' })) : h('span.btn-gap', { 'aria-hidden': 'true' });
+    return h('li.home-row', { class: r.shown === false ? 'off' : '' },
+      h('span.home-ic', icon(r.builtin ? `a_${r.id}` : 'a_app')),
+      h('span.home-name', h('b', r.name), r.builtin ? null : h('span.pill', 'installed'), r.update ? h('span.pill.new', `${r.update.version} available`) : null,
+        h('span.muted.small', sub)),
+      sw, gear, more,
+      hm.menu === r.id && b ? this.homeMenu(r) : null);
+  }
+
+  // ⋯ for an installed app: what app_list and the store allow now.
+  homeMenu(r) {
+    const ap = this.ap, b = r.pkg, st = ap.storage, cardIn = !!st?.card;
+    const items = [];
+    if (r.update) items.push(h('button', { type: 'button', disabled: !!ap.busy, onclick: () => this.installApp({ ...r.update, board: b }) }, `Update to ${r.update.version}`));
+    const moveTo = b.present !== false && st?.board && cardIn ? (b.where === 'card' ? 'board' : 'card') : null;
+    if (moveTo) {
+      const ok = appWhere(st, b.bytes || 0, moveTo, b) === moveTo;
+      items.push(h('button', { type: 'button', disabled: !!ap.busy || !ok, title: ok ? '' : `Not enough room on the ${moveTo === 'card' ? 'card' : 'board'}`,
+        onclick: () => this.moveApp({ id: r.id, name: r.name }, moveTo) }, moveTo === 'card' ? 'Move to the microSD card' : 'Move to the board'));
+    }
+    if (b.present !== false) {
+      const armed = ap.armed === r.id;
+      items.push(h('button.rm', { type: 'button', disabled: !!ap.busy, 'aria-label': armed ? `Really remove ${r.name}` : `Remove ${r.name}`,
+        onclick: () => (armed ? this.removeApp({ id: r.id, name: r.name }) : this.armRemove(r.id)) }, armed ? 'Remove it: its settings go too' : 'Remove'));
+    } else items.push(h('p.muted.small', 'Put the microSD card back in to move or remove it.'));
+    return h('div.home-menu', { role: 'group', 'aria-label': `${r.name}` }, ...items);
+  }
+
+  storeTeaser() {
+    const ap = this.ap;
+    const n = ap.catalog ? appRows(ap.catalog, ap.board || [], this.info.apps.api).filter((r) => !r.board && !r.sample && r.action !== 'newer-os').length : null;
+    return h('div.store-teaser',
+      h('div', h('h3', 'Get more apps'), h('p.muted.small', 'Reviewed, tested on a board and signed. Nothing installs by itself.')),
+      h('button.btn', { type: 'button', onclick: () => this.show('store', { focus: true }) }, n ? `See ${n} app${n === 1 ? '' : 's'}` : 'Open the store'));
+  }
+
+  async loadHome() {
+    const hm = this.home;
+    if (hm.loading || !this.connected) return;
+    hm.loading = true; hm.error = null;
+    try { hm.list = (await this.client.request('home_list')).home || []; }
+    catch (e) { hm.list = hm.list || []; hm.error = 'Couldn’t get the board’s apps: ' + friendlyError(e, this.transport?.kind); }
+    finally { hm.loading = false; }
+    if (this.navOf(this.section) === 'apps') this.rerender();
+  }
+
+  async setShown(r, shown) {
+    const hm = this.home;
+    hm.busy = true;
+    try {
+      hm.list = (await this.client.request('home_set', { app: r.id, shown })).home || hm.list;
+      this.toast(`${r.name} ${shown ? 'is on the home screen' : 'is hidden from the home screen'}.`, 'ok');
+    } catch (e) { this.toast(`Couldn’t change ${r.name}: ` + friendlyError(e, this.transport?.kind), 'error'); }
+    finally { hm.busy = false; }
+    this.rerender();
+  }
+
+  // An app's settings (or Photos), with the way back to Apps and its Show switch on top.
+  appBack(view, appId) {
+    const r = (this.home.list || []).find((x) => x.id === appId);
+    const names = (GROUPS.find((g) => g.apps?.includes(appId))?.apps || [appId]).map((id) => (this.home.list || []).find((x) => x.id === id)).filter(Boolean);
+    const top = h('div.app-back',
+      h('a.back', { href: '#apps', onclick: (e) => { e.preventDefault(); this.show('apps', { focus: true }); } }, '‹ Apps'),
+      this.info?.home && r ? h('div.app-back-sw', ...names.map((x) => h('label.switch.small',
+        h('input', { id: `show2-${x.id}`, type: 'checkbox', role: 'switch', checked: x.shown !== false, 'aria-label': `Show ${x.name} on the home screen`,
+          onchange: (e) => this.setShown(x, e.target.checked) }),
+        h('span.track', { 'aria-hidden': 'true' }), h('span.sw-text', `${x.name} on the home screen`)))) : null);
+    view.prepend(top);
+    return view;
+  }
+
+  // ------------------------------------------------------------- apps
+  // Get more apps: the store's apps not on the board yet, and updates for those that are. Installed
+  // apps get their own home screen icon and their row in Apps (homeAppsView) to show, hide, move, remove.
+  appsView() {
+    const ap = this.ap;
+    if ((!ap.catalog || !ap.board) && !ap.loading) queueMicrotask(() => this.loadApps());
+    const ready = ap.catalog && ap.board;
+    if (ap.country == null) {
+      let saved = null; try { saved = localStorage.getItem('sticky.apps.country'); } catch { /* private mode */ }
+      ap.country = saved ?? hereCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages);
+    }
+    const tools = ready ? h('div.app-tools',
+      h('label.app-search', h('span.sr-only', 'Search apps'),
+        h('input', { type: 'search', placeholder: 'Search: bus, puzzle, pollen…', value: ap.q || '', autocomplete: 'off',
+          oninput: (e) => { ap.q = e.target.value; this.redrawAppList(); } })),
+      h('label.app-country', h('span.muted.small', 'Apps for'),
+        h('select', { onchange: (e) => { ap.country = e.target.value; try { localStorage.setItem('sticky.apps.country', ap.country); } catch { /* fine */ } this.redrawAppList(); } },
+          ...this.appCountries().map(([code, name]) => h('option', { value: code, selected: code === ap.country }, name))))) : null;
+    return h('div.card.app-store',
+      h('div.card-head', h('h2', 'Get more apps'), ready ? h('button.btn.quiet.small', { disabled: !!ap.busy, onclick: () => this.loadApps(true) }, 'Refresh') : null),
+      h('p.blurb', 'Apps you can add to the board. Every one was reviewed and tested on a board by the Sticky OS team, and signed: the board checks that signature itself before it installs or opens an app. Each gets its own icon on the home screen, and its row in ', h('a', { href: '#apps', onclick: (e) => { e.preventDefault(); this.show('apps', { focus: true }); } }, 'Apps'), ' to show, hide, move or remove it. Nothing is installed or updated unless you press the button.'),
+      ap.card === false && ready && !ap.storage?.board ? h('p.notice.error', 'Put a microSD card in the board: apps are kept on it. Then press Refresh.') : null,
+      ap.error ? h('p.notice.error', ap.error) : null,
+      ready ? null : h('p.muted', h('span.spinner.inline', { 'aria-hidden': 'true' }), ' Getting the list of apps…'),
+      tools,
+      ready ? this.appStorageLine() : null,
+      ready ? h('div#app-list', ...this.appList()) : null,
+      this.transport?.kind === 'ble' ? h('p.muted.small', 'Over Bluetooth an app takes longer to send than over the USB cable.') : null);
+  }
+
+  // Room for apps: on the board (within its share of the flash), and the card.
+  appStorageLine() {
+    const st = this.ap.storage;
+    if (!st?.board) return h('p.muted.small.app-room', this.ap.card === false ? 'No microSD card.' : 'Apps are kept on the microSD card.');
+    const b = st.board, left = Math.max(0, Math.min(b.quota - b.apps, b.free - b.reserve));
+    return h('p.small.app-room',
+      h('span.room', h('b', 'On the board: '), b.apps ? `apps use ${fmtBytes(b.apps)} of ${fmtBytes(b.quota)}, room for ${fmtBytes(left)} more` : `room for ${fmtBytes(left)} of apps`),
+      h('span.room', h('b', 'microSD card: '), st.card ? `${fmtBytes(st.card.free)} free` : 'none in the board (not needed unless the board fills up)'));
+  }
+
+  // The countries the catalog names, this computer's, and "everywhere".
+  appCountries() {
+    const names = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
+    const set = new Set((this.ap.catalog?.apps || []).flatMap((a) => a.regions || []));
+    if (this.ap.country) set.add(this.ap.country);
+    const list = [...set].map((c) => [c, names?.of(c) || c]).sort((a, b) => a[1].localeCompare(b[1]));
+    return [['', 'Every country'], ...list];
+  }
+
+  redrawAppList() { const el = document.getElementById('app-list'); if (el) el.replaceChildren(...this.appList()); }
+
+  appList() {
+    const ap = this.ap, cats = ap.catalog.categories || APP_CATEGORIES;
+    const rows = appRows(ap.catalog, ap.board, this.info.apps.api);
+    const v = appView(rows, { q: ap.q, country: ap.country, cat: ap.cat, categories: cats });
+    if (ap.cat && !v.counts[ap.cat]) { ap.cat = ''; return this.appList(); }
+    const chip = (id, name, n) => h('button.chip', { type: 'button', 'aria-pressed': String((ap.cat || '') === id),
+      onclick: () => { ap.cat = id; this.redrawAppList(); } }, name, h('span.n', String(n)));
+    const country = this.appCountries().find(([c]) => c === ap.country)?.[1];
+    const out = [];
+    const upd = v.board.filter((r) => r.action === 'update');
+    if (upd.length) out.push(h('h3.app-group', 'Updates'), h('ul.app-list', ...upd.map((r) => this.appItem(r, cats))));
+    out.push(h('h3.app-group', 'Apps you can add'),
+      h('div.chips', { role: 'group', 'aria-label': 'Category' }, chip('', 'All', v.counts.all),
+        ...cats.filter((c) => v.counts[c.id]).map((c) => chip(c.id, c.name, v.counts[c.id]))));
+    for (const g of v.groups) out.push(h('h4.app-cat', g.name), h('ul.app-list', ...g.rows.map((r) => this.appItem(r, cats))));
+    if (!v.groups.length) out.push(h('p.muted', ap.q ? `No app matches “${ap.q}”.` : 'Every app is on the board already.'));
+    if (v.elsewhere) out.push(h('p.muted.small', `${v.elsewhere} app${v.elsewhere === 1 ? ' is' : 's are'} only for other countries than ${country}. `,
+      h('button.btn.link.small', { type: 'button', onclick: () => { ap.country = ''; this.rerender(); } }, 'Show every country')));
+    return out;
+  }
+
+  appItem(r, cats = APP_CATEGORIES) {
+    const ap = this.ap, busy = ap.busy === r.id, armed = ap.armed === r.id;
+    const size = r.size ? fmtBytes(r.size) : '';
+    const langs = (() => { try { const n = new Intl.DisplayNames(['en'], { type: 'language' }); return (r.languages || []).map((l) => n.of(l)); } catch { return r.languages || []; } })();
+    const meta = [r.board ? `Installed: ${r.board.version}` : null, r.version && !r.unlisted ? `Latest: ${r.version}` : null, size, langs.length ? langs.join(', ') : null].filter(Boolean).join(' · ');
+    const cat = cats.find((c) => c.id === r.category)?.name;
+    const tags = h('div.app-tags',
+      r.board && cat ? h('span.pill', cat) : null,
+      r.unlisted ? null : h('span.pill', r.place || (r.regions?.length ? r.regions.join(', ') : 'Works anywhere')),
+      r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted ? null : h('span.pill', 'Works offline'),
+      r.needs?.location ? h('span.pill.uses', 'Uses the Weather location') : null,
+      r.sample ? h('span.pill.sample', 'Sample listing') : null);
+    const st = ap.storage, cardIn = !!st?.card;
+    const need = (r.size || 0) + 8192;
+    const place = !r.board && r.action === 'install' ? appWhere(st, need) : null;
+    const whereTag = r.board ? (r.board.present === false ? h('span.pill.uses', 'Card out: put the card back in to use it')
+      : r.board.where === 'card' ? h('span.pill', 'On the microSD card') : r.board.where === 'board' ? h('span.pill', 'On the board') : null) : null;
+    if (whereTag) tags.prepend(whereTag);
+    let main = null;
+    if (busy) main = h('span.app-progress', h('span.spinner.inline', { 'aria-hidden': 'true' }), ` ${ap.total ? Math.round(ap.sent / ap.total * 100) : 0}%`);
+    else if (r.action === 'newer-os' || (r.sample && !r.board)) main = h('button.btn.small', { disabled: true, title: r.action === 'newer-os' ? 'Update Sticky OS on the board first' : 'A sample for this plan: there is no package yet' }, 'Install');
+    else if (r.action === 'install' && (place === 'needs-card' || place === 'no-room-card')) main = h('button.btn.small', { disabled: true }, 'Install');
+    else if (r.action === 'install') main = h('button.btn.small', { disabled: !!ap.busy, onclick: () => this.installApp(r) }, place === 'card' ? 'Install on the card' : 'Install');
+    else if (r.action === 'update' && r.board?.present === false) main = h('button.btn.small', { disabled: true }, `Update to ${r.version}`);
+    else if (r.action === 'update') main = h('button.btn.small', { disabled: !!ap.busy, onclick: () => this.installApp(r) }, r.board?.ok === false ? 'Reinstall' : `Update to ${r.version}`);
+    else main = h('span.tag', icon('check'), 'Installed');
+    const moveTo = r.board && r.board.present !== false && !busy && st?.board && cardIn ? (r.board.where === 'card' ? 'board' : 'card') : null;
+    const moveOk = moveTo && appWhere(st, r.board.bytes || 0, moveTo, r.board) === moveTo;
+    const move = moveTo ? h('button.btn.quiet.small', { disabled: !!ap.busy || !moveOk, title: moveOk ? '' : `Not enough room on the ${moveTo === 'card' ? 'card' : 'board'}`,
+      onclick: () => this.moveApp(r, moveTo) }, moveTo === 'card' ? 'Move to card' : 'Move to board') : null;
+    const remove = r.board && !busy && r.board.present !== false ? h('button.btn.small', { class: armed ? 'danger-fill' : 'quiet danger', disabled: !!ap.busy,
+      'aria-label': armed ? `Really remove ${r.name}` : `Remove ${r.name}`, onclick: () => (armed ? this.removeApp(r) : this.armRemove(r.id)) }, armed ? 'Remove it' : 'Remove') : null;
+    return h('li.app-item',
+      h('div.app-meta', h('b', r.name || r.id), r.author ? h('span.muted.small', ` by ${r.author}`) : null,
+        r.description ? h('p.small', r.description) : null,
+        tags,
+        r.needs?.internet?.length ? h('p.small.app-hosts', 'Talks only to ', r.needs.internet.join(', ')) : null,
+        h('span.muted.small', meta),
+        r.action === 'newer-os' ? h('p.small.app-note', `Needs a newer Sticky OS (app API ${r.api}): update the board first.`) : null,
+        place === 'card' && !r.sample ? h('p.small.muted', 'Not enough room for it on the board: it goes on the microSD card.') : null,
+        place === 'needs-card' && !r.sample ? h('p.small.app-note', 'Not enough room on the board: put a microSD card in the board to install it there.') : null,
+        place === 'no-room-card' && !r.sample ? h('p.small.app-note', 'Not enough room on the board or the microSD card.') : null,
+        r.board && !r.board.ok && r.board.present !== false ? h('p.small.error', r.board.state) : null,
+        busy && ap.step ? h('p.muted.small', ap.step) : null),
+      h('div.app-actions', main, move, remove));
+  }
+
+  armRemove(id) {
+    this.ap.armed = id; this.rerender();
+    clearTimeout(this.ap.armTimer);
+    this.ap.armTimer = setTimeout(() => { if (this.ap.armed === id) { this.ap.armed = null; if (this.section === 'apps' || this.section === 'store') this.rerender(); } }, 4000);
+  }
+
+  // The demo adds sample listings (apps that don't exist yet) to the real ones.
+  catalogUrl() { return this.demo ? '../apps/catalog-demo.json' : CATALOG_URL; }
+
+  async loadApps(force = false) {
+    const ap = this.ap;
+    if (ap.loading || !this.connected) return;
+    if (!force && ap.catalog && ap.board) return;
+    ap.loading = true; ap.error = null;
+    try {
+      const [cat, board] = await Promise.all([
+        fetch(this.catalogUrl(), { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(`the store answered ${r.status}`); return r.json(); }),
+        this.client.request('app_list'),
+      ]);
+      ap.catalog = cat; ap.board = board.apps || []; ap.card = board.card !== false; ap.storage = board.storage || null;
+    } catch (e) {
+      ap.catalog = ap.catalog || { apps: [] }; ap.board = ap.board || [];
+      ap.error = 'Couldn’t get the list of apps: ' + friendlyError(e, this.transport?.kind);
+    } finally { ap.loading = false; }
+    if (this.section === 'apps' || this.section === 'store') this.rerender();
+  }
+
+  async installApp(r) {
+    const ap = this.ap;
+    ap.busy = r.id; ap.sent = 0; ap.total = r.size || 0; ap.error = null; ap.step = 'Downloading from the store…';
+    this.rerender();
+    try {
+      const res = await fetch(new URL(r.url, new URL(this.catalogUrl(), location.href)), { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`the store answered ${res.status}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (r.sha256 && await sha256Hex(bytes) !== r.sha256) throw new Error('the download is damaged (its SHA-256 differs from the catalog). Try again.');
+      ap.step = 'Sending it to the board…'; this.rerender();
+      let last = 0;
+      const done = await installApp(this.client, r.id, bytes, { onProgress: (sent, total) => {
+        ap.sent = sent; ap.total = total;
+        if (Date.now() - last > 250) { last = Date.now(); const el = document.querySelector('.app-progress'); if (el) el.lastChild.textContent = ` ${Math.round(sent / total * 100)}%`; }
+        if (sent === total) { ap.step = 'The board is checking the signature…'; this.rerender(); }
+      } });
+      ap.board = done.apps || ap.board; ap.storage = done.storage || ap.storage; ap.card = done.card ?? ap.card;
+      const at = done.app?.where === 'card' ? ' (kept on the microSD card)' : '';
+      this.toast(`${r.name} ${done.app?.version || r.version} is on the board’s home screen${at}.`, 'ok');
+      this.home.list = null;
+    } catch (e) {
+      ap.error = `${r.name}: ` + friendlyError(e, this.transport?.kind);
+      this.toast(`Couldn’t install ${r.name}.`, 'error');
+    } finally { ap.busy = null; ap.step = null; }
+    this.rerender();
+  }
+
+  async moveApp(r, to) {
+    const ap = this.ap;
+    ap.busy = r.id; ap.sent = 0; ap.total = 0; ap.step = to === 'card' ? 'Moving it to the microSD card…' : 'Moving it to the board…';
+    this.rerender();
+    try {
+      const res = await this.client.request('app_move', { app: r.id, to }, { timeout: 60000 });
+      ap.board = res.apps || ap.board; ap.storage = res.storage || ap.storage;
+      this.toast(`${r.name} is ${to === 'card' ? 'on the microSD card' : 'on the board'} now.`, 'ok');
+    } catch (e) { this.toast(`Couldn’t move ${r.name}: ` + friendlyError(e, this.transport?.kind), 'error'); }
+    finally { ap.busy = null; ap.step = null; }
+    this.rerender();
+  }
+
+  async removeApp(r) {
+    this.ap.armed = null;
+    try {
+      const res = await this.client.request('app_remove', { app: r.id });
+      this.ap.board = res.apps || this.ap.board.filter((b) => b.id !== r.id);
+      this.ap.storage = res.storage || this.ap.storage;
+      this.toast(`Removed ${r.name} from the board.`, 'ok');
+      this.home.list = null; this.home.menu = null;
+    } catch (e) { this.toast(`Couldn’t remove ${r.name}: ` + friendlyError(e, this.transport?.kind), 'error'); }
+    this.rerender();
+  }
+
   // ------------------------------------------------------------- photos
   // Pick pictures, crop each to the board's shape, see it in its four
   // greys, send it. The board's own photos are listed under, with delete.
@@ -2363,7 +2929,7 @@ function offsetLabel(zone) {
   } catch { return ''; }
 }
 
-function fmtBytes(n) { return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; }
+function fmtBytes(n) { return n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; }
 
 // A canvas showing four-grey levels in the panel's greys.
 function levelsCanvas(levels, w, hgt, cls) {
