@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use your own MQTT broker with {{NAME}}: System Monitor without a cable, and the board’s telemetry · {{NAME}}</title>
+<meta name="description" content="A step-by-step guide to using your own MQTT broker with {{NAME}} on the reTerminal Sticky: Mosquitto in outline, the board’s broker settings, System Monitor without a cable, checking it with mosquitto_sub, the board’s telemetry topics and the Claude gauge.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="How to use your own MQTT broker with {{NAME}}: System Monitor without a cable, and the board’s telemetry">
+<meta property="og:description" content="Run your own MQTT broker for the e-paper board: Mosquitto in outline, the board’s broker settings, System Monitor for computers that aren’t plugged in, checking it with mosquitto_sub, the board’s own telemetry, and who can see what. No broker is built in.">
+<meta property="og:url" content="https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The board’s home screen with its apps">
+<meta property="article:published_time" content="2026-12-11">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How to use your own MQTT broker with {{NAME}}: System Monitor without a cable, and the board’s telemetry">
+<meta name="twitter:description" content="Run your own MQTT broker for the e-paper board: Mosquitto in outline, the board’s broker settings, System Monitor for computers that aren’t plugged in, checking it with mosquitto_sub, the board’s own telemetry, and who can see what. No broker is built in.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "headline": "How to use your own MQTT broker with Sticky OS: System Monitor without a cable, and the board’s telemetry",
+   "description": "A step-by-step guide to using your own MQTT broker with Sticky OS on the reTerminal Sticky: Mosquitto in outline, the board’s broker settings, System Monitor without a cable, checking it with mosquitto_sub, the board’s telemetry topics and the Claude gauge.",
+   "datePublished": "2026-12-11",
+   "dateModified": "2026-12-11",
+   "image": "https://stickyos.org/shots/social-home.jpg",
+   "url": "https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/",
+   "mainEntityOfPage": "https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/",
+   "author": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "publisher": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "inLanguage": "en"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Sticky OS",
+     "item": "https://stickyos.org/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://stickyos.org/blog/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "How to use your own MQTT broker with Sticky OS: System Monitor without a cable, and the board’s telemetry",
+     "item": "https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<!-- DRAFT: not published until 1.15 is released and System Monitor is in the store; set the dates then -->
+<!-- Facts from apps/sysmon/README.md, docs/guide.md (the mqtt.*, telemetry.* and claude.topic rows),
+     docs/protocol.md (Messages for an installed app), site/src/setup/app.js (the fields' names) and,
+     for telemetry's topics and names, firmware/sticky-os/net.cpp (publishTelemetry) and
+     sticky-os.ino (sendTelemetry). The Mosquitto lines are Mosquitto's own options, in outline.
+     The picture is the board's capture: its current numbers are real, the hour's history made up. -->
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+<article class="post">
+  <header class="post-head wrap narrow">
+    <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-11">11 December 2026</time></p>
+    <h1>How to use your own MQTT broker with {{NAME}}: System Monitor without a cable, and the board’s telemetry</h1>
+    <p class="lede">{{NAME}} can talk to an MQTT broker you run. With one, the System Monitor app shows computers the board isn’t plugged into, the board can send you its own readings, and the Claude gauge has somewhere to read from. This guide sets up each, a step at a time.</p>
+  </header>
+
+  <div class="post-body wrap narrow">
+    <div class="shots single">
+      <figure class="device">
+        <div class="screen">
+          <a href="../../shots/sysmon-mac-studio.png"><img src="../../shots/sysmon-mac-studio.png" width="800" height="480" alt="System Monitor showing a computer named Mac Studio, the first of two: CPU 22%, Memory 35.1 of 48.0 GB, Disk 716 of 995 GB, each with a bar, Load, Uptime 30d 15h, and a chart of the CPU over the last hour"></a>
+        </div>
+        <figcaption>System Monitor, fed through a broker. The numbers are real; the hour’s history is made up for the picture.</figcaption>
+      </figure>
+    </div>
+
+    <h2>What the broker is for</h2>
+    <p>An MQTT broker is a small server that passes short messages between programs. One program publishes a message under a <em>topic</em>, a name such as <code>sticky/app/sysmon/laptop</code>, and any program allowed to read that topic gets it. A <em>retained</em> message is one the broker keeps, so a reader that connects later still gets the newest.</p>
+    <p>{{NAME}} uses a broker for three things, each on only when you set it up:</p>
+    <ul>
+      <li><strong>System Monitor</strong> reads what your computers publish, so the board doesn’t have to be plugged into them.</li>
+      <li><strong>Telemetry</strong> sends the board’s own readings to the broker: battery, temperature, memory and more.</li>
+      <li>The <strong>Claude</strong> gauge reads usage numbers you publish.</li>
+    </ul>
+    <p>No broker is built in, and {{NAME}} doesn’t run one for you. Nothing leaves a computer or the board unless you say where to. You don’t need a broker at all for System Monitor over the USB cable: see <a href="../sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/">the 1.15 post</a> for that.</p>
+
+    <h2>What you need</h2>
+    <ul>
+      <li>A reTerminal Sticky with {{NAME}} 1.15 or newer, on your WiFi.</li>
+      <li>A computer that stays on, for the broker.</li>
+      <li>A computer with Chrome or Edge and the USB-C cable, for the setup app.</li>
+      <li>For System Monitor: the app installed on the board, and a Mac or Linux computer to watch. The <a href="../sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/">1.15 post</a> has both steps.</li>
+    </ul>
+
+    <h2>Step 1: Run a broker</h2>
+    <p>Any MQTT broker will do. This guide uses <a href="https://mosquitto.org" target="_blank" rel="noopener noreferrer">Mosquitto</a>, which is free and open source; its own documentation covers installing it. What follows is an outline of the three parts that matter here, not a complete configuration.</p>
+    <p><strong>A listener, with logins required.</strong> In Mosquitto’s configuration file:</p>
+    <pre><code>listener 8883
+certfile /etc/mosquitto/certs/broker.crt
+keyfile /etc/mosquitto/certs/broker.key
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/acl</code></pre>
+    <p><strong>A user for each computer, and one for the board.</strong> Each command asks for that user’s password (<code>-c</code> makes the file, so use it only the first time):</p>
+    <pre><code>mosquitto_passwd -c /etc/mosquitto/passwd laptop
+mosquitto_passwd /etc/mosquitto/passwd board</code></pre>
+    <p><strong>Who may write and read what.</strong> In the ACL file, the computer needs to write <code>sticky/app/sysmon/&lt;name&gt;</code> and the board to read <code>sticky/app/sysmon/+</code>:</p>
+    <pre><code>user laptop
+topic write sticky/app/sysmon/#
+user board
+topic read sticky/app/sysmon/#</code></pre>
+    <p><strong>TLS is recommended.</strong> Port 8883 with a certificate encrypts the connection, the password included. If the broker’s certificate comes from a public certificate authority, the board and your computers check it with no more setup. If you signed it with a certificate authority of your own, give that CA’s certificate to the board (the <code>mqtt.ca</code> setting, in step 2) and to each computer (<code>--ca</code>, in step 3), so they can check who they’re talking to.</p>
+    <p>A plain listener on port 1883 works too, but nothing on it is encrypted. Keep that to a broker on your own network.</p>
+
+    <h2>Step 2: Tell the board where the broker is</h2>
+    <ol>
+      <li>Plug the board into your computer and open <a href="../../setup/">stickyos.org/setup</a> in Chrome or Edge. Click <strong>Connect over USB</strong>.</li>
+      <li>Under <strong>Advanced</strong>, open <strong>MQTT broker</strong>.</li>
+      <li>Fill in the fields below, then click <strong>Save and restart</strong>. The board writes the changes and restarts.</li>
+    </ol>
+    <table class="ways">
+      <caption>Advanced → MQTT broker, in the setup app</caption>
+      <thead><tr><th scope="col">Field</th><th scope="col">Setting</th><th scope="col">What it is</th><th scope="col">To start with</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Broker host</th><td data-l="Setting"><code>mqtt.host</code></td><td data-l="What it is">The broker’s name or address</td><td data-l="To start with">Empty</td></tr>
+        <tr><th scope="row">Port</th><td data-l="Setting"><code>mqtt.port</code></td><td data-l="What it is">8883 is the usual port for TLS, 1883 for plain MQTT</td><td data-l="To start with">8883</td></tr>
+        <tr><th scope="row">Use TLS</th><td data-l="Setting"><code>mqtt.tls</code></td><td data-l="What it is">Encrypts the connection. Keep it on unless the broker is plain MQTT on your own network</td><td data-l="To start with">On</td></tr>
+        <tr><th scope="row">CA certificate (PEM)</th><td data-l="Setting"><code>mqtt.ca</code></td><td data-l="What it is">Your own CA’s certificate, when your broker’s certificate is signed by it. Paste the whole text, BEGIN to END. Empty: the public CAs</td><td data-l="To start with">Empty</td></tr>
+        <tr><th scope="row">Username, Password</th><td data-l="Setting"><code>mqtt.user</code>, <code>mqtt.password</code></td><td data-l="What it is">The board’s login on the broker</td><td data-l="To start with">Empty</td></tr>
+      </tbody>
+    </table>
+    <p>The password can be written, never read back: the setup app doesn’t show it again. A CA certificate is checked when it’s saved, and one that doesn’t decode is refused.</p>
+
+    <h2>Step 3: System Monitor through the broker</h2>
+    <p>On each computer you want on the board, install <code>sticky-monitor</code> (the pipx command is in the <a href="../sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/">1.15 post</a>), then name the broker:</p>
+    <pre><code>sticky-monitor --broker mqtts://your-broker:8883 --user laptop --install</code></pre>
+    <p>With a CA of your own, add its certificate:</p>
+    <pre><code>sticky-monitor --broker mqtts://your-broker:8883 --user laptop --ca ca.pem --install</code></pre>
+    <ul>
+      <li><code>--install</code> asks for the broker’s password once, keeps the options in <code>~/.config/sticky-monitor/config.json</code> (the password too; readable by you only), and starts the program by itself from then on.</li>
+      <li>The program measures once a minute and publishes one retained message under <code>sticky/app/sysmon/&lt;name&gt;</code>. The name is the computer’s host name, or what you give with <code>--name</code> (a-z, 0-9, <code>_</code> and <code>-</code>).</li>
+      <li>The board reads those topics once a minute, and only while System Monitor is on screen. It shows a screen for each computer it finds there, up to eight.</li>
+      <li>The board must name the same broker as the computers do.</li>
+    </ul>
+    <p>To take a computer off:</p>
+    <pre><code>sticky-monitor --forget</code></pre>
+    <p>That removes its message from the broker, and its screen leaves the board within a minute. <code>--uninstall</code> stops the program starting by itself; on its own it leaves the broker’s copy where it is.</p>
+
+    <h2>Step 4: Check it with mosquitto_sub</h2>
+    <p>First ask the program itself. This measures, sends once and says what happened:</p>
+    <pre><code>sticky-monitor --once</code></pre>
+    <p>Then read the topic as the board does, with <code>mosquitto_sub</code>, which comes with Mosquitto’s client tools:</p>
+    <pre><code>mosquitto_sub -h your-broker -p 8883 --cafile ca.pem -u board -P 'the-password' -t 'sticky/app/sysmon/#' -v</code></pre>
+    <p>The messages are retained, so each computer’s newest arrives at once: its topic, then a few lines of text that start with the computer’s name. A new one follows every minute. If nothing arrives, the computer isn’t publishing, or this user isn’t allowed to read the topic. (<code>--cafile</code> names the CA’s certificate that signed the broker’s.)</p>
+
+    <h2>The board’s own telemetry</h2>
+    <p>The board can report on itself to the same broker. In the setup app, under <strong>Advanced</strong> → <strong>Telemetry</strong>, turn on <strong>Send readings to my broker</strong> (the <code>telemetry.enabled</code> setting). It starts off, and it does nothing until a broker is set.</p>
+    <p>Once a minute the board then publishes each reading as a retained message of its own, a bare number, under <code>sensor/&lt;id&gt;/&lt;reading&gt;</code>. The id is eight hex digits taken from the board’s MAC address. Some of the readings:</p>
+    <table class="ways">
+      <caption>Some of the topics under <code>sensor/&lt;id&gt;/</code></caption>
+      <thead><tr><th scope="col">Topic ends in</th><th scope="col">What it is</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>battery</code>, <code>battery_pct</code></th><td data-l="What it is">The battery, in volts and in percent</td></tr>
+        <tr><th scope="row"><code>battery_ma</code></th><td data-l="What it is">The battery’s current in mA; negative when it’s discharging</td></tr>
+        <tr><th scope="row"><code>usb_power</code></th><td data-l="What it is">1 on USB power, 0 without</td></tr>
+        <tr><th scope="row"><code>temperature</code>, <code>humidity</code></th><td data-l="What it is">From the board’s climate sensor</td></tr>
+        <tr><th scope="row"><code>rssi_dbm</code></th><td data-l="What it is">The WiFi signal</td></tr>
+        <tr><th scope="row"><code>free_heap</code>, <code>free_psram</code></th><td data-l="What it is">Free memory, in bytes</td></tr>
+        <tr><th scope="row"><code>uptime_h</code></th><td data-l="What it is">Hours since the board started</td></tr>
+      </tbody>
+    </table>
+    <p>There are more than thirty in all, most of them about memory and the screen; the full list is <code>sendTelemetry</code> in the <a href="https://github.com/Sticky-OS/sticky-os/blob/main/firmware/sticky-os/sticky-os.ino" target="_blank" rel="noopener noreferrer">firmware’s source</a>. After each start the board also publishes one retained record about itself under <code>device/&lt;id&gt;/info</code>, as JSON: the firmware version, the chip, and the board’s MAC address, network address and WiFi network name.</p>
+    <p>The board’s user on the broker needs to be allowed to write those. In Mosquitto’s ACL file, under <code>user board</code>:</p>
+    <pre><code>topic write sensor/#
+topic write device/#</code></pre>
+    <p>To watch them arrive:</p>
+    <pre><code>mosquitto_sub -h your-broker -p 8883 --cafile ca.pem -u you -P 'the-password' -t 'sensor/#' -t 'device/#' -v</code></pre>
+    <p>That user needs to be allowed to read both. On the board, <strong>Settings</strong> → <strong>About</strong> shows when telemetry was last sent, or why not.</p>
+
+    <h2>The Claude gauge</h2>
+    <p>The third user of the broker is the Claude app: a gauge of this week’s Claude Code usage, with its reset times. The board doesn’t measure that. You publish the numbers to your broker as retained messages, and the board reads them. In the setup app, under <strong>Apps</strong>, open <strong>Claude usage</strong> and set <strong>Topic prefix</strong> (the <code>claude.topic</code> setting) to where you publish them. The board reads <code>seven_day/percent</code>, <code>seven_day/resets_at_unix</code>, <code>weekly_scoped/percent</code> and <code>age_seconds</code> under that prefix, so its user needs to be allowed to read them.</p>
+
+    <h2>Who can see what</h2>
+    <ul>
+      <li>Anyone who can read <code>sticky/app/sysmon/#</code> on your broker sees each computer’s name, CPU, memory, disk, battery, load, uptime and their history. It stays there until <code>--forget</code>.</li>
+      <li>Anyone who can publish there, or plug in a cable, can put a screen on your board.</li>
+      <li>Anyone who can read <code>sensor/#</code> and <code>device/#</code> sees the board’s readings and the record about it.</li>
+      <li>The board reads nothing outside an app’s own topics, and only while that app is on screen.</li>
+      <li><code>mqtt://</code> is not encrypted, the password included. Use <code>mqtts://</code> unless the broker is on your own network.</li>
+    </ul>
+    <p>So give each computer and the board a user of their own, and let each read and write only what it needs.</p>
+
+    <h2>If something isn’t right</h2>
+    <p>Start with <code>sticky-monitor --once</code> on the computer. On the board, when the broker can’t be read, System Monitor’s empty screen says why.</p>
+    <table class="ways">
+      <caption>What <code>sticky-monitor --once</code> says</caption>
+      <thead><tr><th scope="col">It says</th><th scope="col">Means</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>Not authorized</code></th><td data-l="Means">The broker refused the user or password</td></tr>
+        <tr><th scope="row"><code>certificate verify failed</code></th><td data-l="Means">The broker’s certificate is from your own CA: give <code>--ca</code></td></tr>
+        <tr><th scope="row"><code>No route to host</code> (macOS, only when started at login)</th><td data-l="Means">Allow Python under System Settings, Privacy &amp; Security, Local Network. A broker on the internet doesn’t need it</td></tr>
+        <tr><th scope="row"><code>USB: no board on USB</code></th><td data-l="Means">No board on the cable, or it isn’t one the program knows: <code>STICKY_MONITOR_PORT=/dev/...</code> names the port</td></tr>
+        <tr><th scope="row"><code>USB: sysmon isn't installed</code></th><td data-l="Means">The app isn’t on that board yet</td></tr>
+        <tr><th scope="row"><code>USB: ... Resource busy</code></th><td data-l="Means">Another program has the port (the setup app, a serial monitor)</td></tr>
+        <tr><th scope="row"><code>USB: another app is open</code></th><td data-l="Means">The board keeps messages for the app on screen; open System Monitor</td></tr>
+      </tbody>
+    </table>
+    <p>The <code>USB</code> lines are about the cable, which the program also uses when a board is plugged in. With a broker set, it publishes there whatever the cable says.</p>
+    <p>Still stuck? <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">Tell us on GitHub</a> what <code>sticky-monitor --once</code> says and what the board’s screen says, and we’ll help.</p>
+
+    <nav class="more-posts" aria-labelledby="more-h">
+      <h2 id="more-h">More from the blog</h2>
+      <ul>
+      <li><a href="../sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/">{{NAME}} 1.15: System Monitor, your computers’ CPU and memory on the desk</a></li>
+      <li><a href="../sticky-os-1-14-optional-apps-clujbus/">{{NAME}} 1.14: optional apps, and ClujBus is the first</a></li>
+      <li><a href="../install-custom-firmware-reterminal-sticky/">How to install custom firmware on the reTerminal Sticky</a></li>
+      </ul>
+    </nav>
+    <p class="post-end"><a class="button" href="../../setup/">Open the setup app</a> <a href="../../#install">Install {{NAME}}</a></p>
+  </div>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://www.seeedstudio.com/sticky/" target="_blank" rel="noopener noreferrer">Seeed reTerminal Sticky</a>. Not made by or affiliated with Seeed Studio. Seeed and reTerminal are trademarks of their owners, named here only to say which board this firmware runs on.</p>
+      <p>Every screenshot is the board’s own picture, captured as drawn. Mosquitto is named only to say which broker the examples use; {{NAME}} is not affiliated with it.</p>
+      <p><a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://www.youtube.com/@stickyosapp" target="_blank" rel="noopener noreferrer">YouTube</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">Issues</a> · <a href="https://github.com/Sticky-OS/sticky-os/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
