@@ -579,7 +579,8 @@ def main():
         return 0 if ok else 1
     if "--save" in args:
         return 0
-    if o.get("broker", "").startswith(("mqtt://", "tcp://")) and o.get("password"):
+    if o.get("broker", "").startswith(("mqtt://", "tcp://")) and o.get("password") and not re.match(
+            r"\w+://(127\.|localhost|\[::1\])", o["broker"]):  # on this computer itself nothing crosses a network
         print("note: mqtt:// isn't encrypted: the password crosses the network as it is", flush=True)
     last, every, due = None, o.get("every", 60), time.time()
     while True:
