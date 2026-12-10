@@ -59,7 +59,7 @@ without touching the board:
 | `fetch <n>` | fetch now for app n (1 Weather, 2 Calendar, 6 Claude, 13 Bus UK), as OK in it does |
 | `bus`, `bus next` | the Bus UK app's stops: `bus: <n> stops, showing <i>; <n> NextBuses requests today`, then each stop's code, source, name, departures and age, its last error, and a line a departure (`bus:   214 20:22 live Highgate Village`); `next` switches to the other stop, as a tap does; `up` and `down` turn the later pages, as a swipe does. `demo on` shows a made-up stop |
 | `qr`, `qr next`, `qr prev`, `qr <n>`, `qr full` | the QR app's cards: `qr: <n> cards, showing <i>, full on/off`, then each card (Guest WiFi prints SSID and auth type only, never the password); `next`, `prev` and `<n>` (1-based) open and switch cards; `full` toggles full screen. `demo on` shows made-up cards |
-| `clujbus` | the ClujBus app's state: its screen, the favourite neighborhood and lines, the direction, the time it uses (Cluj's, with where it came from) and the page, then the ids that can be tapped on screen. `clujbus pick <id>` presses one (1 refresh, 2 All, 3 Outbound, 4 Return, 5 favourite lines only, 6 Lines, 7 Neighborhoods, 8 back, 9 the header's star, 10 / 11 page back / next, 100 + n neighborhood n opens, 200 + n its star, 300 + n line n opens, 500 + n its star; the top of `clujbus.ino` has them), `clujbus up` and `down` turn the pages as a swipe does, `clujbus search <text>` sets the search of the Lines and Neighborhoods lists (`-` clears it) and redraws, and `clujbus search` prints the query and how many lines and neighborhoods match (ids 12 and 13 are the search field, which opens the keyboard, and its clear cross), `clujbus open home\|areas\|lines\|area <slug>\|line <label>` goes to a screen, `clujbus fav <slug\|none>` and `clujbus lines <labels\|none>` set the favorites (`clujbus fav andrei-muresanu`, `clujbus lines 32,32B`; they are kept, as the buttons keep them). `clujbus time <epoch\|off>`: test builds only (a `dev-*` version): the time to use instead of the clock, to check the 20 minutes' window and summer time. `demo on` shows Wednesday 2 December 2026, 08:50 in Cluj, with Andrei Mureșanu and line 32 as favorites, and puts yours back after |
+| `clujbus` | what's left of the built-in ClujBus, now an optional app (`apps/clujbus`): `clujbus: built in: no; old favourites: yes/no (area n); app installed: yes/no`. Test builds only (a `dev-*` version): `clujbus oldfav <area 0-254\|none>` sets the built-in app's favourite neighbourhood, as a board that used it has it, to try the hand-over to the app |
 | `cal` | the Calendar's sources: InfluxDB and each link (its label and host, never the address), how many events, the last read (status, bytes, time, ETag) and why it failed |
 | `wifi scan` | Settings → WiFi → Add network (the network task scans) |
 | `hours <n>` | Weather: the hours of day n of the forecast (0 the first) |
@@ -74,7 +74,7 @@ without touching the board:
 | `game type <words>` | Quiz or Adventure on screen: the words as if typed for *Your own theme* / *Your own idea* |
 | `game slide <0-3>`, `game pick <id>` | 2048: slide left, right, up, down; press what has that id (a card, an answer, a choice, a level, a square; 900 Back, 901 New game, 902 Again, 903 Games, 904 Next, 905 Cancel, 906 the built-in quiz or story, 907 Practice, 908 Play, 909 Try again; Tutor: 25 the class, 30 the subject, 70 to 73 the units (4, 5, 6, 7), 40 to 59 the lessons (by place in the list of all units), 20 / 21 / 22 a lesson's summary, examples and exercises, 0 to 3 an exercise's answers, 10 its clues; Solitaire: pile x 30 + a card's place in it from the bottom (piles 0 the stock, 1 the waste, 2 to 5 the foundations, 6 to 12 the columns), pile x 30 + 29 the pile itself (29 turns the stock), 400 Undo, 410 / 411 deal draw 1 / draw 3; Mines: 0 up a square (row x columns + column, held upright), 200 Dig, 201 Flag, 210 to 212 a new small, medium or large board; Four in a Row: 0 to 6 a column, 10 to 12 the level; Chess: 100 + a square (a1 = 0 to h8 = 63, so e2 is 112), 30 to 33 promote to a queen, rook, bishop or knight, 10 to 12 the level, 20 Undo, 21 Resign, 40 Menu, and 1000 + from x 64 + to plays that move at once (e2e4 is 1796); the Daily screen: 10 Daily maths, 11 Sudoku, 12 Nonogram; Sudoku: 0 to 80 a square (row x 9 + column), 101 to 109 the numbers, 110 Erase, 111 Pencil, 112 Undo, 113 Hint, 120 to 122 a level on the levels card, 130 Levels; Nonogram: 0 up a square (row x side + column: 0 to 63 at 8 x 8, 0 to 99 at 10 x 10), 200 Fill, 201 Cross, 210 / 211 the 8 x 8 / 10 x 10 on the sizes card, 230 Size; Bimaru: 0 up a square (row x n + column; each pick turns it blank, water, ship), 202 Hint, 203 Check, 204 Undo, 220 to 222 Easy, Medium or Hard on the New game card, 210 to 212 a new 6 x 6, 8 x 8 or 10 x 10 puzzle at it, 300 + row / 320 + column a line's ringed number (fills it with water); `game peek` lists the ids on screen) |
 | `lang <code>` | Settings → Language: `en`, `es`, `pt`, `fr`, `de`, `it`, `ru`, `tr`, `pl`, `ro`, `uk` (kept, as the setting) |
-| `settings language` | Settings, on its Language page |
+| `settings language`, `settings apps` | Settings, on its Language page, or on Home screen apps (the installed apps too, with Show / Hide and where each is) |
 | `settings refresh`, `refresh` | Settings, on its Background refresh page; or print the refresh schedule state and next wake time |
 | `keyboard`, `keyboard accents` | Notes' keyboard; `accents`: on its page of accented letters (in Russian and Ukrainian: the Latin letters) |
 | `listen show`, `listen think`, `listen off` | the voice card on its own over the current screen, for screenshots: *Listening...* (the microphone), *Thinking...* (the speech bubble), or gone. Recording shows the first by itself; the board reads no serial while it records, so a `shot` waits for the end |
@@ -88,6 +88,7 @@ without touching the board:
 | `sdput <path> <offset> <base64>` | writes bytes into a file on the microSD card (offset 0 makes it afresh, else it must be the file's size so far): `SDPUT <path> <size>` or `SDPUT <path> failed`. Paths are from the card's top, with `%XX` for a space or any other byte. `firmware/tools/board.py put book.epub books/book.epub` sends a whole file this way |
 | `sdls [folder]`, `sdrm <path>`, `sdmkdir <path>` | the card's files: `SDLS <name> <bytes>` lines (folders end in `/`) then `END`; remove a file (or an empty folder); make a folder |
 | `stats` | one line: uptime, reset reason, the longest the loop was held up since the last `stats`, the free stack of the loop, network and notes tasks, internal heap (free, lowest, largest block), PSRAM, TLS sessions open at once and the smallest largest-block seen as one opened |
+| `sdapps`, `sdapps open <id>`, `sdapps close`, `sdapps unblock`, `sdapps crash`, `sdapps hang` | installed apps: each one's place (board or card), state, icon and whether it's hidden; open or close one; let stopped apps open again; with an app open, crash it on purpose, or hang it (a busy loop: the board restarts after 10 s), and the app is stopped |
 
 Please include a screenshot in pull requests that change a screen; `demo on`
 keeps your own data out of it.
@@ -116,7 +117,8 @@ What each section needs:
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them; Bimaru: puzzles at each size (a proper fleet, one solution by two solvers and a brute-force search), its play helpers; Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
 | Bus | the Bus app's stop codes and its TfL and NextBuses parsers | `firmware/test/bus/run.sh` |
-| ClujBus | Romania's time zone (summer time's boundaries), the 20 minute window (day types, midnight, 24:xx tails, the direction filter, line 21's swap), the lists' order, the generated timetables | `firmware/test/clujbus/run.sh` |
+| ClujBus (an app) | Romania's time zone (summer time's boundaries), the 20 minute window (day types, midnight, 24:xx tails, the direction filter, line 21's swap), the lists' order, the generated timetables | `apps/clujbus/test/run.sh` |
+| Installed apps | where apps go (the board's quota and the room kept free, the card), the card going in and out, moving, the hidden and stopped lists | `firmware/sticky-os/test/run.sh` |
 | Setup app and site | the setup app against a simulated board, the pages | `node test/run.mjs` in `site/` |
 
 A change to logic that runs on the host (parsers, rules, maths, text) comes
@@ -199,12 +201,11 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
   the silent timer-wake schedule and backoff engine (plain C++, tested on a computer:
   `firmware/test/refresh/run.sh`); `card.*` the microSD
   card's mount, shared by Photos and Books.
-- ClujBus: `clujbus.ino` draws it and takes its taps (a tab, like `games.ino`). Under it, in plain C++ tested on a computer
-  (`firmware/test/clujbus/run.sh`): `clujbus_core.*` Europe/Bucharest time from UTC (the board's own time zone is not
-  Romania's), which departures fall in the next 20 minutes, the neighborhoods' lines and the lists' order, and
-  `clujbus_data.*` the timetables in flash, made by `firmware/tools/gen_clujbus.py <timetables.json>` (it records the day the
-  data was fetched and each day type's `valid_from`, and keeps terminus names whole and untranslated). Run the generator again
-  when the data is renewed.
+- ClujBus is an optional app now, not part of the firmware: its source is `apps/clujbus` (built with `apps/sdk/build.sh`,
+  tested by `apps/clujbus/test/run.sh`, its timetables made by `apps/clujbus/tools/gen_data.py <timetables.json>`; run it
+  again when the data is renewed and release a new version of the app). The firmware keeps `clujbus_legacy.ino`: when the app
+  is installed on a board that had the built-in ClujBus, its old favourites (NVS `bc_*`) go into the app's saved settings.
+  The built-in app's slot (`APP_CLUJBUS`) keeps its number and is never shown.
 - The Books app: `books.ino` draws it and takes its taps (a third tab of the
   sketch, like `games.ino`). Under it, in plain C++ tested on a computer
   (`firmware/test/ebook/run.sh`; with real books, `BOOKS_DIR=~/books

@@ -290,9 +290,7 @@ S(S_AUTO_UPDATE, "Install updates automatically")
 S(S_AUTO_OFF, "Off: this page shows when there's one")
 S(S_AUTO_DEV, "On, but not on this dev build")
 S(S_AUTO_ON, "When idle, on USB or above 50% battery")
-S(S_SET_DISPLAY, "DISPLAY")  // a heading, small capitals
 S(S_AUTO_NOW, "Automatic, now %s")  // "Automatic, now portrait"
-S(S_SET_SOUND_POWER, "SOUND AND POWER")  // a heading
 S(S_BUTTON_SOUNDS, "Button sounds")
 S(S_SOUND_ON, "A beep for buttons and taps")
 S(S_SOUND_OFF, "Silent (the timer still rings)")
@@ -322,7 +320,6 @@ S(S_REFRESH_WEATHER, "Weather only")
 S(S_REFRESH_WEATHER_HINT, "Home and Weather screens (~5 s wake)")
 S(S_REFRESH_WEATHER_CAL, "Weather and calendar")
 S(S_REFRESH_WEATHER_CAL_HINT, "Also updates Home and Calendar events")
-S(S_SET_CONNECTIONS, "CONNECTIONS")  // a heading
 S(S_NO_NETWORKS_TAP, "No networks saved: tap to add one")
 S(S_NOT_CONNECTED, "Not connected")
 S(S_SET_APPS, "APPS")  // a heading
@@ -334,7 +331,8 @@ S(S_QUOTES_OFF, "Off: the board's own list only")
 S(S_GAMES_AI, "AI in games")
 S(S_GAMES_AI_ON, "Quiz and Adventure ask the AI for new questions and stories")
 S(S_GAMES_AI_OFF, "Off: the board's own quiz and story only")
-S(S_SET_SYSTEM, "SYSTEM")  // a heading
+S(S_SET_BOARD, "BOARD")  // a Settings heading: the board itself (WiFi, language, screen, sound, power), as the setup app's Board
+S(S_SET_ADVANCED, "ADVANCED")  // a Settings heading: updates, the setup app, About (the setup app's Advanced)
 S(S_CONNECT_SETUP, "Connect to the setup app")
 S(S_CONNECT_SETUP_HINT, "USB: plug in and open %s. Tap here for Bluetooth.")
 S(S_ABOUT_DEVICE, "About this device")
@@ -523,4 +521,5 @@ S(S_KB_ABC, "ABC")  // the key back to the letters, ~110 px, bold 12pt (Russian:
 #include "strings_books.h"  // the Books app
 #include "strings_bus.h"  // the Bus app
 #include "strings_qr.h"   // the QR codes app
+#include "strings_sdapps.h"  // SD apps (a test)
 #include "strings_clujbus.h"  // the ClujBus app

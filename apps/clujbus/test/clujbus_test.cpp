@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "../../sticky-os/clujbus_core.h"
-#include "../../sticky-os/clujbus_data.h"
+#include "../clujbus_core.h"
+#include "../clujbus_data.h"
 
 using namespace clujbus;
 
@@ -396,7 +396,7 @@ static void testSearch() {
   for (int a = 0; a < AREA_COUNT; a++) ro += hit("gar", AREAS[a].ro ? AREAS[a].ro : AREAS[a].en);
   CHECK(ro >= 1);
   // The fold tables are glyphs.cpp's: the firmware folds what it can't draw the same way.
-  FILE *f = fopen("../../sticky-os/glyphs.cpp", "r");
+  FILE *f = fopen("../../../firmware/sticky-os/glyphs.cpp", "r");  // run from apps/clujbus/test
   CHECK(f != nullptr);
   if (f) {
     std::string src;

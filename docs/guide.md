@@ -21,8 +21,14 @@ weather is for. Three ways to change them:
     mode*, and 10 minutes without a request. (Bluetooth needs RAM that WiFi
     and TLS hold, so it only runs in this mode.)
 
-  The page's **Photos** section sends photos to the board (see
-  [Photos](#photos)).
+  The page has three groups. **Board**: WiFi, the board's name, language and
+  time, background refresh. **Apps**: every app on the home screen, built-in
+  and installed, with a switch to show or hide each and ⚙ for its own
+  settings (Weather's town, Calendar's links, the OpenAI key under Notes, the
+  photos to send under Photos, see [Photos](#photos)); and *Get more apps*,
+  the optional apps (see [Optional apps](#optional-apps)). **Advanced**:
+  MQTT broker, telemetry, software updates, factory reset. The board's own
+  Settings has the same three groups.
 
   Passwords and keys can be written, never read back. Saving writes all the
   changes at once and restarts the board; settings that fail to get it
@@ -220,8 +226,8 @@ simplified Android phone's:
   show there is more.
 - **Buttons:** UP / DOWN move a ring from icon to icon (scrolling as needed),
   OK opens the ringed app.
-- **Which apps show** is chosen in Settings, Home screen. Settings itself
-  always shows.
+- **Which apps show** is chosen in Settings > Home screen apps, or in the
+  setup app's *Apps* (the same switches). Settings itself always shows.
 
 **Quick settings:** swipe down from the status bar, on any screen. Tiles:
 rotation (turns with the board, or locked the way it is now), sound, WiFi
@@ -232,6 +238,33 @@ now, and all settings. A filled tile is on. Swipe up or press OK to close.
 swipe up from the bottom edge, or press UP and DOWN together briefly. In
 full screen (Photos and Quote, see below) there is no status bar to tap;
 the swipe up from the bottom edge and UP + DOWN still go home.
+
+## Optional apps
+
+Some apps aren't built into Sticky OS: you add them when you want them. In
+the setup app, **Apps > Get more apps** lists them, the ones for your
+country first; **Install** sends one to the board and it gets its own icon
+on the home screen, before Settings. ClujBus is the first.
+
+- **Signed:** every optional app is reviewed and tested on a board by the
+  Sticky OS team, then signed. The board checks the signature itself before
+  it installs an app and each time it opens one: an unsigned or changed app
+  won't install or run.
+- **Where they're kept:** on the board's own memory (up to 4 MB of apps,
+  always leaving 1 MB free for notes and photos). When that's full, the next
+  one goes on the microSD card. *Apps*, ⋯ next to an installed app, moves it
+  between the two. With the card out, its apps stay on the home screen with a
+  small crossed card on their icon, and say to put the card back in.
+- **Updates:** the setup app shows *Update* when a new version is out.
+  Nothing installs or updates by itself.
+- **Removing:** *Apps*, ⋯, *Remove* (click it twice). Its saved settings go
+  too. Built-in apps can't be removed, only hidden.
+- **An app that crashes or freezes the board** is stopped on the next start,
+  and says so. Settings > Home screen apps, *Let stopped apps open again*,
+  gives it another chance.
+- Settings > Home screen apps lists the installed apps under *Installed
+  apps*: what they take of the board's room, whether a card is in, and where
+  each is kept.
 
 ## The apps
 
@@ -253,7 +286,7 @@ timer adds an hourglass and its minutes left when there is room.
 | Books | An e-reader for the books on the microSD card: a library, then each book's cover and pages in a serif typeface, full screen, a page at a time (see [Books](#books)) | The card's `books` folder (EPUB, MOBI and AZW3 without DRM, FB2, PDF, plain text, Markdown, HTML); the board keeps where you are in each, and your bookmarks, on the card |
 | Bus UK | The next buses at your stop, for Great Britain. A black card on top: the next bus's route, how many minutes until it comes (*Due* under a minute) and where it goes, the time it's due and the two after it. Beside it (under it, held upright) the stop's name and which way its buses go, then the rest of the departures: route, destination, minutes and clock time. Bold minutes are live; plain ones are the timetable's. The minutes count down by themselves. Swipe up for later buses from the timetable: the rest of today, then tomorrow, a page at a time with the day as a heading ("Later today", "Tomorrow, Wednesday 25 November"); swipe down for earlier, OK for now again. With two stops, tap the screen for the other one; with one, a tap or OK fetches now. The app starts hidden on the home screen and shows itself the first time the board starts with a stop set | London's stops (ATCO codes starting `490`): TfL's live arrivals (`api.tfl.gov.uk`, free, no key), every minute while the app is on screen. Other stops: NextBuses through TransportAPI (`transportapi.com`, your own free key: 30 requests a day), every 10 minutes while the app is on screen and by itself at most 24 times a day, so OK still works after that. Nothing is fetched while the app isn't on screen. The later pages: TfL's timetable of each route from the stop (`Line/<route>/Timetable/<stop>`), read once a day when you first swipe up; NextBuses' timetable (`stop_timetables`, the next 30 within 24 hours), a page at a time as you swipe (each one of the day's 30 requests) |
 | QR codes | A Guest WiFi QR code and up to six website, link or text QR cards, drawn sharply with integer module scaling and a wide quiet zone for reliable scanning on e-paper. The WiFi card shows the network name and never displays the password on screen. With multiple cards, swipe, press UP / DOWN or OK, or tap *Prev* / *Next* to switch (`1 / N`). Double-tap the code for full screen (no status bar, no buttons, ideal for leaving frozen in deep sleep). Hidden on the home screen until Guest WiFi or a card is set | The board's settings (`qr.wifi_*`, `qr.cards`), generated on the board; works completely offline |
-| ClujBus | Cluj-Napoca's public transport, from the timetables kept in the firmware (CTP Cluj): nothing to set up. The home screen of the app is the table of your favorite neighborhood: the time in Cluj and *next 20 minutes*, a control *All / Outbound / Return* (*Toate / Tur / Retur*) and a star that keeps only your favorite lines, then one row for each departure in the next 20 minutes from both ends of every line that serves the neighborhood: the time, the line's number in a box, and *from* → *to* (two rows when the two names don't fit one; favorite lines in bold). More than fits: *Back* and *Next*, or swipe up and down. When nothing leaves in 20 minutes it says so and when the next one does. Two big buttons: *Lines* (every line, urban then metropolitan, in number order; a star makes a line a favorite, and each list has a search field that opens the keyboard (case and accents don't matter), and tapping one opens its page with a table for each end) and *Neighborhoods* (a list from A to Z; tap a name for its table, tap the star to make it your favorite: only one at a time). With no favorite yet, the home screen says to star a neighborhood. The clock must be set (WiFi); until it is, it says it is waiting for the time. Day types follow the weekday in Cluj (Monday to Friday, Saturday, Sunday); public holidays are not known. The favorites and the *All / Outbound / Return* choice are kept. For live arrivals (each vehicle's GPS) and a map, the app's companion site is [clujbus.live](https://clujbus.live/en/) | The timetables in the firmware (CTP Cluj, ctpcj.ro, read in December 2026) and the board's clock |
+| ClujBus | An optional app: it is on the home screen once you install it from the setup app, under *Apps* → *Get more apps* (if the board had the built-in ClujBus of earlier versions, its favorites come with it). Cluj-Napoca's public transport, from the timetables in the app (CTP Cluj): nothing else to set up. The home screen of the app is the table of your favorite neighborhood: the time in Cluj and *next 20 minutes*, a control *All / Outbound / Return* (*Toate / Tur / Retur*) and a star that keeps only your favorite lines, then one row for each departure in the next 20 minutes from both ends of every line that serves the neighborhood: the time, the line's number in a box, and *from* → *to* (two rows when the two names don't fit one; favorite lines in bold). More than fits: *Back* and *Next*, or swipe up and down. When nothing leaves in 20 minutes it says so and when the next one does. Two big buttons: *Lines* (every line, urban then metropolitan, in number order; a star makes a line a favorite, and each list has a search field that opens the keyboard (case and accents don't matter), and tapping one opens its page with a table for each end) and *Neighborhoods* (a list from A to Z; tap a name for its table, tap the star to make it your favorite: only one at a time). With no favorite yet, the home screen says to star a neighborhood. The clock must be set (WiFi); until it is, it says it is waiting for the time. Day types follow the weekday in Cluj (Monday to Friday, Saturday, Sunday); public holidays are not known. The favorites and the *All / Outbound / Return* choice are kept. For live arrivals (each vehicle's GPS) and a map, the app's companion site is [clujbus.live](https://clujbus.live/en/) | The timetables in the app (CTP Cluj, ctpcj.ro, read in December 2026; a new version of the app brings new ones) and the board's clock |
 | Games | A folder of thirteen games (see Games below): 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku and a Nonogram of the day), Quiz, Adventure, X and O, Tutor, Solitaire, Mines, Four in a Row, Chess, Bimaru | The board; Quiz and Adventure also the model in `notes.ai_model` when there's a key, WiFi and `games.ai` is on. Progress in the board's flash (`/games.txt`, `/games-practice.txt`, today's sudoku and nonogram in `/daily.txt`) |
 | Claude | This week's Claude Code usage, all models and Fable alone, with reset times | Retained numbers under `claude.topic` on your MQTT broker: `…/seven_day/percent`, `…/seven_day/resets_at_unix`, `…/weekly_scoped/percent`, `…/age_seconds` |
 | Settings | Laid out like Android's: headings (Display, Sound and power, Connections, Apps, System), an icon, title and summary on each row. Tap a row with `>` for a page of choices (rotation, temperature, sleep on battery, background refresh, which apps the home screen shows); tap a switch to turn it on or off; WiFi has the saved networks and adds new ones; *Connect to the setup app* starts Bluetooth setup | Kept in the board's flash |

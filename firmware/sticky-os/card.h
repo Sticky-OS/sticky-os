@@ -13,3 +13,5 @@ bool cardMount();
 // How many times a card has been mounted since the start: it changes when a
 // card was swapped, so lists made from the old one are known to be stale.
 unsigned cardGeneration();
+// The slot's switch changed less than half a second ago: a card going in isn't mounted yet.
+bool cardSettling();

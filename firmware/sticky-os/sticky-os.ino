@@ -100,8 +100,6 @@
 #include "bookpage.h"
 #include "card.h"
 #include "config.h"
-#include "clujbus_data.h"
-namespace bc = clujbus;  // ClujBus (clujbus.ino): here, so the sketch's generated prototypes know it
 #include "games.h"
 #include "tutor7_core.h"
 #include "tutor7_lessons.h"
@@ -139,6 +137,8 @@ namespace bc = clujbus;  // ClujBus (clujbus.ino): here, so the sketch's generat
 #include "src/sticky_drivers/epaper_panel.h"
 #include "src/sticky_drivers/gt911.h"
 #include "src/brand/brand.h"
+#include "src/sdapp/appstore.h"  // installed apps (sdapps.ino): here, so the prototypes Arduino makes can name its types
+struct SdPkg;
 
 #ifndef STICKY_COMMIT  // upload.sh passes the git commit
 #define STICKY_COMMIT unknown
@@ -260,16 +260,20 @@ static Readings now;
 // "app <n>" uses them): a new app takes the next number, and APP_ORDER says
 // where it goes on the home screen.
 enum App { APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS, APP_CLAUDE, APP_SETTINGS, APP_ABOUT,
-           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_CLUJBUS, APP_COUNT };
+           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_CLUJBUS, APP_SDAPPS, APP_COUNT };
 // English, for the log; the screens use appName().
 static const char *const APP_NAMES[] = {"Clock", "Weather", "Calendar", "Notes", "Timer", "Photos", "Claude", "Settings", "About",
-                                        "Quote", "Recipes", "Games", "Books", "Bus UK", "QR", "ClujBus"};
+                                        "Quote", "Recipes", "Games", "Books", "Bus UK", "QR", "ClujBus", "SD apps"};
 static const StrId APP_LABELS[] = {S_APP_CLOCK, S_APP_WEATHER, S_APP_CALENDAR, S_APP_NOTES, S_APP_TIMER, S_APP_PHOTOS,
                                    S_APP_CLAUDE, S_APP_SETTINGS, S_APP_ABOUT, S_APP_QUOTE, S_APP_RECIPES, S_APP_GAMES, S_APP_BOOKS,
-                                   S_APP_BUS, S_APP_QR, S_APP_CLUJBUS};
-#define appName(a) T(APP_LABELS[a])  // a macro: Arduino puts its prototypes above the first function
+                                   S_APP_BUS, S_APP_QR, S_APP_CLUJBUS, S_APP_SDAPPS};
+// Installed apps (sdapps.ino) have numbers from APP_PKG on: APP_PKG + their place in its list.
+// One runs in the APP_SDAPPS slot, which has no icon of its own.
+static const int APP_PKG = 64;
+static const char *sdPkgName(int k);
+#define appName(a) ((a) >= APP_PKG ? sdPkgName((a) - APP_PKG) : T(APP_LABELS[a]))  // a macro: Arduino puts its prototypes above the first function
 static const int APP_ORDER[APP_COUNT] = {APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS,
-                                         APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
+                                         APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_SDAPPS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
 
 // What fills the screen: the home screen, an app, the quick settings over
 // either, or the welcome screen of a board with no WiFi saved.
@@ -1136,6 +1140,7 @@ static void drawBar() {
     utf8Copy(line, TF(TALL ? S_BAR_PHOTOS_SHORT : S_BAR_PHOTOS, T(board ? S_BAR_BOARD : S_BAR_CARD), at + 1, n).c_str(), sizeof line);
   }
   else if (app == APP_GAMES) utf8Copy(line, gamesBarTitle(), sizeof line);
+  else if (app == APP_SDAPPS) utf8Copy(line, sdBarTitle(), sizeof line);
   else utf8Copy(line, appName(app), sizeof line);
   String name = fitted(&FreeSans12pt7b, line, edge - 10 - x);  // the room up to the icons, measured
   text(x, 29, &FreeSans12pt7b, name.c_str());
@@ -3170,7 +3175,18 @@ static std::vector<ListRow> settingsRows() {
     case SP_APPS:
       add(ROW_BACK, -1, -1, T(S_SET_HOME_APPS), "");
       for (int a : APP_ORDER)
-        add(ROW_SWITCH, a, 100 + a, appName(a), T(a == APP_SETTINGS ? S_ALWAYS_SHOWN : appShown(a) ? S_SHOWN : S_HIDDEN), appShown(a));
+        if (a != APP_SDAPPS && a != APP_CLUJBUS)  // ClujBus: an optional app now, listed with the installed ones
+          add(ROW_SWITCH, a, 100 + a, appName(a), T(a == APP_SETTINGS ? S_ALWAYS_SHOWN : appShown(a) ? S_SHOWN : S_HIDDEN), appShown(a));
+      add(ROW_HEADER, -1, -1, T(S_SDAPPS_INSTALLED), "");
+      add(ROW_INFO, -1, -1, sdStorageLine(), T(cardIn() ? S_SDAPPS_CARD_IN : S_SDAPPS_NO_CARD));
+      for (int k = 0; k < sdPkgTotal(); k++) {
+        bool on = appShown(APP_PKG + k);
+        String sum = String(on ? T(S_SHOWN) : T(S_HIDDEN)) + " · " + T(sdPkgOnCard(k) ? S_SDAPPS_ON_CARD : S_SDAPPS_ON_BOARD);
+        if (sdPkgState(k) && !sdPkgCardOut(k)) sum += String(" · ") + sdPkgStateText(k);  // card out: "on the card" says it, the icon shows it
+        add(ROW_SWITCH, 2000 + k, 100 + APP_PKG + k, sdPkgName(k), sum, on);
+      }
+      if (!sdPkgTotal()) add(ROW_INFO, -1, -1, T(S_SDAPPS_NONE), TF(S_SDAPPS_NONE_HINT, SETUP_URL_SHORT));
+      if (sdAnyBlocked()) add(ROW_LINK, 2100, SI_CHECK, T(S_SDAPPS_UNBLOCK), T(S_SDAPPS_UNBLOCK_HINT));
       add(ROW_HEADER, -1, -1, T(S_SET_GAMES_FOLDER), "");
       for (int g = 0; g < GAME_COUNT; g++)
         add(ROW_SWITCH, 1000 + g, ICON_GAME + g, gameName(g), T(gameShown(g) ? S_SHOWN : S_HIDDEN), gameShown(g));
@@ -3272,29 +3288,30 @@ static std::vector<ListRow> settingsRows() {
       return rows;
     }
   }
-  add(ROW_HEADER, -1, -1, T(S_SET_DISPLAY), "");
+  // Three groups, as the setup app's sidebar: Board (the board itself), Apps, Advanced.
+  add(ROW_HEADER, -1, -1, T(S_SET_BOARD), "");
+  if (netUp()) snprintf(v, sizeof v, "%s, %s, %d dBm", netName().c_str(), netAddress().c_str(), netSignal());
+  else if (cfg::wifiNetworks().empty()) utf8Copy(v, T(S_NO_NETWORKS_TAP), sizeof v);
+  else utf8Copy(v, T(S_NOT_CONNECTED), sizeof v);
+  add(ROW_LINK, SP_WIFI, SI_WIFI, T(S_SET_WIFI), v);
   add(ROW_LINK, SP_LANGUAGE, SI_LANGUAGE, T(S_SET_LANGUAGE), i18nInfo().name);
   if (settings.turn == TURN_AUTO) snprintf(v, sizeof v, T(S_AUTO_NOW), T(rotation & 1 ? S_PORTRAIT_LOWER : S_LANDSCAPE_LOWER));
   else utf8Copy(v, T(TURN_LABELS[settings.turn]), sizeof v);
   add(ROW_LINK, SP_ROTATION, SI_ROTATION, T(S_SET_ROTATION), v);
   add(ROW_LINK, SP_TEMPERATURE, SI_TEMPERATURE, T(S_SET_TEMPERATURE), T(settings.fahrenheit ? S_FAHRENHEIT : S_CELSIUS));
-  add(ROW_HEADER, -1, -1, T(S_SET_SOUND_POWER), "");
   add(ROW_SWITCH, 100, SI_SOUND, T(S_BUTTON_SOUNDS), T(settings.sound ? S_SOUND_ON : S_SOUND_OFF), settings.sound);
   if (SLEEP_MINUTES[settings.sleepChoice]) snprintf(v, sizeof v, T(S_SLEEP_AFTER), SLEEP_MINUTES[settings.sleepChoice]);
   else utf8Copy(v, T(S_NEVER), sizeof v);
   add(ROW_LINK, SP_SLEEP, SI_SLEEP, T(S_SET_SLEEP), v);
   add(ROW_LINK, SP_REFRESH, SI_CHECK, T(S_SET_REFRESH), refreshSummary(loadRefreshConfig()));
-  add(ROW_HEADER, -1, -1, T(S_SET_CONNECTIONS), "");
-  if (netUp()) snprintf(v, sizeof v, "%s, %s, %d dBm", netName().c_str(), netAddress().c_str(), netSignal());
-  else if (cfg::wifiNetworks().empty()) utf8Copy(v, T(S_NO_NETWORKS_TAP), sizeof v);
-  else utf8Copy(v, T(S_NOT_CONNECTED), sizeof v);
-  add(ROW_LINK, SP_WIFI, SI_WIFI, T(S_SET_WIFI), v);
   add(ROW_HEADER, -1, -1, T(S_SET_APPS), "");
-  snprintf(v, sizeof v, T(S_APPS_SHOWN), (int)homeApps().size(), APP_COUNT);
+  int appsAll = sdPkgTotal();  // every app that can be on Home: built-in (not the empty slots) and installed
+  for (int x : APP_ORDER) appsAll += x != APP_SDAPPS && x != APP_CLUJBUS;
+  snprintf(v, sizeof v, T(S_APPS_SHOWN), (int)homeApps().size(), appsAll);
   add(ROW_LINK, SP_APPS, SI_APPS, T(S_HOME_SCREEN), v);
   add(ROW_SWITCH, 104, 100 + APP_QUOTE, T(S_QUOTES_ONLINE), T(cfg::flag("quotes.online") ? S_QUOTES_ON : S_QUOTES_OFF), cfg::flag("quotes.online"));
   add(ROW_SWITCH, 105, 100 + APP_GAMES, T(S_GAMES_AI), T(cfg::flag("games.ai") ? S_GAMES_AI_ON : S_GAMES_AI_OFF), cfg::flag("games.ai"));
-  add(ROW_HEADER, -1, -1, T(S_SET_SYSTEM), "");
+  add(ROW_HEADER, -1, -1, T(S_SET_ADVANCED), "");
   {
     UpdInfo u = updInfo();
     String status = updCheckAsk || u.state == UPD_CHECKING ? String(T(S_CHECKING)) : u.status;
@@ -3472,12 +3489,16 @@ static void settingsTap(int y) {
     case ROW_SWITCH:
       if (settingsPage == SP_APPS) {
         if (r.id == APP_SETTINGS) return;
-        if (r.id >= 1000 && r.id < 1000 + GAME_COUNT) {
+        if (r.id >= 2000 && r.id < 2000 + sdPkgTotal()) {
+          sdPkgSetHidden(r.id - 2000, !sdPkgHidden(r.id - 2000));
+        } else if (r.id >= 1000 && r.id < 1000 + GAME_COUNT) {
           settings.gamesHidden ^= 1u << (r.id - 1000);
           Serial.printf("settings: game %s %s\n", GAME_NAMES[r.id - 1000], gameShown(r.id - 1000) ? "shown" : "hidden");
-        } else {
+        } else if (r.id >= 0 && r.id < APP_COUNT) {
           settings.hidden ^= 1u << r.id;
           Serial.printf("settings: %s %s\n", APP_NAMES[r.id], appShown(r.id) ? "shown" : "hidden");
+        } else {
+          return render(false);  // a row from before the apps changed: show the list as it is now
         }
       } else if (settingsPage == SP_MAIN && (r.id == 104 || r.id == 105)) {  // quotes.online, games.ai: settings the setup app also sets
         const char *key = r.id == 104 ? "quotes.online" : "games.ai";
@@ -3503,6 +3524,10 @@ static void settingsTap(int y) {
       settingsSave();
       break;
     case ROW_LINK: {
+      if (r.id == 2100) {  // Settings > Home screen apps: let stopped apps open again
+        sdUnblockAll();
+        return render(false);
+      }
       if (r.id >= 200 && r.id < 200 + cfg::MAX_WIFI) {  // a saved network
         wifiNetOpen = r.id - 200;
         return settingsOpenPage(SP_WIFI_NET);
@@ -3634,6 +3659,7 @@ static void chefHat(int cx, int cy, int s, int t);
 // Each app's picture, drawn to fit a square of side s around cx, cy. Some
 // are live: the clock's hands, today's date, the sky outside, this week's usage.
 static void appIcon(int a, int cx, int cy, int s) {
+  if (a >= APP_PKG) return sdPkgIcon(a - APP_PKG, cx, cy, s);
   int r = s / 2, t = max(3, s / 16);
   time_t now_t = time(nullptr);
   struct tm tm = *localtime(&now_t);
@@ -3742,7 +3768,7 @@ static void appIcon(int a, int cx, int cy, int s) {
     case APP_BOOKS: booksIcon(cx, cy, s); break;
     case APP_BUS: busIcon(cx, cy, s, t); break;
     case APP_QR: qrIcon(cx, cy, s, t); break;
-    case APP_CLUJBUS: clujBusIcon(cx, cy, s, t); break;
+    case APP_SDAPPS: sdAppsIcon(cx, cy, s, t); break;
     case APP_ABOUT: {
       ring(cx, cy, r, t);
       canvas->fillCircle(cx, cy - r * 45 / 100, t, INK);
@@ -3777,13 +3803,31 @@ static int appBadge(int a) {
 static int homeTop;    // the first row of icons on screen
 static int homeFocus;  // which of the shown apps has the ring (UP / DOWN / OK)
 
-static bool appShown(int a) { return a == APP_SETTINGS || !(settings.hidden & (1u << a)); }
+static bool appShown(int a) {
+  if (a >= APP_PKG) return !sdPkgHidden(a - APP_PKG);
+  return a == APP_SETTINGS || !(settings.hidden & (1u << a));
+}
 
+// The icons, in order: the built-in apps, then the installed ones (A-Z) before Settings and About.
 static std::vector<int> homeApps() {
   std::vector<int> out;
-  for (int a : APP_ORDER)
-    if (appShown(a)) out.push_back(a);
+  for (int a : APP_ORDER) {
+    if (a == APP_SETTINGS)
+      for (int k = 0; k < sdPkgTotal(); k++)
+        if (appShown(APP_PKG + k)) out.push_back(APP_PKG + k);
+    if (a == APP_CLUJBUS) continue;  // an optional app now (apps/clujbus): on Home only once installed, as any app
+    if (a != APP_SDAPPS && appShown(a)) out.push_back(a);
+  }
   return out;
+}
+
+// The app on screen as the home screen numbers it: an installed one is APP_PKG + its place.
+static int curAppId() {
+  if (app == APP_SDAPPS) {
+    int k = sdPkgCurrent();
+    if (k >= 0) return APP_PKG + k;
+  }
+  return app;
 }
 
 static HomeLayout homeLayout() {
@@ -3919,9 +3963,11 @@ static void goHome() {
   hourlyDate = 0;
   if (recipeMode == RM_TYPING) recipeMode = RM_LIST;
   gamesLeave();
+  int was = curAppId();
+  sdAppsLeave();  // an installed app is closed, its memory freed
   auto apps = homeApps();
   for (int i = 0; i < (int)apps.size(); i++)
-    if (apps[i] == app) homeFocus = i;
+    if (apps[i] == was) homeFocus = i;
   homeKeepInView();
   for (int a : {APP_WEATHER, APP_CALENDAR, APP_CLAUDE}) fetchFor(a, false);  // the widget and icons use them
   Serial.println("screen: home");
@@ -5362,6 +5408,8 @@ static void drawUpdating() {
 
 // Draws the current app. Photos use the four-grey refresh; the rest are black and white.
 static void render(bool full) {
+  // An installed app's code stays loaded only while it's the app on screen (quick settings over it keep it).
+  if (sdAppLoaded() && ((screen == SCREEN_APP && app != APP_SDAPPS) || screen == SCREEN_HOME || screen == SCREEN_WELCOME)) sdAppsLeave();
   keyboardShown = redrawDue = false;  // drawing the keyboard sets the first again
   canvas->fillScreen(PAPER);
   canvas->setTextColor(INK);
@@ -5409,7 +5457,7 @@ static void render(bool full) {
     case APP_CLAUDE: xSemaphoreTake(dataLock, portMAX_DELAY); drawClaude(); xSemaphoreGive(dataLock); break;
     case APP_BUS: xSemaphoreTake(dataLock, portMAX_DELAY); drawBus(); xSemaphoreGive(dataLock); break;
     case APP_QR: drawQrApp(); break;
-    case APP_CLUJBUS: drawClujBus(); break;  // timetables in flash: no network, no lock
+    case APP_SDAPPS: drawSdApps(); break;
     case APP_CALENDAR: xSemaphoreTake(dataLock, portMAX_DELAY); drawCalendar(); xSemaphoreGive(dataLock); break;
     case APP_NOTES: drawNotes(); break;
     case APP_SETTINGS: drawSettings(); break;
@@ -5606,6 +5654,7 @@ static void logHeap(const char *step) {
 // ---------------------------------------------------------------- sleep
 
 static void deepSleep(bool redraw) {
+  sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
   updMarkGood("deep sleep");  // waking is a restart: it mustn't go back to the old firmware
   booksSync();  // the place in the book, onto the card
   // Persist the latest weather in RTC memory so wakes show it right away.
@@ -6083,11 +6132,15 @@ static void render(bool full);
 
 // The next app shown on the home screen, `step` places on (hidden apps are skipped).
 static int shownApp(int from, int step) {
+  auto seq = homeApps();  // the home screen's order, installed apps included
+  for (int i = 0; i < (int)seq.size(); i++)
+    if (seq[i] == from) return seq[((i + step) % (int)seq.size() + (int)seq.size()) % (int)seq.size()];
+  if (from >= APP_PKG) from = APP_SETTINGS;
   int at = 0;
   while (at < APP_COUNT && APP_ORDER[at] != from) at++;
   for (int i = 0; i < abs(step); i++) {
     do at = (at + (step > 0 ? 1 : -1) + APP_COUNT) % APP_COUNT;
-    while (!appShown(APP_ORDER[at]));
+    while (!appShown(APP_ORDER[at]) || APP_ORDER[at] == APP_SDAPPS);
   }
   return APP_ORDER[at];
 }
@@ -6102,16 +6155,20 @@ static void moveBy(int move) {
   if (app == APP_GAMES) return gamesMove(move);  // as at home: the ring (2048: the tiles)
   if (app == APP_BOOKS) return booksMove(move);  // the pages, or the ring in the library
   if (app == APP_QR && qrCardCount() > 1) return qrStep(move);  // multiple QR cards: previous / next card
-  if (app == APP_CLUJBUS && clujBusMove(move)) return;  // UP / DOWN turn the pages when there are some
+  if (app == APP_SDAPPS && sdAppsMove(move)) return;    // to the app on the card, if it takes them
   if (app == APP_NOTES && noteOpen >= 0 && !notesTyping) {
     noteStep(move);
     render(false);
     return;
   }
-  openApp(shownApp(app, move));
+  openApp(shownApp(curAppId(), move));
 }
 
 static void openApp(int next) {
+  if (next == APP_CLUJBUS) return;  // the built-in ClujBus's slot: empty, the app is installed from Optional apps
+  int pkg = -1;
+  if (next >= APP_PKG) pkg = next - APP_PKG, next = APP_SDAPPS;  // an installed app: in the slot that hosts them
+  if (pkg < 0 || pkg != sdPkgCurrent()) sdAppsLeave();         // the one open is closed first
   tapWait.on = false;
   screen = SCREEN_APP;
   noteOpen = -1;
@@ -6126,8 +6183,8 @@ static void openApp(int next) {
   if (app == APP_GAMES) gamesOpenApp();  // it opens on its launcher (a game left half-played waits there)
   if (app == APP_BOOKS) booksOpenApp();  // the book left open, else the library
   if (app == APP_BUS) busPage = 0;       // it opens on the live times
-  if (app == APP_CLUJBUS) clujBusOpen();  // it opens on the home table
-  Serial.printf("app: %s\n", APP_NAMES[app]);
+  if (app == APP_SDAPPS) sdAppsOpen(pkg);  // checked afresh, all its files, then started
+  Serial.printf("app: %s\n", app == APP_SDAPPS ? sdBarTitle() : APP_NAMES[app]);
   fetchFor(app, false);  // nothing to show yet: ask for it; the screen redraws when it arrives
   photoAt = millis();
   render(false);
@@ -6153,7 +6210,7 @@ static void swipe(int x0, int y0, int dx, int dy) {
   if (app == APP_CALENDAR && calendarSwipe(dx, dy)) return;  // up / down: the agenda's pages
   if (app == APP_BUS && busSwipe(dx, dy)) return;            // up / down: later and earlier buses
   if (app == APP_QR && qrSwipe(dx, dy)) return;              // next / previous QR card
-  if (app == APP_CLUJBUS && clujBusSwipe(dx, dy)) return;    // up / down: the pages
+  if (app == APP_SDAPPS && sdAppsSwipe(dx, dy)) return;      // to the app on the card, if it takes them
   if (app == APP_WEATHER && hourlyDate) return hourlySwipe(dx, dy);  // a day's hours: sideways the next day
   if (app == APP_RECIPES && recipesSwipe(dx, dy)) return;
   if (app == APP_NOTES && notesTyping) return;            // typing: a sloppy tap mustn't change app
@@ -6248,7 +6305,7 @@ static void action() {  // OK, or a tap in the middle of the screen
     else render(true);
     return;
   }
-  if (app == APP_CLUJBUS) return clujBusOk();  // OK: the table again, as of now
+  if (app == APP_SDAPPS) return sdAppsOk();    // to the app on the card; else a full refresh
   if (app == APP_BUS) busPage = 0;  // OK: back to now, and fetch
   readSensors();
   fetchFor(app, true);
@@ -6307,7 +6364,7 @@ static void tap(int x, int y) {
   if (app == APP_QUOTE) return quoteTap(x, y);
   if (app == APP_BUS) return busTap(x, y);
   if (app == APP_QR) return qrTap(x, y);
-  if (app == APP_CLUJBUS) return clujBusTap(x, y);
+  if (app == APP_SDAPPS) return sdAppsTap(x, y);
   if (app == APP_RECIPES) return recipesTap(x, y);
   if (app == APP_GAMES) return gamesTap(x, y);
   if (app == APP_NOTES && notesTyping) return typedNoteTap(x, y);
@@ -6342,7 +6399,6 @@ static void setDemo(bool on) {
   gamesDemo(on);
   busDemo(on);
   qrDemo(on);
-  clujBusDemo(on);
   if (!on) crossplayDemoEnded();
   if (recipeMode == RM_OPEN) recipeMode = RM_LIST;
   quoteReset();
@@ -6668,7 +6724,7 @@ static void devCommands() {
     } else if (line == "qr" || line.startsWith("qr ")) {  // the QR app's cards (qrapp.ino; never prints WiFi passwords)
       qrCommand(line.substring(2));
     } else if (line == "clujbus" || line.startsWith("clujbus ")) {  // the ClujBus app's state and test commands (clujbus.ino)
-      clujBusCommand(line.substring(7));
+      clujBusCommand(line.substring(7));  // clujbus_legacy.ino
     } else if (line.startsWith("fetch ")) {  // fetch now for that app (1 Weather, 2 Calendar, 6 Claude, 13 Bus), as OK in it does
       fetchFor(constrain(line.substring(6).toInt(), 0, APP_COUNT - 1), true);
     } else if (line == "wifi scan") {  // Settings -> WiFi -> Add network: the network task scans
@@ -6681,6 +6737,8 @@ static void devCommands() {
       xSemaphoreGive(dataLock);
       Serial.printf("CAL %d events shown\n", n);
       Serial.print(calStatus());
+    } else if (line == "sdapps" || line.startsWith("sdapps ")) {  // packages on the card: see sdAppsCommand()
+      sdAppsCommand(line);
     } else if (line == "stats") {  // the numbers the fault tests watch
       Serial.printf("stats: up %lu s, reset %d, loop stall %lu ms, stack free loop %u net %u notes %u, heap free %u min %u largest %u, "
                     "psram free %u, tls peak %d lowest block %u, wifi %s, notes %s\n",
@@ -6733,6 +6791,9 @@ static void devCommands() {
     } else if (line == "settings language") {  // Settings, its Language page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_LANGUAGE);
+    } else if (line == "settings apps") {  // Settings, its Home screen apps page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_APPS);
     } else if (line == "settings refresh") {  // Settings, its Background refresh page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_REFRESH);
@@ -7009,7 +7070,7 @@ void setup() {
   settingsLoad();
   setupMode = prefs.getBool("setup_next", false);
   if (setupMode) prefs.remove("setup_next");  // once: a failed start doesn't come back to it
-  if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && !appShown(app))) screen = SCREEN_HOME;
+  if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && (!appShown(app) || app == APP_SDAPPS))) screen = SCREEN_HOME;
   if (cfg::wifiNetworks().empty() && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) screen = SCREEN_WELCOME;
   if (sensorBus) motionBegin();
 
@@ -7050,7 +7111,7 @@ void setup() {
   hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
   busBegin();
   qrBegin();
-  clujBusBegin();
+  sdAppsBegin();  // a package that crashed the board last time is blocked
   photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
   if (!netInited) netBegin();  // before the network task: what both tasks read is loaded once, here
   if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
@@ -7067,8 +7128,8 @@ void setup() {
   d.eraseOnReset = RESET_ERASES;
   d.eraseCount = sizeof(RESET_ERASES) / sizeof(RESET_ERASES[0]);
   if (!setupMode) d.wifiLock = wifiLockForSetup, d.wifiUnlock = wifiUnlockForSetup;
-  d.extraOp = photoStoreOp;  // photo_list, photo_begin... (photostore.h)
-  d.extraInfo = photoStoreInfo;
+  d.extraOp = setupExtraOp;  // photo_list, photo_begin... (photostore.h); app_list, app_begin... (sdinstall.ino)
+  d.extraInfo = setupExtraInfo;
   provCoreInit(d);
   ProvSerialHooks sh;
   sh.after = serialSetupDone;
@@ -7104,7 +7165,14 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t okDownAt, bothDownAt, lastTap;
+  static uint32_t okDownAt, bothDownAt, lastTap, cardCheckAt;
+  // A microSD card put in or taken out: installed apps' icons follow.
+  if (millis() - cardCheckAt > 1000) {
+    cardCheckAt = millis();
+    if (sdAppsPoll() && !setupMode &&
+        (screen == SCREEN_HOME || (screen == SCREEN_APP && (app == APP_SDAPPS || (app == APP_SETTINGS && settingsPage == SP_APPS)))))
+      render(false);
+  }
   static bool wasTouching, okWas, okHeld, bothWas;
   static int shownMinute = -1;
 

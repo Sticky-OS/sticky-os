@@ -1,0 +1,843 @@
+// Installed apps (spike): packages on the board's own flash or on the microSD card.
+//
+// A package is a folder, /littlefs/apps/<id>/ (the board) or /sd/apps/<id>/ (the
+// card), as the release job makes it (src/sdapp/appstore.h says which goes where): manifest.json (id, name, version, api, and the SHA-256 of every file),
+// manifest.sig (the store's ECDSA P-256 signature over manifest.json), app.elf
+// (position-independent code built with the SDK) and the app's data/ files.
+//
+// The board opens only what the store signed: the signature must check against
+// STORE_KEY, and every file must still hash as the manifest says. app.elf is
+// hashed from the very bytes that are then loaded, so a card swapped between
+// the check and the load gains nothing. The code runs from PSRAM (Espressif's
+// elf_loader, src/elf_loader) and reaches the firmware only through the
+// sticky_api table (src/sdapp/sticky_app.h).
+//
+// If the board resets while an app's code is running (a crash, the watchdog),
+// the next boot blocks that app (/littlefs/apps/.blocked) and says so, so a bad
+// app can't keep the board in a crash loop.
+//
+// Each installed app gets its own icon on the home screen (APP_PKG + its index
+// here); while one runs, `app` is APP_SDAPPS, the slot that hosts it.
+
+#include "src/elf_loader/esp_elf.h"
+#include "src/sdapp/sticky_app.h"
+#include "src/sdapp/appstore.h"
+#include <mbedtls/pk.h>
+#include <mbedtls/sha256.h>
+#include <esp_attr.h>
+#include <esp_timer.h>
+#include <esp_vfs_fat.h>
+#include <climits>
+#include <algorithm>
+#include <dirent.h>
+
+// The store's public key: a package opens only if its manifest is signed by the matching private key,
+// which only the app release job's store-signing environment holds (.github/workflows/app-release.yml).
+static const char STORE_KEY[] =
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEx5x/2IOZHv31Ip3EGBw/0j+fB6Iz\n"
+    "jgryNHWMRCbobJrgixaDQqag6a7s1/8Ap7SdrK1D3IOUAK1ZDIoKMt12MQ==\n"
+    "-----END PUBLIC KEY-----\n";
+
+#define APPS_BOARD "/littlefs/apps"
+#define APPS_CARD CARD_ROOT "/apps"
+static const int SDAPPS_MAX = 24;
+static const long APPS_QUOTA = 4L * 1024 * 1024;   // the most apps may take of the board's flash
+static const long APPS_RESERVE = 1L * 1024 * 1024; // left free on the board for notes and photos, always
+static const int SDAPP_STRIP = 0;  // none: an app has the screen below the status bar, as a built-in one
+
+enum SdPkgState { PKG_OK, PKG_CARD_OUT, PKG_UNSIGNED, PKG_BAD_SIG, PKG_CHANGED, PKG_NEWER_API, PKG_BAD, PKG_BLOCKED };
+static const char *const PKG_STATE_TEXT[] = {"Signed by the Sticky OS store", "On the microSD card: put it back in to open it",
+                                             "Not signed: it won't open", "Signature doesn't match: it won't open",
+                                             "Changed since it was signed: it won't open", "Needs a newer Sticky OS",
+                                             "Not a valid package", "Stopped: it crashed the board"};
+
+struct SdPkg {
+  char id[25], name[33], version[17];
+  int api;
+  SdPkgState state;
+  uint8_t where;     // appstore::BOARD or CARD
+  uint8_t *icon;     // 64x64, a bit a pixel (icon.bin), or null: the app's initial
+  bool hidden;       // taken off the home screen (the board's .hidden list, read at the scan)
+  int rowY;          // where its row was drawn, for taps
+};
+static const int ICON_PX = 64;
+static SdPkg *sdPkgs = nullptr;  // SDAPPS_MAX of them, in PSRAM (sdAppsBegin): internal RAM is kept for the network
+static int sdPkgCount = 0;
+
+// The running app.
+static esp_elf_t sdElf;
+static bool sdElfLoaded = false;
+static const sticky_app *sdApp = nullptr;
+static void *sdAppState = nullptr;
+static int sdRunning = -1;  // index into sdPkgs
+static char sdLastId[25] = "";
+static char sdRunId[25] = "";   // the id of the app whose code is loaded (the guard and the log use it, not an index)  // the app last opened, for the home screen's ring and UP / DOWN
+static std::vector<void *> sdAllocs;
+static char sdOpenError[96] = "";
+
+// The crash guard: set while the app's code runs, survives a reset (not a power cut).
+static RTC_NOINIT_ATTR uint32_t sdGuardMagic;
+static RTC_NOINIT_ATTR char sdGuardId[25];
+static const uint32_t SD_GUARD = 0x5DA9917Eu;
+static char sdBlockedNote[64] = "";
+// A hung app (a loop that never returns) doesn't crash: a timer on the other core restarts the board when
+// one call has run SD_HANG_MS, marking it so it's stopped as a crash would be. The app API has no
+// network or long calls, so no app call needs that long.
+static RTC_NOINIT_ATTR uint32_t sdGuardHung;
+static const uint32_t SD_HUNG = 0x4A9A1C0Du, SD_HANG_MS = 10000;
+static volatile uint32_t sdGuardSince;
+static void sdGuardSet() { strlcpy(sdGuardId, sdRunId, sizeof sdGuardId), sdGuardSince = millis(), sdGuardMagic = SD_GUARD; }
+static void sdGuardClear() { sdGuardMagic = 0; }
+static void sdHangCheck(void *) {
+  if (sdGuardMagic != SD_GUARD || millis() - sdGuardSince < SD_HANG_MS) return;
+  sdGuardHung = SD_HUNG;
+  esp_rom_printf("sdapps: %s hung for %u ms: restarting\n", sdGuardId, (unsigned)SD_HANG_MS);
+  esp_restart();
+}
+
+// ---------------------------------------------------------------- where apps are
+
+// stat, not access(): the LittleFS driver has no access(), so on the board it always fails.
+static bool sdExists(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0;
+}
+static bool sdBoardFs() { return LittleFS.totalBytes() > 0; }
+static appstore::Roots sdLists() { return {APPS_BOARD, APPS_CARD, false}; }  // .blocked, .hidden: on the board
+static appstore::Roots sdRoots() { return {APPS_BOARD, APPS_CARD, cardMount()}; }  // cardMount: lets go of a card taken out
+static String sdDir(const SdPkg &p) { return String(p.where == appstore::CARD ? APPS_CARD : APPS_BOARD) + "/" + p.id; }
+static long sdCardFree() {
+  uint64_t t = 0, f = 0;
+  if (!cardMount() || esp_vfs_fat_info(CARD_ROOT, &t, &f) != ESP_OK) return 0;
+  return (long)min<uint64_t>(f, LONG_MAX);
+}
+static appstore::Space sdSpace() {
+  appstore::Space s;
+  s.boardApps = appstore::treeBytes(APPS_BOARD);
+  s.boardQuota = APPS_QUOTA;
+  s.boardFree = sdBoardFs() ? (long)(LittleFS.totalBytes() - LittleFS.usedBytes()) : 0;
+  s.reserve = APPS_RESERVE;
+  s.cardIn = cardMount();
+  s.cardFree = s.cardIn ? sdCardFree() : 0;
+  return s;
+}
+
+// ---------------------------------------------------------------- checks
+
+static bool sdHashFile(const char *path, uint8_t out[32], uint8_t **keep = nullptr, size_t *keepLen = nullptr) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return false;
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (n <= 0 || n > 4 * 1024 * 1024) return fclose(f), false;
+  uint8_t *buf = (uint8_t *)heap_caps_malloc(keep ? n : 4096, MALLOC_CAP_SPIRAM);
+  if (!buf) return fclose(f), false;
+  mbedtls_sha256_context c;
+  mbedtls_sha256_init(&c);
+  mbedtls_sha256_starts(&c, 0);
+  long done = 0;
+  bool ok = true;
+  while (done < n) {
+    size_t want = keep ? n - done : min<long>(4096, n - done);
+    size_t got = fread(keep ? buf + done : buf, 1, want, f);
+    if (got != want) { ok = false; break; }
+    mbedtls_sha256_update(&c, keep ? buf + done : buf, got);
+    done += got;
+  }
+  mbedtls_sha256_finish(&c, out);
+  mbedtls_sha256_free(&c);
+  fclose(f);
+  if (ok && keep) *keep = buf, *keepLen = n;
+  else heap_caps_free(buf);
+  return ok;
+}
+
+static bool sdHexIs(const String &hex, const uint8_t h[32]) {
+  if (hex.length() != 64) return false;
+  char two[3];
+  for (int i = 0; i < 32; i++) {
+    snprintf(two, sizeof two, "%02x", h[i]);
+    if (hex[2 * i] != two[0] || hex[2 * i + 1] != two[1]) return false;
+  }
+  return true;
+}
+
+static String sdReadSmall(const char *path, size_t max) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return String();
+  String s;
+  char buf[256];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0 && s.length() < max) s.concat(buf, n);
+  fclose(f);
+  return s.length() <= max ? s : String();
+}
+
+static bool sdSignatureOk(const String &manifest, const char *sigPath) {
+  uint8_t sig[80];
+  FILE *f = fopen(sigPath, "rb");
+  if (!f) return false;
+  size_t sn = fread(sig, 1, sizeof sig, f);
+  fclose(f);
+  uint8_t h[32];
+  mbedtls_sha256((const uint8_t *)manifest.c_str(), manifest.length(), h, 0);
+  mbedtls_pk_context pk;
+  mbedtls_pk_init(&pk);
+  int r = mbedtls_pk_parse_public_key(&pk, (const uint8_t *)STORE_KEY, sizeof STORE_KEY);
+  if (!r) r = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, h, sizeof h, sig, sn);
+  mbedtls_pk_free(&pk);
+  return r == 0;
+}
+
+// The manifest's "files": {"name": "sha256", ...}, in order.
+static std::vector<std::pair<String, String>> sdManifestFiles(const String &m) {
+  std::vector<std::pair<String, String>> out;
+  int at = m.indexOf("\"files\"");
+  if (at < 0 || (at = m.indexOf('{', at)) < 0) return out;
+  int end = m.indexOf('}', at);
+  while (end > 0) {
+    int k0 = m.indexOf('"', at + 1);
+    if (k0 < 0 || k0 > end) break;
+    int k1 = m.indexOf('"', k0 + 1), v0 = m.indexOf('"', k1 + 1), v1 = m.indexOf('"', v0 + 1);
+    if (k1 < 0 || v0 < 0 || v1 < 0 || v1 > end) break;
+    out.push_back({m.substring(k0 + 1, k1), m.substring(v0 + 1, v1)});
+    at = v1;
+  }
+  return out;
+}
+
+static bool sdSafeName(const String &n) {
+  return n.length() && n.length() < 64 && n[0] != '/' && n.indexOf("..") < 0 && n.indexOf('\\') < 0;
+}
+
+static bool sdBlocked(const char *id) { return appstore::listHas(sdLists(), ".blocked", id); }
+
+// Check one package folder (p.id, p.where set): fills the rest of p. deep: every file's SHA-256
+// too, and, for an app about to open, app.elf's bytes, hashed as they're read. Not deep (the
+// home screen's list): the manifest's signature, and the icon's hash.
+static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen = nullptr) {
+  if (p.icon) heap_caps_free(p.icon), p.icon = nullptr;
+  strlcpy(p.name, p.id, sizeof p.name);
+  p.version[0] = 0, p.api = 0;
+  String dir = sdDir(p);
+  String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
+  if (!m.length()) return void(p.state = PKG_BAD);
+  strlcpy(p.name, jsonString(m, "name").c_str(), sizeof p.name);
+  strlcpy(p.version, jsonString(m, "version").c_str(), sizeof p.version);
+  p.api = jsonInt(m, "api");
+  String sig = dir + "/manifest.sig";
+  if (!sdExists(sig.c_str())) return void(p.state = PKG_UNSIGNED);
+  if (!sdSignatureOk(m, sig.c_str())) return void(p.state = PKG_BAD_SIG);
+  if (jsonString(m, "id") != p.id) return void(p.state = PKG_BAD);  // a signed package copied under another name
+  bool sawElf = false;
+  for (auto &f : sdManifestFiles(m)) {
+    if (!sdSafeName(f.first)) return void(p.state = PKG_BAD);
+    bool isElf = f.first == "app.elf", isIcon = f.first == "icon.bin";
+    sawElf |= isElf;
+    if (!deep && !isIcon) continue;
+    uint8_t h[32], *bytes = nullptr;
+    size_t n = 0;
+    bool keep = (isElf && elf) || isIcon;
+    if (!sdHashFile((dir + "/" + f.first).c_str(), h, keep ? &bytes : nullptr, keep ? &n : nullptr) || !sdHexIs(f.second, h)) {
+      if (bytes) heap_caps_free(bytes);
+      if (isIcon && !deep) continue;  // a bad icon: the initial instead (opening it checks it all)
+      return void(p.state = PKG_CHANGED);
+    }
+    if (isElf && elf) *elf = bytes, *elfLen = n;
+    else if (isIcon && n == ICON_PX * ICON_PX / 8 && !p.icon) p.icon = bytes;
+    else if (bytes) heap_caps_free(bytes);
+  }
+  if (p.api < 1 || p.api > STICKY_API_VERSION) p.state = PKG_NEWER_API;
+  else if (sdBlocked(p.id)) p.state = PKG_BLOCKED;
+  else p.state = sawElf ? PKG_OK : PKG_BAD;
+  if (p.state != PKG_OK && elf && *elf) heap_caps_free(*elf), *elf = nullptr;
+}
+
+static unsigned sdScanSerial = 0;  // goes up at every scan: indices into sdPkgs from before are stale
+static bool sdScanSettling = false;  // the card was still going in at the last scan: look again
+static unsigned sdScanCard = 0;  // cardGeneration() at the last scan
+static bool sdScanCardIn = false;  // the card was mounted at the last scan
+static bool sdScanSlot = false;    // a card was in the slot at the last scan (mounted or not: one it can't read stays unread)
+
+// Both places, as appstore::scan finds them, sorted by name; the card's apps are
+// remembered on the board, so their icons stay (Card out) while it's out.
+// The icons of the apps on the card, kept on the board (<board>/.icons/<id>.bin, 512 bytes each, from
+// a checked package), so a card-out app keeps its icon. Written only when it changed.
+static const int ICON_BYTES = ICON_PX * ICON_PX / 8;
+static String sdIconCopy(const char *id) { return String(APPS_BOARD "/.icons/") + id + ".bin"; }
+static void sdIconKeep(const SdPkg &p) {
+  if (!p.icon || !sdBoardFs()) return;
+  String path = sdIconCopy(p.id);
+  uint8_t old[ICON_BYTES];
+  FILE *f = fopen(path.c_str(), "rb");
+  bool same = f && fread(old, 1, ICON_BYTES, f) == (size_t)ICON_BYTES && !memcmp(old, p.icon, ICON_BYTES);
+  if (f) fclose(f);
+  if (same) return;
+  mkdir(APPS_BOARD "/.icons", 0777);
+  if ((f = fopen(path.c_str(), "wb"))) fwrite(p.icon, 1, ICON_BYTES, f), fclose(f);
+}
+static uint8_t *sdIconKept(const char *id) {
+  FILE *f = fopen(sdIconCopy(id).c_str(), "rb");
+  if (!f) return nullptr;
+  uint8_t *b = (uint8_t *)heap_caps_malloc(ICON_BYTES, MALLOC_CAP_SPIRAM);
+  if (b && fread(b, 1, ICON_BYTES, f) != (size_t)ICON_BYTES) heap_caps_free(b), b = nullptr;
+  fclose(f);
+  return b;
+}
+// With the card in: drop the kept icons of apps no longer on it.
+static void sdIconsTidy(const std::vector<std::pair<std::string, std::string>> &onCard) {
+  DIR *d = opendir(APPS_BOARD "/.icons");
+  if (!d) return;
+  std::vector<std::string> gone;
+  while (struct dirent *e = readdir(d)) {
+    std::string n = e->d_name;
+    if (n.size() < 5 || n.compare(n.size() - 4, 4, ".bin")) continue;
+    std::string id = n.substr(0, n.size() - 4);
+    if (std::none_of(onCard.begin(), onCard.end(), [&](const std::pair<std::string, std::string> &a) { return a.first == id; })) gone.push_back(n);
+  }
+  closedir(d);
+  for (auto &n : gone) remove((String(APPS_BOARD "/.icons/") + n.c_str()).c_str());
+}
+
+static void sdScan() {
+  if (!sdPkgs) return;
+  for (int i = 0; i < sdPkgCount; i++)
+    if (sdPkgs[i].icon) heap_caps_free(sdPkgs[i].icon), sdPkgs[i].icon = nullptr;
+  sdPkgCount = 0, sdRunning = -1;
+  sdScanSerial++;
+  appstore::Roots r = sdRoots();
+  sdScanCardIn = r.cardIn, sdScanSlot = cardIn(), sdScanCard = cardGeneration(), sdScanSettling = cardSettling();
+  if (!sdBoardFs() && !r.cardIn) {
+    if (sdApp || sdElfLoaded) sdAppClose();
+    return;
+  }
+  std::vector<std::pair<std::string, std::string>> onCard;
+  for (auto &f : appstore::scan(r)) {
+    if (sdPkgCount >= SDAPPS_MAX) break;
+    SdPkg &p = sdPkgs[sdPkgCount++];
+    memset(&p, 0, sizeof p);
+    strlcpy(p.id, f.id.c_str(), sizeof p.id);
+    p.where = f.where;
+    if (!f.present) {
+      strlcpy(p.name, f.name.c_str(), sizeof p.name);
+      p.state = PKG_CARD_OUT;
+      p.icon = sdIconKept(p.id);
+      p.hidden = appstore::listHas(r, ".hidden", p.id);
+      continue;
+    }
+    sdCheck(p, false);
+    p.hidden = appstore::listHas(r, ".hidden", p.id);
+    if (p.where == appstore::CARD) onCard.push_back({p.id, p.name}), sdIconKeep(p);
+  }
+  if (r.cardIn && sdBoardFs()) appstore::saveCardRecord(r, onCard), sdIconsTidy(onCard);
+  std::sort(sdPkgs, sdPkgs + sdPkgCount, [](const SdPkg &a, const SdPkg &b) { return strcasecmp(a.name, b.name) < 0; });
+  for (int i = 0; sdRunId[0] && i < sdPkgCount; i++)
+    if (!strcmp(sdPkgs[i].id, sdRunId)) sdRunning = i;
+  if (sdRunning < 0 && (sdApp || sdElfLoaded)) sdAppClose();  // the running app is gone (removed, its card out): unload it
+}
+
+static int sdFind(const char *id) {
+  for (int i = 0; i < sdPkgCount; i++)
+    if (!strcmp(sdPkgs[i].id, id)) return i;
+  return -1;
+}
+
+// For the home screen and Settings (sticky-os.ino).
+static int sdPkgTotal() { return sdPkgCount; }
+static const char *sdPkgName(int k) { return k >= 0 && k < sdPkgCount ? sdPkgs[k].name : "?"; }
+static bool sdPkgHidden(int k) { return k < 0 || k >= sdPkgCount || sdPkgs[k].hidden; }  // no file read: it's drawn often
+static void sdPkgSetHidden(int k, bool hidden) {
+  if (k < 0 || k >= sdPkgCount) return;
+  if (appstore::listSet(sdLists(), ".hidden", sdPkgs[k].id, hidden)) sdPkgs[k].hidden = hidden;
+  Serial.printf("settings: %s %s\n", sdPkgs[k].id, hidden ? "hidden" : "shown");
+}
+static bool sdPkgOnCard(int k) { return k >= 0 && k < sdPkgCount && sdPkgs[k].where == appstore::CARD; }
+static int sdPkgState(int k) { return k >= 0 && k < sdPkgCount ? sdPkgs[k].state : PKG_BAD; }
+// The state in the board's language (PKG_STATE_TEXT: the log and the setup app).
+static const char *sdStateT(int st) {
+  static const StrId IDS[] = {S_SDAPPS_ST_OK, S_SDAPPS_ST_CARD_OUT, S_SDAPPS_ST_UNSIGNED, S_SDAPPS_ST_BAD_SIG,
+                              S_SDAPPS_ST_CHANGED, S_SDAPPS_ST_NEWER_API, S_SDAPPS_ST_BAD, S_SDAPPS_ST_BLOCKED};
+  return T(IDS[st]);
+}
+static const char *sdPkgStateText(int k) { return sdStateT(sdPkgState(k)); }
+// An installed app that takes over a built-in one: the clujbus package replaces the built-in ClujBus on Home.
+static bool sdPkgInstalled(const char *id) { return sdFind(id) >= 0; }
+static bool sdPkgCardOut(int k) { return sdPkgState(k) == PKG_CARD_OUT; }
+static int sdPkgCurrent() { return sdLastId[0] ? sdFind(sdLastId) : -1; }  // the one open, or last opened
+
+// ---------------------------------------------------------------- the API the apps get
+
+static const GFXfont *sdFont(int f) {
+  switch (f) {
+    case STICKY_FONT_SMALL: return &FreeSans9pt7b;
+    case STICKY_FONT_BOLD: return &FreeSansBold12pt7b;
+    case STICKY_FONT_TITLE: return &FreeSansBold18pt7b;
+    case STICKY_FONT_LARGE: return &FreeSans18pt7b;
+    case STICKY_FONT_SMALL_BOLD: return &FreeSansBold9pt7b;
+    default: return &FreeSans12pt7b;
+  }
+}
+static uint16_t sdInk(int c) { return c == STICKY_PAPER ? PAPER : INK; }
+static int sdTop() { return BODY_Y + SDAPP_STRIP; }
+
+static void apiFillRect(int x, int y, int w, int h, int c) { canvas->fillRect(x, max(y, sdTop()), w, h - max(0, sdTop() - y), sdInk(c)); }
+static void apiRect(int x, int y, int w, int h, int c) { canvas->drawRect(x, y, w, h, sdInk(c)); }
+static void apiRoundRect(int x, int y, int w, int h, int r, int c, int filled) {
+  if (filled) canvas->fillRoundRect(x, y, w, h, r, sdInk(c));
+  else canvas->drawRoundRect(x, y, w, h, r, sdInk(c));
+}
+static void apiLine(int x0, int y0, int x1, int y1, int c) { canvas->drawLine(x0, y0, x1, y1, sdInk(c)); }
+static void apiCircle(int cx, int cy, int r, int c, int filled) {
+  if (filled) canvas->fillCircle(cx, cy, r, sdInk(c));
+  else canvas->drawCircle(cx, cy, r, sdInk(c));
+}
+static void apiText(int x, int y, int f, int c, const char *s) {
+  canvas->setTextColor(sdInk(c));
+  text(x, y, sdFont(f), s ? s : "");
+  canvas->setTextColor(INK);
+}
+static int apiTextWidth(int f, const char *s) { return textW(sdFont(f), s ? s : ""); }
+static uint32_t apiMillis() { return millis(); }
+static int apiLocalTime(int *h, int *m, int *s, int *wd) {
+  time_t now = time(nullptr);
+  if (now < 1700000000) return 0;
+  struct tm t;
+  localtime_r(&now, &t);
+  if (h) *h = t.tm_hour;
+  if (m) *m = t.tm_min;
+  if (s) *s = t.tm_sec;
+  if (wd) *wd = t.tm_wday;
+  return 1;
+}
+static void apiLog(const char *line) { Serial.printf("sdapp %s: %s\n", sdRunId[0] ? sdRunId : "?", line ? line : ""); }
+static volatile bool sdWantDraw = false;
+static void apiRedraw() { sdWantDraw = true, redrawSoon(); }
+static void *apiAlloc(uint32_t n) {
+  if (n > 2 * 1024 * 1024) return nullptr;
+  void *p = heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM);
+  if (p) sdAllocs.push_back(p);
+  return p;
+}
+static void apiFree(void *p) {
+  auto it = std::find(sdAllocs.begin(), sdAllocs.end(), p);
+  if (it == sdAllocs.end()) return;  // not the app's: ignored
+  sdAllocs.erase(it);
+  heap_caps_free(p);
+}
+static int apiFormat(char *buf, uint32_t n, const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int r = vsnprintf(buf, n, fmt, ap);
+  va_end(ap);
+  return r;
+}
+static int apiReadFile(const char *name, uint32_t off, void *buf, uint32_t n) {
+  if (sdRunning < 0 || !name || !sdSafeName(name)) return -1;
+  String path = sdDir(sdPkgs[sdRunning]) + "/" + name;
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) return -1;
+  int got = fseek(f, off, SEEK_SET) == 0 ? (int)fread(buf, 1, n, f) : -1;
+  fclose(f);
+  return got;
+}
+
+// ---- v2
+
+static int64_t apiUtc() { return timeKnown() ? (int64_t)time(nullptr) : 0; }
+static const char *apiLanguage() { return LANGS[i18nLang()].code; }
+static void apiTriangle(int x0, int y0, int x1, int y1, int x2, int y2, int c, int filled) {
+  if (filled) canvas->fillTriangle(x0, y0, x1, y1, x2, y2, sdInk(c));
+  else canvas->drawTriangle(x0, y0, x1, y1, x2, y2, sdInk(c));
+}
+static void apiThickLine(int x0, int y0, int x1, int y1, int t, int c) { thickLine(x0, y0, x1, y1, constrain(t, 1, 12), sdInk(c)); }
+
+// An app's settings live with it, <its folder>/.state/<key>, not in NVS: the board's NVS (20 KB)
+// holds its own settings and the WiFi, and an app filling it would break those; in its folder
+// each app has only its own, and removing the package removes its settings with it.
+// (.state is not in the manifest, so it is never part of the signed files.)
+static bool sdKeyOk(const char *k) {
+  int n = 0;
+  for (; k && k[n]; n++)
+    if (!((k[n] >= 'a' && k[n] <= 'z') || (k[n] >= '0' && k[n] <= '9') || k[n] == '_')) return false;
+  return n >= 1 && n <= 24;
+}
+static int apiLoad(const char *key, void *buf, uint32_t n) {
+  if (sdRunning < 0 || !sdKeyOk(key) || !buf) return -1;
+  String path = sdDir(sdPkgs[sdRunning]) + "/.state/" + key;
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) return -1;
+  int got = (int)fread(buf, 1, min<uint32_t>(n, 1024), f);
+  fclose(f);
+  return got;
+}
+static int apiSave(const char *key, const void *buf, uint32_t n) {
+  if (sdRunning < 0 || !sdKeyOk(key) || (!buf && n) || n > 1024) return -1;
+  if (sdPkgs[sdRunning].where == appstore::CARD && !cardMount()) return -1;
+  char dir[96], path[128], tmp[132];
+  snprintf(dir, sizeof dir, "%s/.state", sdDir(sdPkgs[sdRunning]).c_str());
+  mkdir(dir, 0777);
+  snprintf(path, sizeof path, "%s/%s", dir, key);
+  snprintf(tmp, sizeof tmp, "%s.new", path);
+  FILE *f = fopen(tmp, "wb");
+  if (!f) return -1;
+  bool ok = fwrite(buf, 1, n, f) == n;
+  ok = fclose(f) == 0 && ok;
+  if (ok) remove(path), ok = rename(tmp, path) == 0;  // FAT: rename doesn't replace
+  if (!ok) remove(tmp);
+  return ok ? 0 : -1;
+}
+
+static Keyboard sdKb;
+static bool sdTyping = false;  // the keyboard is up, for the app
+static void apiTextInput(const char *title, const char *hint, const char *initial, int maxLen, int flags) {
+  if (sdRunning < 0) return;
+  keyboardBegin(sdKb, initial ? initial : "", title ? title : "", hint ? hint : "", constrain(maxLen, 1, 200));
+  if (flags & STICKY_INPUT_PLAIN) sdKb.plain = true, sdKb.shift = 0;
+  sdTyping = true;
+  sdWantDraw = true;
+}
+
+static sticky_api sdApi;
+static void sdApiFill() {
+  sdApi = sticky_api{STICKY_API_VERSION, sizeof(sticky_api), (int16_t)W, (int16_t)H, (int16_t)sdTop(),
+                     apiFillRect, apiRect, apiRoundRect, apiLine, apiCircle, apiText, apiTextWidth,
+                     apiMillis, apiLocalTime, apiLog, apiRedraw, apiAlloc, apiFree, apiFormat, apiReadFile,
+                     apiUtc, apiLanguage, apiTriangle, apiThickLine, apiLoad, apiSave, apiTextInput};
+}
+
+// ---------------------------------------------------------------- open and close
+
+static void sdAppClose() {
+  if (sdApp && sdApp->close) {
+    sdGuardSet();
+    sdApp->close(sdAppState, &sdApi);
+    sdGuardClear();
+  }
+  for (void *p : sdAllocs) heap_caps_free(p);
+  sdAllocs.clear();
+  if (sdElfLoaded) esp_elf_deinit(&sdElf);
+  if (sdRunId[0] && (sdApp || sdElfLoaded)) Serial.printf("sdapps: closed %s\n", sdRunId);
+  sdElfLoaded = false, sdApp = nullptr, sdAppState = nullptr, sdRunning = -1, sdTyping = false, sdRunId[0] = 0;
+}
+
+// An event for the running app (v2 apps; a v1 app has none): SD_TOOK when it took it,
+// SD_DREW when the screen was drawn for it (so the caller doesn't draw it again).
+enum { SD_TOOK = 1, SD_DREW = 2 };
+static int sdSendEv(int type, int a, int b, const char *text) {
+  if (sdRunning < 0 || !sdApp || sdApp->size < offsetof(sticky_app, event) + sizeof(sdApp->event) || !sdApp->event) return 0;
+  sticky_event e = {type, a, b, text};
+  sdApiFill();
+  sdGuardSet();
+  int r = sdApp->event(sdAppState, &sdApi, &e);
+  sdGuardClear();
+  int out = (r & STICKY_HANDLED) ? SD_TOOK : 0;
+  if ((r & STICKY_REDRAW) == STICKY_REDRAW || sdWantDraw) sdWantDraw = false, render(false), out |= SD_DREW;
+  return out;
+}
+static bool sdSend(int type, int a, int b, const char *text) { return sdSendEv(type, a, b, text) & SD_TOOK; }
+
+// The keyboard's answer: a key (redraw once the typing pauses), Cancel or Done (to the app).
+static void sdTypeResult(int r) {
+  if (r == KB_CHANGED) return redrawSoon();
+  if (r != KB_DONE && r != KB_CANCEL) return;
+  sdTyping = false;
+  String text = sdKb.text;
+  if (!sdSendEv(STICKY_EV_TEXT, r == KB_DONE, 0, text.c_str())) render(false);  // neither took nor drew: the app's screen again
+}
+
+// The buttons and swipes, from sticky-os.ino: true when the app took them.
+static bool sdAppsMove(int move) {
+  if (sdRunning < 0) return false;
+  if (sdTyping) return true;
+  return sdSend(STICKY_EV_MOVE, move > 0 ? 1 : -1, 0, nullptr);
+}
+static bool sdAppsSwipe(int dx, int dy) {
+  if (sdRunning < 0) return false;
+  if (sdTyping) return true;  // typing: a sloppy swipe mustn't change app
+  return sdSend(STICKY_EV_SWIPE, dx, dy, nullptr);
+}
+static void sdAppsOk() {
+  if (sdTyping) return sdTypeResult(KB_DONE);  // OK: Done
+  int r = sdSendEv(STICKY_EV_OK, 0, 0, nullptr);
+  if (!(r & SD_TOOK) && !(r & SD_DREW)) render(true);  // not the app's: OK's full refresh, once
+}
+
+static bool sdAppOpen(int i) {
+  sdAppClose();
+  sdOpenError[0] = 0;
+  uint32_t t0 = millis();
+  size_t before = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), beforeInt = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  uint8_t *elf = nullptr;
+  size_t elfLen = 0;
+  SdPkg p;
+  memset(&p, 0, sizeof p);
+  strlcpy(p.id, sdPkgs[i].id, sizeof p.id);
+  strlcpy(sdLastId, p.id, sizeof sdLastId);
+  p.where = sdPkgs[i].where, p.rowY = sdPkgs[i].rowY;
+  if (sdPkgs[i].state == PKG_CARD_OUT && !cardMount()) p = sdPkgs[i];
+  else {
+    if (sdPkgs[i].icon) heap_caps_free(sdPkgs[i].icon), sdPkgs[i].icon = nullptr;
+    sdCheck(p, true, &elf, &elfLen);  // all of it, now: the files may have changed since the list
+    sdPkgs[i] = p;
+  }
+  if (p.state != PKG_OK || !elf) {
+    if (elf) heap_caps_free(elf);
+    snprintf(sdOpenError, sizeof sdOpenError, "%s: %s", p.name, sdStateT(p.state));
+    Serial.printf("sdapps: refused %s (%s)\n", p.id, PKG_STATE_TEXT[p.state]);
+    return false;
+  }
+  uint32_t tCheck = millis() - t0;
+  sdRunning = i;
+  strlcpy(sdRunId, p.id, sizeof sdRunId);
+  sdApiFill();
+  sdGuardSet();
+  esp_elf_init(&sdElf);
+  int r = esp_elf_relocate(&sdElf, elf, elfLen);
+  heap_caps_free(elf);
+  const sticky_app *desc = nullptr;
+  if (r == 0) {
+    sdElfLoaded = true;
+    char *argv[1] = {(char *)&desc};
+    r = esp_elf_request(&sdElf, 0, 1, argv);
+  }
+  if (r != 0 || !desc || desc->api < 1 || desc->api > STICKY_API_VERSION || desc->size < offsetof(sticky_app, event) || !desc->draw) {
+    sdGuardClear();
+    snprintf(sdOpenError, sizeof sdOpenError, "%s couldn't start (%d)", p.name, r);
+    Serial.printf("sdapps: %s didn't load: %d\n", p.id, r);
+    if (sdElfLoaded) esp_elf_deinit(&sdElf);
+    sdElfLoaded = false, sdRunning = -1, sdRunId[0] = 0;
+    return false;
+  }
+  sdApp = desc;
+  sdAppState = sdApp->open ? sdApp->open(&sdApi) : nullptr;
+  sdGuardClear();
+  Serial.printf("sdapps: opened %s %s in %u ms (checks %u ms): PSRAM %d B, internal %d B in use\n", p.id, p.version,
+                (unsigned)(millis() - t0), (unsigned)tCheck, (int)(before - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+                (int)(beforeInt - heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
+  return true;
+}
+
+// ---------------------------------------------------------------- the app's screens
+
+static void sdAppsBegin() {
+  if (sdGuardMagic == SD_GUARD) {
+    sdGuardId[sizeof sdGuardId - 1] = 0;
+    esp_reset_reason_t why = esp_reset_reason();
+    bool hung = why == ESP_RST_SW && sdGuardHung == SD_HUNG;
+    if (why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT || hung) {
+      strlcpy(sdBlockedNote, sdGuardId, sizeof sdBlockedNote);  // the id; the screen says it in the board's language
+      Serial.printf("sdapps: %s crashed the board and was stopped\n", sdGuardId);
+      appstore::listSet(sdLists(), ".blocked", sdGuardId, true);
+    }
+  }
+  sdGuardClear();
+  sdGuardHung = 0;
+  static esp_timer_handle_t hangTimer;
+  if (!hangTimer) {
+    esp_timer_create_args_t a = {};
+    a.callback = sdHangCheck, a.name = "sdhang";
+    if (esp_timer_create(&a, &hangTimer) == ESP_OK) esp_timer_start_periodic(hangTimer, 1000000);
+  }
+  if (!sdPkgs) sdPkgs = (SdPkg *)heap_caps_calloc(SDAPPS_MAX, sizeof(SdPkg), MALLOC_CAP_SPIRAM);
+  mkdir(APPS_BOARD, 0777);
+  sdScan();  // the home screen's icons
+}
+
+// Opening the host slot: package k (its icon on the home screen), or, with none, the list.
+static void sdAppsOpen(int k) {
+  if (k < 0) {
+    if (sdRunning < 0) sdScan();
+    return;
+  }
+  if (k >= sdPkgCount) return;
+  if (sdRunning == k && sdApp) return;  // already open: as it was
+  sdAppOpen(k);
+}
+
+// Leaving the app for another or for home: it's closed, its memory freed.
+static void sdAppsLeave() {
+  if (sdApp || sdElfLoaded) sdAppClose();
+}
+static bool sdAppLoaded() { return sdApp || sdElfLoaded; }
+
+// A card put in or taken out: the icons follow (sticky-os.ino's loop, about once a second).
+static bool sdAppsPoll() {
+  bool in = cardIn();
+  if (in == sdScanSlot && !sdScanSettling && (!sdScanCardIn || cardGeneration() == sdScanCard)) return false;
+  if (sdRunning >= 0 && sdPkgs[sdRunning].where == appstore::CARD && !in) {
+    Serial.printf("sdapps: the card came out under %s: closed\n", sdRunId);
+    sdAppClose();
+  }
+  cardMount();  // out: unmounts it, so the next card mounts afresh; in: mounts it
+  sdScan();
+  Serial.printf("sdapps: card %s: %d app(s)\n", cardIn() ? "in" : "out", sdPkgCount);
+  return true;
+}
+
+// A package's icon: its icon.bin, else its initial; a card-out one gets a small card at the corner.
+static void sdPkgIcon(int k, int cx, int cy, int s) {
+  if (k < 0 || k >= sdPkgCount) return;
+  SdPkg &p = sdPkgs[k];
+  if (p.icon && s >= 48) canvas->drawBitmap(cx - ICON_PX / 2, cy - ICON_PX / 2, p.icon, ICON_PX, ICON_PX, INK);
+  else if (p.icon) {  // a list row's 32 x 32: half size, a pixel inked when any of its four is
+    const int h = ICON_PX / 2;
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < h; x++) {
+        bool ink = false;
+        for (int d = 0; d < 4 && !ink; d++) {
+          int px = x * 2 + (d & 1), py = y * 2 + (d >> 1);
+          ink = p.icon[py * (ICON_PX / 8) + px / 8] & (0x80 >> (px & 7));
+        }
+        if (ink) canvas->drawPixel(cx - h / 2 + x, cy - h / 2 + y, INK);
+      }
+  } else {
+    char ini[8] = "";
+    int n = 1;
+    unsigned char c0 = (unsigned char)p.name[0];
+    if (c0 >= 0xC0) n = c0 >= 0xF0 ? 4 : c0 >= 0xE0 ? 3 : 2;  // a whole UTF-8 letter
+    memcpy(ini, p.name, min<int>(n, strlen(p.name)));
+    if (ini[0] >= 'a' && ini[0] <= 'z') ini[0] -= 32;
+    const GFXfont *f = s >= 48 ? &FreeSansBold24pt7b : &FreeSansBold12pt7b;
+    textCentre(cx, cy + (s >= 48 ? 17 : 9), f, ini);
+  }
+  if (p.state == PKG_CARD_OUT) {  // a little card, crossed: put it back in
+    int w = s / 3, h = s * 2 / 5, x = cx + s / 2 - w + 4, y = cy + s / 2 - h + 4;
+    canvas->fillRect(x - 3, y - 3, w + 6, h + 6, PAPER);
+    canvas->drawRect(x, y, w, h, INK);
+    canvas->drawRect(x + 1, y + 1, w - 2, h - 2, INK);
+    canvas->drawLine(x, y + h - 1, x + w - 1, y, INK);
+    canvas->drawLine(x + 1, y + h - 1, x + w - 1, y + 1, INK);
+  }
+}
+
+static const char *sdBarTitle() { return sdRunning >= 0 ? sdPkgs[sdRunning].name : sdLastId[0] && sdFind(sdLastId) >= 0 ? sdPkgs[sdFind(sdLastId)].name : "Apps"; }
+
+static void sdAppsIcon(int cx, int cy, int s, int t) {
+  // A microSD card: a tall card with its top-right corner cut, contacts at the top.
+  int w = s * 56 / 100, h = s * 74 / 100, x = cx - w / 2, y = cy - h / 2, cut = w / 3;
+  for (int k = 0; k < t; k++) {
+    canvas->drawLine(x + k, y + h - 1, x + k, y + k, INK);                         // left
+    canvas->drawLine(x + k, y + k, x + w - cut, y + k, INK);                        // top
+    canvas->drawLine(x + w - cut, y + k, x + w - 1 - k, y + cut, INK);              // the cut
+    canvas->drawLine(x + w - 1 - k, y + cut, x + w - 1 - k, y + h - 1, INK);        // right
+    canvas->drawLine(x, y + h - 1 - k, x + w - 1, y + h - 1 - k, INK);              // bottom
+  }
+  int cw = max(2, w / 9), gap = (w - cut - 2 * t - 3 * cw) / 4;
+  for (int i = 0; i < 3; i++) canvas->fillRect(x + t + gap + i * (cw + gap), y + t + h / 10, cw, h / 5, INK);
+  textCentre(cx, y + h * 3 / 4, &FreeSansBold9pt7b, "SD");
+}
+
+static void drawSdApps() {
+  if (sdRunning >= 0 && sdApp && sdTyping) return keyboardDraw(sdKb, BODY_Y + 4);
+  if (sdRunning >= 0 && sdApp) {
+    sdApiFill();
+    sdGuardSet();
+    sdApp->draw(sdAppState, &sdApi);
+    sdGuardClear();
+    canvas->setTextColor(INK);
+    return;
+  }
+  // Nothing loaded but the app is fine (just installed or moved, back from quick settings): open it again.
+  int k = sdPkgCurrent();
+  if (k >= 0 && sdPkgs[k].state == PKG_OK && !sdOpenError[0] && sdAppOpen(k)) return drawSdApps();
+  // It didn't open: why, and what to do.
+  int y = BODY_Y + (H - BODY_Y) / 3;
+  if (k >= 0) {
+    textCentre(W / 2, y, &FreeSansBold18pt7b, sdPkgs[k].name);
+    const char *why = sdOpenError[0] ? strchr(sdOpenError, ':') ? strchr(sdOpenError, ':') + 2 : sdOpenError : sdStateT(sdPkgs[k].state);
+    if (sdPkgs[k].state == PKG_CARD_OUT) why = T(S_SDAPPS_CARD_OUT);
+    int ly = y + 50;
+    for (const String &l : wrapped(&FreeSans12pt7b, why, W - 40)) textCentre(W / 2, ly, &FreeSans12pt7b, l.c_str()), ly += 30;
+    if (sdPkgs[k].state == PKG_BLOCKED) textCentre(W / 2, ly + 10, &FreeSans9pt7b, T(S_SDAPPS_BLOCKED_HINT));
+  } else {
+    textCentre(W / 2, y, &FreeSans12pt7b, sdOpenError[0] ? sdOpenError : "No app here");
+  }
+  if (sdBlockedNote[0]) {
+    char note[96];
+    snprintf(note, sizeof note, T(S_SDAPPS_CRASHED), sdBlockedNote);
+    textCentre(W / 2, H - 40, &FreeSans9pt7b, note);
+  }
+}
+
+static void sdAppsTap(int x, int y) {
+  if (sdRunning >= 0 && sdApp && sdTyping) return sdTypeResult(keyboardTap(sdKb, x, y));
+  if (sdRunning >= 0 && sdApp) {
+    int again = 0;
+    if (sdApp->tap) {
+      sdGuardSet();
+      again = sdApp->tap(sdAppState, &sdApi, x, y);
+      sdGuardClear();
+    }
+    if (again || sdWantDraw) sdWantDraw = false, render(false);
+    return;
+  }
+  int k = sdPkgCurrent();  // not open: a tap tries again (the card may be back)
+  if (k >= 0) sdAppsPoll(), k = sdPkgCurrent();
+  if (k >= 0) sdAppOpen(k), render(false);
+}
+
+// Settings > Home screen apps: let every blocked app open again.
+static void sdUnblockAll() {
+  appstore::listClear(sdLists(), ".blocked");
+  sdBlockedNote[0] = 0;
+  sdScan();
+}
+static bool sdAnyBlocked() {
+  for (int i = 0; i < sdPkgCount; i++)
+    if (sdPkgs[i].state == PKG_BLOCKED) return true;
+  return false;
+}
+static String sdStorageLine() {
+  char v[96];
+  snprintf(v, sizeof v, T(S_SDAPPS_STORAGE), (int)(appstore::treeBytes(APPS_BOARD) / 1024), (int)(APPS_QUOTA / 1024));
+  return v;
+}
+
+// Serial: "sdapps" lists, "sdapps open <id>", "sdapps close", "sdapps unblock", "sdapps crash".
+static void sdAppsCommand(const String &line) {
+  String arg = line.substring(6);
+  arg.trim();
+  if (arg.startsWith("open ")) {
+    String id = arg.substring(5);
+    sdScan();
+    for (int i = 0; i < sdPkgCount; i++)
+      if (id == sdPkgs[i].id) {
+        return openApp(APP_PKG + i);
+      }
+    Serial.printf("sdapps: no %s installed\n", id.c_str());
+    return;
+  }
+  if (arg == "close") {
+    sdAppClose();
+    if (screen == SCREEN_APP && app == APP_SDAPPS) goHome();
+    return;
+  }
+  if (arg == "unblock") {
+    sdUnblockAll();
+    Serial.println("sdapps: block list cleared");
+    return;
+  }
+  if (arg == "hang") {  // test the hang check: a guarded call that never returns
+    if (sdRunning < 0) return void(Serial.println("sdapps: open an app first"));
+    sdGuardSet();
+    Serial.println("sdapps: hanging on purpose");
+    Serial.flush();
+    for (volatile uint32_t n = 0;; n++) {}  // busy, as a stuck app would be: it never yields
+  }
+  if (arg == "crash") {  // test the guard: crash inside a guarded call, as a bad app would
+    if (sdRunning < 0) return void(Serial.println("sdapps: open an app first"));
+    sdGuardSet();
+    Serial.println("sdapps: crashing on purpose");
+    Serial.flush();
+    abort();
+  }
+  sdScan();
+  Serial.printf("sdapps: %d app(s), %ld KB of %ld KB on the board, card %s%s%s\n", sdPkgCount, appstore::treeBytes(APPS_BOARD) / 1024,
+                APPS_QUOTA / 1024, cardIn() ? "in" : "out", sdRunning >= 0 ? ", running " : "", sdRunning >= 0 ? sdPkgs[sdRunning].id : "");
+  for (int i = 0; i < sdPkgCount; i++)
+    Serial.printf("  %-12s %-16s %-8s api %d  %-5s %s%s%s\n", sdPkgs[i].id, sdPkgs[i].name, sdPkgs[i].version, sdPkgs[i].api,
+                  sdPkgs[i].where == appstore::CARD ? "card" : "board", PKG_STATE_TEXT[sdPkgs[i].state],
+                  sdPkgs[i].icon ? ", icon" : "", sdPkgHidden(i) ? ", hidden" : "");
+}

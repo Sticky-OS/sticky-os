@@ -4,8 +4,10 @@ firmware/test/ebook/build/
 firmware/test/bus/build/
 firmware/test/refresh/build/
 firmware/test/qr/build/
-firmware/test/clujbus/build/
+apps/clujbus/test/build/
 site/dist/
+apps/dist/
+*.pem
 node_modules/
 *.bin
 !firmware/test/ebook/fixtures/*.bin

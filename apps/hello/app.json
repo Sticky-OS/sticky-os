@@ -1,0 +1,1 @@
+{"id": "hello", "name": "Hello", "version": "1.0.1", "api": 1, "description": "The smallest Sticky OS app: proves a package from microSD loads, draws and answers taps.", "author": "Sticky OS", "category": "developer", "tags": ["example", "sdk"], "regions": [], "languages": ["en"], "needs": {}, "updated": "2026-12-09"}
