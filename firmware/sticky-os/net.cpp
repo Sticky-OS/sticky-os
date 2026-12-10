@@ -926,6 +926,51 @@ bool fetchClaude(ClaudeUsage &c, String &error) {
   return true;
 }
 
+// ---------------------------------------------------------------- messages for installed apps
+
+bool appBrokerConfigured() { return cfg::str("mqtt.host").length() > 0; }
+
+static AppMessage *appMsgOut;
+static int appMsgMax, appMsgCount;
+static size_t appMsgPrefix;
+
+static void onAppMessage(char *topic, uint8_t *payload, unsigned int length) {
+  if (!appMsgOut || strlen(topic) <= appMsgPrefix) return;
+  const char *channel = topic + appMsgPrefix;
+  size_t n = strlen(channel);
+  if (!n || n >= sizeof appMsgOut->channel || !length || length >= sizeof appMsgOut->text) return;
+  for (size_t i = 0; i < n; i++) {
+    char c = channel[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return;
+  }
+  int k = 0;
+  while (k < appMsgCount && strcmp(appMsgOut[k].channel, channel)) k++;
+  if (k == appMsgMax) return;
+  if (k == appMsgCount) appMsgCount++;
+  strlcpy(appMsgOut[k].channel, channel, sizeof appMsgOut[k].channel);
+  memcpy(appMsgOut[k].text, payload, length);
+  appMsgOut[k].text[length] = 0, appMsgOut[k].len = length;
+}
+
+int fetchAppMessages(const char *appId, AppMessage *out, int max, String &error) {
+  error = "";
+  if (!netUp() || !appBrokerConfigured()) return error = T(S_N_NO_WIFI), -1;
+  Broker b;
+  b.mqtt.setCallback(onAppMessage);
+  if (!b.open("sticky-" + deviceId() + "-app", 4096 + 160)) return error = b.why, -1;  // 4 KB of text and its topic
+  String prefix = String("sticky/app/") + appId + "/";
+  appMsgOut = out, appMsgMax = max, appMsgCount = 0, appMsgPrefix = prefix.length();
+  b.mqtt.subscribe((prefix + "+").c_str());
+  // Retained messages arrive straight after the subscribe.
+  for (uint32_t start = millis(); millis() - start < 1500;) {
+    b.mqtt.loop();
+    delay(10);
+  }
+  appMsgOut = nullptr;
+  b.mqtt.disconnect();
+  return appMsgCount;
+}
+
 String netName() { return netUp() ? (netDemo ? String("HomeNet") : WiFi.SSID()) : String(); }
 String netAddress() { return netUp() ? (netDemo ? String("192.0.2.42") : WiFi.localIP().toString()) : String(); }
 int netSignal() { return netUp() ? WiFi.RSSI() : 0; }

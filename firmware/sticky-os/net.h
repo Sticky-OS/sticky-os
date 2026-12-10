@@ -76,6 +76,16 @@ const char *weatherPlace();    // the town the forecast is for ("" if none)
 // False, with a short plain reason for the screen in `error`, if they failed.
 bool fetchWeather(Weather &w, String &error);
 bool fetchClaude(ClaudeUsage &c, String &error);
+// What computers left on the broker for an installed app: the retained messages under
+// sticky/app/<app id>/<channel>, the channel being the sender's name. How many (up to max), -1 if
+// the broker couldn't be asked (`error` says why).
+struct AppMessage {
+  char channel[32];
+  uint16_t len;
+  char text[4097];
+};
+bool appBrokerConfigured();  // mqtt.host
+int fetchAppMessages(const char *appId, AppMessage *out, int max, String &error);
 bool fetchHourly(long date, HourlyDay &out, String &error);
 // One bus stop's departures (bus.h): TfL for London's stops, NextBuses
 // through TransportAPI for the rest, which needs bus.tapi_id and

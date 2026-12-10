@@ -48,6 +48,24 @@ apps/tools/publish.py site/src/apps clujbus         # the .sapp and catalog.json
 The build is reproducible: the same source gives the same `app.elf` and manifest, so a release
 can be checked against the source by building it again.
 
+## Trying a build on a board
+
+```
+apps/tools/install.py apps/dist/usage               # over USB, as the setup app installs one
+```
+
+The board opens only what the store key signed, so this needs a test build of the firmware
+whose `STORE_KEY` (`firmware/sticky-os/sdapps.ino`) is your test key's public half, and a
+package signed with that key. Never commit that change.
+
+## Messages from a computer (app interface 3)
+
+An app can be sent text by a computer: over the cable (the setup protocol's `app_data`) or
+through the owner's MQTT broker (retained messages under `sticky/app/<app id>/<channel>`,
+read while the app is on screen, for an app whose `app.json` has `"needs": {"host": true}`).
+It reads them with `host_read` and hears of a new one as `STICKY_EV_HOST`; see
+`sdk/sticky_app.h` and [the protocol](../docs/protocol.md). `apps/usage` is the first to use it.
+
 ## ClujBus
 
 It was built into the firmware until it became the first optional app: now it's on a board's Home

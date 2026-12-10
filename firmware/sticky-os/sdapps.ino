@@ -59,6 +59,7 @@ struct SdPkg {
   uint8_t where;     // appstore::BOARD or CARD
   uint8_t *icon;     // 64x64, a bit a pixel (icon.bin), or null: the app's initial
   bool hidden;       // taken off the home screen (the board's .hidden list, read at the scan)
+  bool host;         // its manifest's needs.host: computers send it messages (the cable, the broker)
   int rowY;          // where its row was drawn, for taps
 };
 static const int ICON_PX = 64;
@@ -220,13 +221,15 @@ static bool sdBlocked(const char *id) { return appstore::listHas(sdLists(), ".bl
 static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen = nullptr) {
   if (p.icon) heap_caps_free(p.icon), p.icon = nullptr;
   strlcpy(p.name, p.id, sizeof p.name);
-  p.version[0] = 0, p.api = 0;
+  p.version[0] = 0, p.api = 0, p.host = false;
   String dir = sdDir(p);
   String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
   if (!m.length()) return void(p.state = PKG_BAD);
   strlcpy(p.name, jsonString(m, "name").c_str(), sizeof p.name);
   strlcpy(p.version, jsonString(m, "version").c_str(), sizeof p.version);
   p.api = jsonInt(m, "api");
+  int needs = m.indexOf("\"needs\"");
+  p.host = needs >= 0 && jsonTrue(m, "host", needs);
   String sig = dir + "/manifest.sig";
   if (!sdExists(sig.c_str())) return void(p.state = PKG_UNSIGNED);
   if (!sdSignatureOk(m, sig.c_str())) return void(p.state = PKG_BAD_SIG);
@@ -499,12 +502,41 @@ static void apiTextInput(const char *title, const char *hint, const char *initia
   sdWantDraw = true;
 }
 
+// What computers sent an app: over the cable (the setup protocol's app_data, sdinstall.ino) or left
+// on the owner's broker (sdHostNetTick). The newest message of each sender (its channel), for one
+// app at a time, in RAM. The app reads them with host_read; one that is open hears of each at once.
+static const size_t SD_HOST_MAX = 4096;
+static const int SD_HOST_CHANNELS = 8;
+struct SdHostMsg {
+  char channel[32];
+  uint16_t len;
+  uint32_t at;
+  char text[SD_HOST_MAX + 1];
+};
+static SdHostMsg *sdHost = nullptr;  // SD_HOST_CHANNELS of them, PSRAM, made when the first message comes
+static int sdHostCount = 0;
+static char sdHostId[25] = "";
+static int apiHostRead(int i, char *channel, uint32_t cn, char *buf, uint32_t n, uint32_t *ageMs) {
+  if (sdRunning < 0 || !sdHost || strcmp(sdHostId, sdPkgs[sdRunning].id) || i < 0 || i >= sdHostCount) return -1;
+  const SdHostMsg &m = sdHost[i];
+  if (channel && cn) strlcpy(channel, m.channel, cn);
+  size_t k = 0;
+  if (buf && n) {
+    k = min<size_t>(m.len, n - 1);
+    memcpy(buf, m.text, k);
+    buf[k] = 0;
+  }
+  if (ageMs) *ageMs = millis() - m.at;
+  return (int)k;
+}
+
 static sticky_api sdApi;
 static void sdApiFill() {
   sdApi = sticky_api{STICKY_API_VERSION, sizeof(sticky_api), (int16_t)W, (int16_t)H, (int16_t)sdTop(),
                      apiFillRect, apiRect, apiRoundRect, apiLine, apiCircle, apiText, apiTextWidth,
                      apiMillis, apiLocalTime, apiLog, apiRedraw, apiAlloc, apiFree, apiFormat, apiReadFile,
-                     apiUtc, apiLanguage, apiTriangle, apiThickLine, apiLoad, apiSave, apiTextInput};
+                     apiUtc, apiLanguage, apiTriangle, apiThickLine, apiLoad, apiSave, apiTextInput,
+                     apiHostRead};
 }
 
 // ---------------------------------------------------------------- open and close
@@ -537,6 +569,75 @@ static int sdSendEv(int type, int a, int b, const char *text) {
   return out;
 }
 static bool sdSend(int type, int a, int b, const char *text) { return sdSendEv(type, a, b, text) & SD_TOOK; }
+
+static bool sdChannelOk(const char *c) {
+  int n = 0;
+  for (; c[n]; n++)
+    if (!((c[n] >= 'a' && c[n] <= 'z') || (c[n] >= '0' && c[n] <= '9') || c[n] == '_' || c[n] == '-')) return false;
+  return n <= 31;
+}
+
+// A message from a computer for an app: kept, and told to the app if it's the one on screen.
+// Its place among the app's channels, or -1: no such app installed, a ninth channel, no memory.
+static int sdHostMessage(const char *id, const char *channel, const char *text, size_t len) {
+  if (sdFind(id) < 0 || !sdChannelOk(channel)) return -1;
+  if (!sdHost) sdHost = (SdHostMsg *)heap_caps_malloc(sizeof(SdHostMsg) * SD_HOST_CHANNELS, MALLOC_CAP_SPIRAM);
+  if (!sdHost) return -1;
+  if (strcmp(sdHostId, id)) sdHostCount = 0, strlcpy(sdHostId, id, sizeof sdHostId);  // another app's turn
+  int k = 0;
+  while (k < sdHostCount && strcmp(sdHost[k].channel, channel)) k++;
+  if (k == SD_HOST_CHANNELS) return -1;
+  len = min(len, SD_HOST_MAX);
+  bool same = k < sdHostCount && sdHost[k].len == len && !memcmp(sdHost[k].text, text, len);
+  if (k == sdHostCount) sdHostCount++;
+  SdHostMsg &m = sdHost[k];
+  strlcpy(m.channel, channel, sizeof m.channel);
+  memcpy(m.text, text, len);
+  m.text[len] = 0, m.len = len;
+  if (same) return k;  // the broker's retained message, read again: nothing new for the app
+  m.at = millis();
+  bool shown = !setupMode && screen == SCREEN_APP && app == APP_SDAPPS && sdRunning >= 0 && sdApp && !sdTyping &&
+               !strcmp(sdPkgs[sdRunning].id, id);
+  if (shown) sdSendEv(STICKY_EV_HOST, k, 0, m.text);
+  return k;
+}
+
+// The broker's side of it. On the network task: while an app that takes messages (needs.host) is
+// on screen and a broker is set, its retained messages are read once a minute.
+static AppMessage *sdMqttIn = nullptr;       // SD_HOST_CHANNELS, PSRAM: the network task fills it...
+static volatile int sdMqttInCount = 0;       // ...then raises this, and leaves it alone until the loop took them
+static char sdMqttInId[25] = "";
+static void sdHostNetTick() {
+  static uint32_t nextAt;
+  static uint8_t fails;
+  static char lastId[25];
+  int k = sdRunning;
+  if (setupMode || !(screen == SCREEN_APP && app == APP_SDAPPS) || k < 0 || !sdPkgs[k].host || !appBrokerConfigured()) return;
+  if (sdMqttInCount) return;  // the loop hasn't taken the last ones yet
+  char id[25];
+  strlcpy(id, sdPkgs[k].id, sizeof id);
+  if (!strcmp(id, lastId) && nextAt && (int32_t)(millis() - nextAt) < 0) return;
+  if (aiOnNetwork()) return;  // one TLS session at a time
+  if (!sdMqttIn) sdMqttIn = (AppMessage *)heap_caps_malloc(sizeof(AppMessage) * SD_HOST_CHANNELS, MALLOC_CAP_SPIRAM);
+  if (!sdMqttIn) return;
+  String error;
+  int n = fetchAppMessages(id, sdMqttIn, SD_HOST_CHANNELS, error);
+  fails = n >= 0 ? 0 : min<uint8_t>(fails + 1, 6);
+  nextAt = millis() + (n >= 0 ? 60000UL : backoffMs(fails));
+  if (!nextAt) nextAt = 1;
+  strlcpy(lastId, id, sizeof lastId);
+  if (n < 0) return void(Serial.printf("sdapps: no messages for %s from the broker: %s\n", id, error.c_str()));
+  Serial.printf("sdapps: %d message(s) for %s on the broker\n", n, id);
+  strlcpy(sdMqttInId, id, sizeof sdMqttInId);
+  sdMqttInCount = n;
+}
+// On the loop: what the network task read goes to the app.
+static void sdHostPoll() {
+  int n = sdMqttInCount;
+  if (!n) return;
+  for (int i = 0; i < n; i++) sdHostMessage(sdMqttInId, sdMqttIn[i].channel, sdMqttIn[i].text, sdMqttIn[i].len);
+  sdMqttInCount = 0;
+}
 
 // The keyboard's answer: a key (redraw once the typing pauses), Cancel or Done (to the app).
 static void sdTypeResult(int r) {

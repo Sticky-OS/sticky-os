@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define STICKY_API_VERSION 2
+#define STICKY_API_VERSION 3
 
 enum { STICKY_INK = 0, STICKY_PAPER = 1, STICKY_GREY = 2 };  // e-paper colours
 // 9pt, 12pt, bold 12pt, bold 18pt; v2 adds 18pt and bold 9pt.
@@ -33,6 +33,7 @@ enum {
   STICKY_EV_SWIPE = 2,  // a swipe on the app's part of the screen: a = dx, b = dy (pixels)
   STICKY_EV_OK = 3,     // the OK button
   STICKY_EV_TEXT = 4,   // the keyboard text_input() opened closed: a = 1 Done, 0 Cancel; text = what was typed
+  STICKY_EV_HOST = 5,   // v3: a computer sent this app a message (see host_read): a = its index there; text = the message
 };
 typedef struct sticky_event {
   int type, a, b;
@@ -83,6 +84,16 @@ typedef struct sticky_api {
   int (*save)(const char *key, const void *buf, uint32_t n);
   // The firmware's keyboard over the app, with `initial` in it; the answer comes as STICKY_EV_TEXT.
   void (*text_input)(const char *title, const char *hint, const char *initial, int max_len, int flags);
+
+  // ---- v3
+  // Messages computers send this app: over the cable (the setup protocol's app_data) or through the
+  // owner's MQTT broker (retained, under sticky/app/<app id>/<channel>; read while the app is open).
+  // Each sender has a channel (its name: a-z, 0-9, _ and -, up to 31; "" for none). The newest
+  // message of each channel is kept in RAM: up to 4 KB of text each, up to 8 channels, in the order
+  // they first came. host_read(i, ...): the i-th channel (from 0), -1 when there is none; copies its
+  // name and its message (each cut to fit, each ending in 0), *age_ms (may be null) how long ago it
+  // came; returns the message's bytes. A new message also comes as STICKY_EV_HOST while the app is open.
+  int (*host_read)(int index, char *channel, uint32_t channel_n, char *buf, uint32_t n, uint32_t *age_ms);
 } sticky_api;
 
 typedef struct sticky_app {

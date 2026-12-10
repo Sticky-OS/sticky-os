@@ -353,13 +353,29 @@ static bool appOpRemove(const pj::Val &doc, String &rest) {
   return true;
 }
 
+// app_data: a message from the computer for an installed app ({"app": id, "data": up to 4 KB of
+// text, "channel": the sender's name, optional}). The app reads it with host_read, and hears of it at
+// once when it's the one open (STICKY_EV_HOST).
+static bool appOpData(const pj::Val &doc, String &rest) {
+  pj::Val v;
+  String id, data, channel;
+  if (!pj::member(doc, "app", v) || !pj::str(v, id) || !appIdOk(id)) return appFail(rest, "no id");
+  if (!pj::member(doc, "data", v) || !pj::str(v, data) || !data.length() || data.length() > SD_HOST_MAX) return appFail(rest, "data: text, 1 to 4096 bytes");
+  if (pj::member(doc, "channel", v) && (!pj::str(v, channel) || !sdChannelOk(channel.c_str()))) return appFail(rest, "channel: a-z, 0-9, _ and -, up to 31");
+  if (sdFind(id.c_str()) < 0) return appFail(rest, id + " isn't installed");
+  if (sdHostMessage(id.c_str(), channel.c_str(), data.c_str(), data.length()) < 0) return appFail(rest, "no room: 8 senders at most");
+  bool open = sdRunning >= 0 && !strcmp(sdPkgs[sdRunning].id, id.c_str());
+  rest = String(",\"open\":") + (open ? "true" : "false");
+  return true;
+}
+
 bool sdAppOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, String &rest) {
   if (!op.startsWith("app_")) return false;
   rest = "";
   if (appUp.on && millis() - appUp.at > 60000) appUpStop("nothing came for a minute");
   if (op == "app_list") return ok = true, rest = appListJson(), true;
   bool known = op == "app_begin" || op == "app_file" || op == "app_chunk" || op == "app_install" || op == "app_remove" ||
-               op == "app_move" || op == "app_abort";
+               op == "app_move" || op == "app_abort" || op == "app_data";
   if (!known) return false;
   if (readOnly) return ok = appFail(rest, "read-only"), true;
   if (op == "app_begin") ok = appOpBegin(doc, rest);
@@ -368,6 +384,7 @@ bool sdAppOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, Stri
   else if (op == "app_install") ok = appOpInstall(doc, rest);
   else if (op == "app_remove") ok = appOpRemove(doc, rest);
   else if (op == "app_move") ok = appOpMove(doc, rest);
+  else if (op == "app_data") ok = appOpData(doc, rest);
   else {
     bool was = appUp.on;
     appUpStop("the setup app stopped it");

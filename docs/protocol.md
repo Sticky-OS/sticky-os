@@ -73,3 +73,21 @@ picture, so twice as long) takes 18 to 20 s (6 to 7 KB/s:
 115200 baud, base64, one chunk in flight). Over Bluetooth each chunk is
 about 23 writes of 180 bytes, each waiting for its answer; it is slower,
 and the setup app says so.
+
+**Messages for an installed app (`info.apps.api` 3).** A computer can send an
+installed app text, and the app reads it (`host_read` in `sticky_app.h`):
+
+| Op | Request | Answer |
+|---|---|---|
+| `app_data` | `app` (its id), `data` (1 to 4096 bytes of text), `channel` (the sender's name: a-z, 0-9, `_` and `-`, up to 31; optional) | `open`: whether that app is the one on screen |
+
+The board keeps the newest message of each channel, for one app at a time, up
+to 8 channels, in RAM: nothing is written, and a restart forgets them. The app
+on screen hears of a new one at once. `app_data` is refused for an app that
+isn't installed, and for a ninth channel.
+
+The same messages can come through your MQTT broker (`mqtt.host` and the
+settings beside it), with no cable: while an app whose manifest says
+`"needs": {"host": true}` is on screen, the board reads the retained messages
+under `sticky/app/<app id>/<channel>` once a minute, and hands the app those
+that changed. It reads nothing outside that app's own topics.

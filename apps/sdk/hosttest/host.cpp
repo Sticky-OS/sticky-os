@@ -45,7 +45,7 @@ static void input(const char *t, const char *h, const char *i, int m, int f) { t
 int main() {
   const sticky_app *app = nullptr;
   char *argv[1] = {(char *)&app};
-  if (app_main(1, argv) || !app || app->api != STICKY_API_VERSION || !app->event) return puts("no app"), 1;
+  if (app_main(1, argv) || !app || app->api > STICKY_API_VERSION || !app->event) return puts("no app"), 1;
   for (int orient = 0; orient < 2; orient++)
   for (const char *l : {"en", "ro"}) {
     langCode = l;
