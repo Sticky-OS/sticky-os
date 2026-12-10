@@ -35,7 +35,7 @@ can't be turned on).
 | `--print` | Only print the message |
 | `--status` | Whether it starts by itself |
 | `--uninstall` | Stop it starting by itself |
-| `--forget` | Take this computer off the broker: its screen leaves the board within a minute |
+| `--forget` | Take this computer off the broker and off a board on the cable: its screen leaves the board within a minute |
 
 The board must name the same broker in its own settings. No broker is built in: nothing leaves a
 computer unless its owner says where to. On the broker, the computer needs to write

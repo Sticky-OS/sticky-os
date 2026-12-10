@@ -82,7 +82,7 @@ says `"needs": {"host": true}` takes them.
 
 | Op | Request | Answer |
 |---|---|---|
-| `app_data` | `app` (its id), `data` (1 to 4096 bytes of UTF-8 text), `channel` (the sender's name: a-z, 0-9, `_` and `-`, up to 31; optional) | `open`: whether that app is the one on screen |
+| `app_data` | `app` (its id), `data` (up to 4096 bytes of UTF-8 text; empty takes that channel away), `channel` (the sender's name: a-z, 0-9, `_` and `-`, up to 31; optional) | `open`: whether that app is the one on screen |
 
     @cfg {"id":7,"op":"app_data","app":"sysmon","channel":"laptop","data":"Laptop|21:14\nCPU|23%|23\n"}
     @cfg {"id":7,"ok":true,"open":true}

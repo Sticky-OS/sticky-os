@@ -605,8 +605,8 @@ static int sdHostMessage(const char *id, const char *channel, const char *text, 
   len = min(len, SD_HOST_MAX);
   SdHostMsg &m = sdHost[k];
   bool same = k < sdHostCount && m.len == len && !memcmp(m.text, text, len);
-  if (k == sdHostCount) sdHostCount++, m.told = false;
-  m.broker = broker;
+  if (k == sdHostCount) sdHostCount++, m.told = false, m.broker = false;
+  if (broker) m.broker = true;  // once the broker has it, the broker taking it away takes it off the board, cable or not
   if (same && m.told) return k;  // the broker's retained message, read again: nothing new for the app
   if (!same) {
     strlcpy(m.channel, channel, sizeof m.channel);
@@ -620,6 +620,19 @@ static int sdHostMessage(const char *id, const char *channel, const char *text, 
     if (wants && (r & SD_WANTS)) *wants = true;
   }
   return k;
+}
+
+// A sender taken away by cable (app_data with no data): its channel goes, and the app reads them all again.
+static bool sdHostRemove(const char *id, const char *channel) {
+  if (!sdHost || strcmp(sdHostId, id)) return false;
+  for (int k = 0; k < sdHostCount; k++) {
+    if (strcmp(sdHost[k].channel, channel)) continue;
+    memmove(&sdHost[k], &sdHost[k + 1], sizeof(SdHostMsg) * (sdHostCount - 1 - k));
+    sdHostCount--;
+    if (sdHostShown() && !strcmp(sdPkgs[sdRunning].id, id)) sdSendEv(STICKY_EV_HOST, -1, 0, nullptr);
+    return true;
+  }
+  return false;
 }
 
 // The broker's side of it. On the network task: while an app that takes messages (needs.host) is

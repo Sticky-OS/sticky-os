@@ -582,10 +582,11 @@ def main():
     if "--print" in args:
         return print(message(o.get("name"), History()), end="")  # as it would be sent, history and all
     if "--forget" in args:
-        if not o.get("broker"):
-            sys.exit("no broker set")
-        why = publish(o, "")
-        print(why or f"taken off the broker: sticky/app/sysmon/{machine_name(o.get('name'))}")
+        why = publish(o, "") if o.get("broker") else None
+        print(why or (f"taken off the broker: sticky/app/sysmon/{machine_name(o.get('name'))}" if o.get("broker") else "no broker set"))
+        if not o.get("no_usb") and find_port():  # and off a board on the cable, which has its own copy
+            a = send("", channel=machine_name(o.get("name")))
+            print("taken off the board on USB" if isinstance(a, dict) and a.get("ok") else f"USB: {a.get('error', a) if isinstance(a, dict) else a}")
         return 1 if why else 0
     if "--save" in args or "--install" in args:
         o["name"] = machine_name(o.get("name"))  # kept as it is now: a host name that changes later makes no second screen
