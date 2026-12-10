@@ -28,7 +28,7 @@ firmware.
 It runs on the reTerminal Sticky (3.97", 800 x 480, ESP32-S3) only, not on
 Seeed's 7.5" reTerminal E1001 or E1002.
 
-Website and setup app: **<https://sticky-os.space.fast/>**
+Website and setup app: **<https://stickyos.org/>**
 Download: **[latest release](https://github.com/Sticky-OS/sticky-os/releases/latest)**, then see [Install](#install)
 The board itself: **<https://www.seeedstudio.com/sticky/>** (Seeed Studio)
 
@@ -166,7 +166,7 @@ board's port, set the flash address to `0x0`, choose `sticky-os-full.bin`,
 ## Set up
 
 The first start shows a welcome screen with the setup app's address and a
-QR code. Open **<https://sticky-os.space.fast/setup/>** in Chrome or Edge on
+QR code. Open **<https://stickyos.org/setup/>** in Chrome or Edge on
 a computer (Chrome on Android for Bluetooth) and connect:
 
 - **over USB:** plug the board in and choose USB, or

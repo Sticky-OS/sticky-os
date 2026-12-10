@@ -257,15 +257,15 @@ test('calendar links: the board keeps them secret, lists only the labels, and ch
 
 test('qr cards: parse, serialize, validate, and preserve pipes in payload', () => {
   const val = qrCardsSetValue([
-    { label: 'Website', payload: ' https://sticky-os.space.fast ' },
+    { label: 'Website', payload: ' https://stickyos.org ' },
     { label: '', payload: '' },
     { label: '', payload: 'https://example.com' },
     { label: 'Note', payload: 'a | b' },
     { label: '', payload: 'bare | pipe' },
   ]);
-  assert.equal(val, 'Website|https://sticky-os.space.fast\nhttps://example.com\nNote|a | b\n|bare | pipe');
+  assert.equal(val, 'Website|https://stickyos.org\nhttps://example.com\nNote|a | b\n|bare | pipe');
   assert.deepEqual(qrCardsFromValue(val), [
-    { label: 'Website', payload: 'https://sticky-os.space.fast' },
+    { label: 'Website', payload: 'https://stickyos.org' },
     { label: '', payload: 'https://example.com' },
     { label: 'Note', payload: 'a | b' },
     { label: '', payload: 'bare | pipe' },
@@ -292,7 +292,7 @@ test('qr: Guest WiFi password stays secret in keys and logs; auth and cards are 
   await c.request('set', { key: 'qr.wifi_pass', value: 'GUEST-SECRET-PASS-99' });
   await c.request('set', { key: 'qr.wifi_auth', value: 'WPA' });
   await c.request('set', { key: 'qr.wifi_hidden', value: true });
-  await c.request('set', { key: 'qr.cards', value: 'Site | https://example.com\nhttps://sticky-os.space.fast' });
+  await c.request('set', { key: 'qr.cards', value: 'Site | https://example.com\nhttps://stickyos.org' });
   const { keys } = await c.request('keys');
   const pass = keys.find((x) => x.key === 'qr.wifi_pass');
   assert.deepEqual([pass.secret, pass.set, 'value' in pass], [true, true, false]);
@@ -301,7 +301,7 @@ test('qr: Guest WiFi password stays secret in keys and logs; auth and cards are 
   assert.equal(keys.find((x) => x.key === 'qr.wifi_ssid').value, 'Guest-WiFi');
   assert.deepEqual(keys.find((x) => x.key === 'qr.wifi_auth').options, ['WPA', 'WEP', 'nopass']);
   assert.equal(keys.find((x) => x.key === 'qr.wifi_hidden').value, true);
-  assert.equal(keys.find((x) => x.key === 'qr.cards').value, 'Site|https://example.com\nhttps://sticky-os.space.fast');
+  assert.equal(keys.find((x) => x.key === 'qr.cards').value, 'Site|https://example.com\nhttps://stickyos.org');
   assert.equal(groupOf('qr.wifi_ssid'), 'qr');
   assert.equal(groupOf('qr.cards'), 'qr');
   await assert.rejects(c.request('set', { key: 'qr.wifi_auth', value: 'WPA3' }), /not a valid value/);
@@ -972,7 +972,7 @@ test('blog: pages pass the CSP, point at real files, and say the board is not Se
   // Every page has a share picture of its own site (link previews), published with it.
   for (const f of ['index.html', 'brand/index.html', ...BLOG_PAGES]) {
     const html = await readFile(new URL('../src/' + f, import.meta.url), 'utf8');
-    const og = html.match(/<meta property="og:image" content="https:\/\/sticky-os\.space\.fast\/(shots\/[^"]+\.(?:png|jpg))">/);
+    const og = html.match(/<meta property="og:image" content="https:\/\/stickyos\.org\/(shots\/[^"]+\.(?:png|jpg))">/);
     assert.ok(og, `${f}: an og:image on the site`);
     await readFile(new URL('../src/' + og[1], import.meta.url));
   }
@@ -1069,7 +1069,7 @@ test('games: the help page has every game, passes the CSP, its demos and links w
   assert.ok(!/<style[\s>]|\sstyle="|\son[a-z]+="|image-rendering/i.test(html), 'games: inline style, an event handler or pixelated pictures');
   assert.match(html, /Not made by or affiliated with Seeed Studio\./, 'games: the disclaimer');
   assert.ok(!/youtube\.com\/embed|<iframe/i.test(html), 'games: nothing embedded');
-  const og = src.match(/<meta property="og:image" content="https:\/\/sticky-os\.space\.fast\/(shots\/[^"]+\.(?:png|jpg))">/);
+  const og = src.match(/<meta property="og:image" content="https:\/\/stickyos\.org\/(shots\/[^"]+\.(?:png|jpg))">/);
   await readFile(new URL('../src/' + og[1], import.meta.url));
   // every game: its section, its contents link, its demo block (one screenshot, or the steps)
   const contents = html.match(/<ul class="game-index">[\s\S]*?<\/ul>/)[0];
@@ -1115,8 +1115,8 @@ test('games: the help page has every game, passes the CSP, its demos and links w
   const home = await readFile(new URL('../src/index.html', import.meta.url), 'utf8');
   assert.match(home, /<a href="games\/">How to play each game<\/a>/);
   assert.match(await readFile(new URL('../src/blog/sticky-os-1-8-solitaire-mines-four-in-a-row-chess/index.html', import.meta.url), 'utf8'), /href="\.\.\/\.\.\/games\/"/);
-  assert.match(await readFile(new URL('../src/sitemap.xml', import.meta.url), 'utf8'), /<loc>https:\/\/sticky-os\.space\.fast\/games\/<\/loc>/);
-  assert.match(await readFile(new URL('../src/llms.txt', import.meta.url), 'utf8'), /\(https:\/\/sticky-os\.space\.fast\/games\/\)/);
+  assert.match(await readFile(new URL('../src/sitemap.xml', import.meta.url), 'utf8'), /<loc>https:\/\/stickyos\.org\/games\/<\/loc>/);
+  assert.match(await readFile(new URL('../src/llms.txt', import.meta.url), 'utf8'), /\(https:\/\/stickyos\.org\/games\/\)/);
 });
 
 // ------------------------------------------------------------------ optional apps

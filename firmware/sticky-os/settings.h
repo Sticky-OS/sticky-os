@@ -5,12 +5,12 @@
 #pragma once
 
 // The setup app: the page every "set this up" screen and QR code points to.
-#define SETUP_URL "https://sticky-os.space.fast/setup/"
-#define SETUP_URL_SHORT "sticky-os.space.fast/setup"  // the same, as printed on the screen
+#define SETUP_URL "https://stickyos.org/setup/"
+#define SETUP_URL_SHORT "stickyos.org/setup"  // the same, as printed on the screen
 
 // The project's homes, as the About app shows them (and its QR code, SITE_URL).
-#define SITE_URL "https://sticky-os.space.fast"
-#define SITE_URL_SHORT "sticky-os.space.fast"
+#define SITE_URL "https://stickyos.org"
+#define SITE_URL_SHORT "stickyos.org"
 #define SOURCE_URL_SHORT "github.com/Sticky-OS/sticky-os"
 #define VIDEOS_URL_SHORT "youtube.com/@stickyosapp"
 

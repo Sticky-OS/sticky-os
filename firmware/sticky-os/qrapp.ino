@@ -74,8 +74,8 @@ static int qrBuildEntries() {
     QrEntry &u = qrEntries[n++];
     memset(&u, 0, sizeof u);
     strlcpy(u.title, "Sticky OS", sizeof u.title);
-    strlcpy(u.sub, "https://sticky-os.space.fast", sizeof u.sub);
-    strlcpy(u.payload, "https://sticky-os.space.fast", sizeof u.payload);
+    strlcpy(u.sub, "https://stickyos.org", sizeof u.sub);
+    strlcpy(u.payload, "https://stickyos.org", sizeof u.payload);
 
     QrEntry &t = qrEntries[n++];
     memset(&t, 0, sizeof t);
