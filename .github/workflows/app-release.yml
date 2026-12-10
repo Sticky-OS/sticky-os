@@ -1,0 +1,92 @@
+# Releases one optional app (apps/<id>): push a tag app/<id>/v<version>, e.g. app/clujbus/v1.0.2.
+#
+#   1. build: from the tagged commit (on main), never from a PR's artifacts. Checks that the tag's
+#      version is apps/<id>/app.json's, runs the app's own tests, builds it with apps/sdk/build.sh.
+#   2. sign: waits on the store-signing environment, whose required reviewer approves after the app
+#      was reviewed and tested on a board (the PR's checklist). Builds again in this job, signs the
+#      manifest with the store key (the STORE_SIGNING_KEY secret, which only this environment has),
+#      adds the .sapp to site/src/apps and updates catalog.json, then opens a pull request with them.
+#      The app reaches boards when that pull request is merged and the site is published: nothing is
+#      installed or updated on a board unless its owner presses the button in the setup app.
+name: App release
+
+on:
+  push:
+    tags: ['app/*/v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.tag.outputs.id }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag names an app and its version, on main
+        id: tag
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          [[ "$tag" =~ ^app/([a-z0-9_-]{1,24})/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "tag $tag: app/<id>/v<x.y.z>"; exit 1; }
+          id=${BASH_REMATCH[1]} version=${BASH_REMATCH[2]}
+          [ -f "apps/$id/app.json" ] || { echo "no apps/$id"; exit 1; }
+          got=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "apps/$id/app.json")
+          [ "$got" = "$version" ] || { echo "apps/$id/app.json says $got, the tag $version"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "the tag must be on main"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: The ESP32 compiler (the Arduino core's)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          pip install pillow==11.3.0
+      - name: The app's tests
+        run: '[ ! -x "apps/${{ steps.tag.outputs.id }}/test/run.sh" ] || "apps/${{ steps.tag.outputs.id }}/test/run.sh"'
+      - name: Build (unsigned)
+        run: apps/sdk/build.sh "apps/${{ steps.tag.outputs.id }}"
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: store-signing
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The ESP32 compiler (the Arduino core's)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          pip install cryptography==44.0.0 pillow==11.3.0
+      - name: Build, sign, publish to the site's store
+        env:
+          STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
+          ID: ${{ needs.build.outputs.id }}
+        run: |
+          apps/sdk/build.sh "apps/$ID"
+          key=$(mktemp) && trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$STORE_SIGNING_KEY" > "$key"
+          STICKY_STORE_KEY="$key" apps/tools/sign.py "apps/dist/$ID"
+          apps/tools/publish.py site/src/apps "$ID"
+      - name: A pull request with the signed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.build.outputs.id }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          branch="app-release/$ID-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add site/src/apps
+          git commit -m "Store: $ID $VERSION, signed"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Store: $ID $VERSION" \
+            --body "Signed by the app release job for tag app/$ID/v$VERSION. Merging publishes it in the setup app's Optional apps; boards get it only when their owner presses Install or Update."

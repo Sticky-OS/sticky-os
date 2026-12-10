@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}} 1.14: optional apps, and ClujBus is the first</title>
+<meta name="description" content="{{NAME}} 1.14 lets you add apps to the reTerminal Sticky when you want them, from the setup app’s new Apps section: each is reviewed, tested on a board and signed, gets its own icon, and lives on the board. ClujBus is the first.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="{{NAME}} 1.14: optional apps, and ClujBus is the first">
+<meta property="og:description" content="Add apps to the e-paper board when you want them: reviewed, tested on a board and signed, each with its own icon on the home screen. ClujBus, Cluj-Napoca’s timetables, moves out of the firmware and becomes the first. The setup app and the board’s Settings are regrouped into Board, Apps and Advanced.">
+<meta property="og:url" content="https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/">
+<meta property="og:image" content="https://sticky-os.space.fast/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://sticky-os.space.fast/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The board’s home screen with its apps">
+<meta property="article:published_time" content="2026-12-10">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{NAME}} 1.14: optional apps, and ClujBus is the first">
+<meta name="twitter:description" content="Add apps to the e-paper board when you want them: reviewed, tested on a board and signed, each with its own icon on the home screen. ClujBus, Cluj-Napoca’s timetables, moves out of the firmware and becomes the first. The setup app and the board’s Settings are regrouped into Board, Apps and Advanced.">
+<meta name="twitter:image" content="https://sticky-os.space.fast/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://sticky-os.space.fast/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "headline": "Sticky OS 1.14: optional apps, and ClujBus is the first",
+   "description": "Sticky OS 1.14 lets you add apps to the reTerminal Sticky when you want them, from the setup app’s new Apps section: each is reviewed, tested on a board and signed, gets its own icon, and lives on the board. ClujBus is the first.",
+   "datePublished": "2026-12-10",
+   "dateModified": "2026-12-10",
+   "image": "https://sticky-os.space.fast/shots/social-home.jpg",
+   "url": "https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/",
+   "mainEntityOfPage": "https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/",
+   "author": {
+    "@type": "Organization",
+    "@id": "https://sticky-os.space.fast/#org",
+    "name": "Sticky OS",
+    "url": "https://sticky-os.space.fast/",
+    "logo": "https://sticky-os.space.fast/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "publisher": {
+    "@type": "Organization",
+    "@id": "https://sticky-os.space.fast/#org",
+    "name": "Sticky OS",
+    "url": "https://sticky-os.space.fast/",
+    "logo": "https://sticky-os.space.fast/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "inLanguage": "en"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Sticky OS",
+     "item": "https://sticky-os.space.fast/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://sticky-os.space.fast/blog/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Sticky OS 1.14: optional apps, and ClujBus is the first",
+     "item": "https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<!-- 1.14, published with the release. Facts from docs/guide.md, apps/README.md and the board's
+     captures (src/shots/apps-*.png); the setup page's from the demo board (src/shots/setup-apps*.webp). -->
+<a class="skip" href="#main">Skip to content</a>
+{{HEADER}}
+<main id="main">
+<article class="post">
+  <header class="post-head wrap narrow">
+    <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-10">10 December 2026</time></p>
+    <h1>{{NAME}} 1.14: optional apps, and ClujBus is the first</h1>
+    <p class="lede">Until now every app came built into {{NAME}}, for everyone. From 1.14 some are <em>optional</em>: you add them when you want them, from the setup app, and they get their own icon on the home screen like any other. ClujBus, Cluj-Napoca’s buses, trams and trolleybuses, is the first.</p>
+  </header>
+  <div class="post-body wrap narrow">
+    <div class="shots two-portrait">
+      <figure class="device portrait">
+        <div class="screen">
+          <a href="../../shots/apps-home.png"><img src="../../shots/apps-home.png" width="480" height="800" alt="The home screen, with made-up weather and events: ClujBus’s bus icon and Hello’s speech bubble among the apps, just before Settings"></a>
+        </div>
+        <figcaption>Installed apps get their own icon, before Settings</figcaption>
+      </figure>
+      <figure class="device portrait">
+        <div class="screen">
+          <a href="../../shots/apps-clujbus.png"><img src="../../shots/apps-clujbus.png" width="480" height="800" alt="ClujBus open on the board: Center, starred, with the departures of the next twenty minutes, each with its time, line and route"></a>
+        </div>
+        <figcaption>ClujBus, installed: the next 20 minutes from your neighbourhood. Tap a screenshot to see it whole.</figcaption>
+      </figure>
+    </div>
+    <div class="short-feature">
+      <figure class="video short">
+      <a href="https://youtube.com/shorts/JjYCtD410is" target="_blank" rel="noopener noreferrer">
+        <img src="../../shots/video-optional-apps.jpg" width="720" height="1280" loading="lazy" alt="Watch optional apps in a 25-second YouTube Short: Now it takes optional apps, over ClujBus on the board">
+        <span class="video-play" aria-hidden="true"></span>
+        <span class="video-time" aria-hidden="true">0:25</span>
+      </a>
+      </figure>
+      <div class="short-text">
+        <p class="short-kicker">Watch · 0:25</p>
+        <p class="short-title">Optional apps, in 25 seconds</p>
+        <ul>
+        <li>ClujBus is the first: buses, trams and trolleybuses in Cluj</li>
+        <li>Add it from the setup app on your computer</li>
+        <li>Reviewed and signed, kept on the board</li>
+        <li>Show or hide any app; Settings in three groups</li>
+        </ul>
+        <p><a href="https://youtube.com/shorts/JjYCtD410is" target="_blank" rel="noopener noreferrer">Watch it on YouTube</a></p>
+        <p class="short-note">Made from the board’s own screens, with a synthetic voice. It opens on YouTube; nothing from YouTube loads on this page.</p>
+      </div>
+    </div>
+    <h2>Add the apps you want</h2>
+    <p>Not everyone needs every app. A timetable for Cluj-Napoca is no use in Lisbon, and every app built into the firmware takes room on every board and waits for a firmware release to change. So {{NAME}} 1.14 adds a second kind of app: one you install yourself.</p>
+    <ol>
+      <li>Open the setup app, <a href="../../setup/">sticky-os.space.fast/setup</a>, in Chrome or Edge, and connect the board over USB (or Bluetooth from an Android phone).</li>
+      <li>Under <strong>Apps</strong>, click <strong>Get more apps</strong>. The list starts with the apps for your country; search it, or pick a category.</li>
+      <li>Click <strong>Install</strong>. A few seconds later the app is on the home screen.</li>
+    </ol>
+    <p>Nothing is installed or updated unless you press the button. When a new version of an app comes out, the setup app shows <em>Update</em>; the firmware doesn’t change for it, so new timetables reach you without waiting for a {{NAME}} release.</p>
+    <div class="shots">
+      <figure class="browser">
+        <img src="../../shots/setup-apps-store.webp" width="514" height="950" loading="lazy" alt="The setup app’s Get more apps page: apps for Romania, a search box, categories, and ClujBus with its Install button">
+        <figcaption>Get more apps, in the setup app</figcaption>
+      </figure>
+    </div>
+    <h2>Reviewed, tested and signed</h2>
+    <p>Every optional app is reviewed and tested on a board by the {{NAME}} team, then signed. The board checks that signature itself before it installs an app and again each time it opens one, so an app nobody signed, or one changed after it was signed, won’t install or run. An app that crashes the board, or freezes it, is stopped on the next start and says so; Settings can let it open again.</p>
+    <h2>On the board, or on the microSD card</h2>
+    <p>Apps live on the board’s own memory, so no microSD card is needed. If the board runs short of room, the next app goes on the card instead, and the setup app can move an app between the two. Take the card out and its apps stay on the home screen, marked with a little crossed card, until it goes back in.</p>
+    <h2>ClujBus moves out of the firmware</h2>
+    <p>ClujBus was built into {{NAME}} until now. In 1.14 it’s the first optional app: if you use it, install it once from <strong>Get more apps</strong>, and the favourites you had come with it. Boards that never used it no longer carry its timetables.</p>
+    <h2>Settings, in three groups</h2>
+    <p>The setup app had grown to twenty sections. It now has three groups: <strong>Board</strong> (WiFi, its name, language and time, background refresh), <strong>Apps</strong> and <strong>Advanced</strong>. <strong>Apps</strong> lists every app on the home screen, built-in and installed, each with a switch to show or hide it and ⚙ for its own settings: the Weather’s town is under Weather, the calendar links under Calendar. The board’s own Settings follows the same three groups.</p>
+    <div class="shots">
+      <figure class="browser">
+        <img src="../../shots/setup-apps.webp" width="514" height="1050" loading="lazy" alt="The setup app’s Apps page: every app on the home screen in a list, each with an icon, a Shown or Hidden switch, and a gear for its settings; ClujBus marked installed, with a menu to move or remove it">
+        <figcaption>Apps: show or hide each one, ⚙ for its settings</figcaption>
+      </figure>
+    </div>
+    <div class="shots two-portrait">
+      <figure class="device portrait">
+        <div class="screen">
+          <a href="../../shots/apps-settings.png"><img src="../../shots/apps-settings.png" width="480" height="800" loading="lazy" alt="The board’s Settings: a Board group with WiFi, Language, Rotation, Temperature, Button sounds, Sleep on battery and Background refresh"></a>
+        </div>
+        <figcaption>The board’s Settings: Board, Apps, Advanced</figcaption>
+      </figure>
+      <figure class="device portrait">
+        <div class="screen">
+          <a href="../../shots/apps-settings-apps.png"><img src="../../shots/apps-settings-apps.png" width="480" height="800" loading="lazy" alt="Settings, Home screen apps: ClujBus and Hello with their icons, Shown, on the board, each with a switch; then the games in the Games folder"></a>
+        </div>
+        <figcaption>Installed apps: where each is kept, and Show or Hide</figcaption>
+      </figure>
+    </div>
+    <h2>Get it</h2>
+    <p>{{NAME}} 1.14 is on <a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. On a board running {{NAME}}, open Settings → Software update, tap Check now, then Install. To install it the first time, see <a href="../../#install">Install</a>. Then open the <a href="../../setup/">setup app</a>, <strong>Apps</strong> → <strong>Get more apps</strong>.</p>
+    <p>Writing an app? They live in the <a href="https://github.com/Sticky-OS/sticky-os/tree/main/apps" target="_blank" rel="noopener noreferrer">apps folder</a> of the repository, with how they’re built, reviewed and released.</p>
+    <nav class="more-posts" aria-labelledby="more-h">
+      <h2 id="more-h">More from the blog</h2>
+      <ul>
+      <li><a href="../set-up-bus-app-next-buses-fridge-door/">How to set up the Bus app: the next buses at your stop, on the fridge door</a></li>
+      <li><a href="../sticky-os-1-9-daily-sudoku-fridge-door/">{{NAME}} 1.9: a daily Sudoku for the fridge door</a></li>
+      <li><a href="../install-custom-firmware-reterminal-sticky/">How to install custom firmware on the reTerminal Sticky</a></li>
+      </ul>
+    </nav>
+    <p class="post-end"><a class="button" href="../../setup/">Open the setup app</a> <a href="../../#install">Install {{NAME}}</a></p>
+  </div>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://www.seeedstudio.com/sticky/" target="_blank" rel="noopener noreferrer">Seeed reTerminal Sticky</a>. Not made by or affiliated with Seeed Studio. Seeed and reTerminal are trademarks of their owners, named here only to say which board this firmware runs on.</p>
+      <p>Every screenshot is the board’s own picture, captured as drawn.</p>
+      <p><a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://www.youtube.com/@stickyosapp" target="_blank" rel="noopener noreferrer">YouTube</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">Issues</a> · <a href="https://github.com/Sticky-OS/sticky-os/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>

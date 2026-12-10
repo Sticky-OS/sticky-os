@@ -1,5 +1,5 @@
 // ClujBus (clujbus.ino): Cluj-Napoca's buses, trams and trolleybuses from the
-// timetables in flash (clujbus_data.*, made by firmware/tools/gen_clujbus.py).
+// timetables in flash (clujbus_data.*, made by apps/clujbus/tools/gen_data.py).
 // This is the logic, plain C++ with no Arduino includes, tested on a computer
 // (firmware/test/clujbus/run.sh): Romania's time zone, which departures fall in
 // the next 20 minutes, and the lists' order.

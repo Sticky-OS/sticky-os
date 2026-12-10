@@ -19,6 +19,7 @@
 
 ## Blog
 
+- [Sticky OS 1.14: optional apps, and ClujBus is the first](https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/)
 - [Sticky OS 1.9: a daily Sudoku for the fridge door](https://sticky-os.space.fast/blog/sticky-os-1-9-daily-sudoku-fridge-door/)
 - [Sticky OS 1.8: Solitaire, Mines, Four in a Row and Chess](https://sticky-os.space.fast/blog/sticky-os-1-8-solitaire-mines-four-in-a-row-chess/)
 - [AI recipes by voice: ask the fridge door what's for dinner](https://sticky-os.space.fast/blog/ai-recipes-voice-ask-fridge-door-dinner/)

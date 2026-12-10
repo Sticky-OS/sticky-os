@@ -13,9 +13,9 @@ import {
   qrCardsFromValue, qrCardsSetValue, QR_CARDS_MAX, QR_AUTH_LABELS,
   ESSENTIALS, LANGUAGES, languageName, browserLanguage,
   toGrey, resample, adjust, dither4, pack2, unpack2, cropFor, fitSize, buildPhoto, photoFile, parsePhotoHead, photoTitle, titleFromName,
-  uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
+  appGroupId, AREAS, untar, installApp, appRows, appView, hereCountry, appWhere, uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
 } from '../src/setup/app.js';
-import { MockDevice, MockTransport, MockSerial, CH343, parsePhoto, PHOTO_LIMITS } from '../src/setup/mock.js';
+import { MockDevice, MockTransport, MockSerial, CH343, parsePhoto, PHOTO_LIMITS, appPick } from '../src/setup/mock.js';
 
 let passed = 0;
 const tests = [];
@@ -153,8 +153,10 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   const raw = JSON.stringify(keys);
   assert.ok(!raw.includes('SECRET') && !raw.includes('hunter2'), 'no secret value in the key list');
   const groups = groupKeys(keys.map(normalizeKey));
-  assert.deepEqual(groups.map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice', 'mqtt', 'claude', 'calendar', 'bus', 'qr', 'telemetry', 'quotes', 'games', 'refresh', 'update']);
-  assert.deepEqual(groups.filter((g) => !g.optional).map((g) => g.id), ['language', 'wifi', 'device', 'weather', 'voice']);
+  assert.deepEqual(groups.map((g) => g.id), ['wifi', 'device', 'refresh', 'weather', 'voice', 'calendar', 'bus', 'qr', 'quotes', 'games', 'claude', 'mqtt', 'telemetry', 'update']);
+  for (const [a] of AREAS) assert.ok(groups.some((g) => g.area === a), `something in ${a}`);
+  assert.deepEqual(groups.filter((g) => g.area === 'board').map((g) => g.id), ['wifi', 'device', 'refresh'], 'Board: the board itself');
+  assert.deepEqual(groups.filter((g) => g.area === 'advanced').map((g) => g.id), ['mqtt', 'telemetry', 'update'], 'Advanced: what most never touch');
   const voice = groups.find((g) => g.id === 'voice');
   assert.deepEqual(voice.keys.filter((k) => !isAdvanced(k)).map((k) => k.key), ['openai.api_key'], 'a first-time visitor sees only the key');
   const adv = keys.filter(isAdvanced).map((k) => k.key).sort();
@@ -174,8 +176,8 @@ test('language: the first step, the board\'s eleven choices by their own names, 
   assert.deepEqual(k.options, ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'tr', 'pl', 'ro', 'uk']);
   assert.equal(k.value, 'en', 'English until chosen');
   assert.equal(ESSENTIALS[0], 'device.language', 'the overview asks before WiFi');
-  assert.equal(groupOf('device.language'), 'language');
-  assert.equal(groupKeys(keys.map(normalizeKey))[0].id, 'language');
+  assert.equal(groupOf('device.language'), 'device', 'with the name and the time: Name, language and time');
+  assert.ok(groupKeys(keys.map(normalizeKey)).find((g) => g.id === 'device').keys.some((k) => k.key === 'device.language'));
   assert.equal(KEY_INFO['device.language'].type, 'lang');
   for (const o of k.options) assert.ok(LANGUAGES[o] && languageName(o) !== o, `a name for ${o}`);
   assert.equal(languageName('ro'), 'Română');
@@ -313,11 +315,35 @@ test('keys: an unknown key still shows, in its own group, labelled from its name
   const keys = ['wifi.networks', 'display.refresh_min', 'weather.place', 'zz.thing'].map(normalizeKey);
   const groups = groupKeys(keys);
   assert.deepEqual(groups.map((g) => g.id), ['wifi', 'weather', 'display', 'zz']);
-  assert.equal(groups[2].optional, true);
+  assert.equal(groups[2].area, 'advanced', 'an unknown group goes in Advanced');
   assert.equal(keyLabel(keys[1]), 'Refresh min');
   assert.equal(keyLabel({ key: 'x.y', label: 'From the board' }), 'From the board');
   assert.equal(keyLabel({ key: 'weather.place', label: 'From the board' }), 'Town', 'the table wins');
   assert.ok(GROUPS.every((g) => g.prefixes.length));
+});
+
+test('apps: the board lists its home screen apps, Show / Hide changes them, and each built-in app\'s ⚙ opens its settings', async () => {
+  const { transport, client } = rig();
+  await transport.connect();
+  const c = client();
+  const info = (await c.request('info')).info;
+  assert.equal(info.home, 1, 'the board says it has home_list and home_set');
+  let { home } = await c.request('home_list');
+  assert.ok(!home.some((a) => a.id === 'settings'), 'Settings is always shown, so not listed');
+  assert.equal(home.find((a) => a.id === 'bus').shown, false, 'Bus UK starts hidden, as on a board with no stop');
+  ({ home } = await c.request('home_set', { app: 'games', shown: false }));
+  assert.equal(home.find((a) => a.id === 'games').shown, false);
+  ({ home } = await c.request('home_set', { app: 'games', shown: true }));
+  assert.equal(home.find((a) => a.id === 'games').shown, true);
+  await assert.rejects(c.request('home_set', { app: 'nope', shown: true }), /no app nope/);
+  // every app with settings on the board has a group to open, and every app group names real apps
+  const ids = new Set(home.map((a) => a.id));
+  for (const [id, gid] of [['weather', 'weather'], ['notes', 'voice'], ['recipes', 'voice'], ['calendar', 'calendar'], ['bus', 'bus'], ['qr', 'qr'], ['quote', 'quotes'], ['games', 'games'], ['claude', 'claude']]) {
+    assert.ok(ids.has(id), `${id} is on the board's list`);
+    assert.equal(appGroupId(id), gid, `${id}'s ⚙ opens ${gid}`);
+  }
+  for (const g of GROUPS.filter((x) => x.area === 'apps')) for (const id of g.apps) assert.ok(ids.has(id), `${g.id} belongs to ${id}, which the board lists`);
+  assert.equal(appGroupId('clock'), null, 'Clock has nothing to set: no ⚙');
 });
 
 test('wifi value shapes: value [{ssid}], value [ssid] or ssids [...]; set keeps passwords by omission', () => {
@@ -913,7 +939,7 @@ test('site: links to other websites open in a new tab, without opener or referre
   }
 });
 
-const BLOG_PAGES = ['blog/index.html', 'blog/introducing-sticky-os/index.html', 'blog/sticky-os-1-4-books-app-fridge-door/index.html',
+const BLOG_PAGES = ['blog/index.html', 'blog/introducing-sticky-os/index.html', 'blog/sticky-os-1-14-optional-apps-clujbus/index.html', 'blog/sticky-os-1-4-books-app-fridge-door/index.html',
                     'blog/sticky-os-1-5-tutor-7th-grade-geometry-lessons-romanian/index.html',
                     'blog/sticky-os-1-6-tutor-speaks-english/index.html',
                     'blog/sticky-os-1-8-solitaire-mines-four-in-a-row-chess/index.html',
@@ -1093,9 +1119,165 @@ test('games: the help page has every game, passes the CSP, its demos and links w
   assert.match(await readFile(new URL('../src/llms.txt', import.meta.url), 'utf8'), /\(https:\/\/sticky-os\.space\.fast\/games\/\)/);
 });
 
+// ------------------------------------------------------------------ optional apps
+test('apps: a published .sapp unpacks, installs over the demo board, and lists', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const sapp = new Uint8Array(await readFile(new URL('../src/apps/hello-1.0.1.sapp', import.meta.url)));
+  const files = untar(sapp);
+  assert.deepEqual(files.map((f) => f.path), ['manifest.json', 'manifest.sig', 'app.elf', 'data/greeting.txt', 'icon.bin']);
+  const manifest = JSON.parse(new TextDecoder().decode(files[0].data));
+  for (const f of files.slice(2)) assert.equal(await sha256Hex(f.data), manifest.files[f.path], `${f.path} as the manifest says`);
+  const cat = JSON.parse(await readFile(new URL('../src/apps/catalog.json', import.meta.url), 'utf8'));
+  const e = cat.apps.find((a) => a.id === 'hello');
+  assert.equal(e.size, sapp.length);
+  assert.equal(e.sha256, await sha256Hex(sapp));
+  const { t } = serialRig({ resetOnOpen: false });
+  await t.choose(); await t.connect();
+  const c = new Client(t);
+  assert.equal((await c.request('info')).info.apps.api, 2);
+  assert.deepEqual((await c.request('app_list')).apps, []);
+  const steps = [];
+  const r = await installApp(c, 'hello', sapp, { onProgress: (n, total) => steps.push([n, total]), chunk: 1024 });
+  assert.equal(r.app.id, 'hello');
+  assert.equal(steps.at(-1)[0], steps.at(-1)[1]);
+  assert.deepEqual((await c.request('app_list')).apps.map((a) => a.id), ['hello']);
+  await assert.rejects(installApp(c, 'hello', sapp.subarray(0, 1024)), /signature|manifest|damaged/);   // cut short: refused, dropped
+});
+
+test('apps: every package the store lists, in the real and the demo catalog, is the file it names (size and SHA-256)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  for (const f of ['catalog.json', 'catalog-demo.json']) {
+    const cat = JSON.parse(await readFile(new URL(`../src/apps/${f}`, import.meta.url), 'utf8'));
+    for (const a of cat.apps.filter((x) => x.url)) {
+      const b = await readFile(new URL(`../src/apps/${a.url}`, import.meta.url));
+      assert.equal(b.length, a.size, `${f}: ${a.id}'s size`);
+      assert.equal(createHash('sha256').update(b).digest('hex'), a.sha256, `${f}: ${a.id}'s SHA-256 (run apps/tools/publish.py, and copy it to the demo catalog)`);
+    }
+  }
+});
+
+test('apps: rows say Install, Update, Installed or needs a newer Sticky OS', () => {
+  const cat = { apps: [{ id: 'a', name: 'A', version: '1.2.0', api: 1 }, { id: 'b', name: 'B', version: '1.10.0', api: 1 },
+    { id: 'c', name: 'C', version: '1.0.0', api: 1 }, { id: 'd', name: 'D', version: '1.0.0', api: 3 }] };
+  const board = [{ id: 'b', version: '1.9.0', ok: true }, { id: 'c', version: '1.0.0', ok: true }, { id: 'old', name: 'Old', version: '0.1', ok: true }];
+  const rows = appRows(cat, board, 2);
+  assert.deepEqual(rows.map((r) => [r.id, r.action]), [['a', 'install'], ['b', 'update'], ['c', 'installed'], ['d', 'newer-os'], ['old', 'installed']]);
+  assert.equal(rows.at(-1).unlisted, true);
+  assert.equal(appRows(cat, [{ id: 'c', version: '1.0.0', ok: false }], 2)[2].action, 'update');   // broken on the card: reinstall
+});
+
+test('apps: the list sorts by category, searches, and keeps to the chosen country', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cat = JSON.parse(await readFile(new URL('../src/apps/catalog-demo.json', import.meta.url), 'utf8'));
+  const ids = (v) => v.groups.flatMap((g) => g.rows.map((r) => r.id));
+  const rows = appRows(cat, [{ id: 'hello', name: 'Hello', version: '1.0.0', ok: true }], 2);
+  let v = appView(rows, { categories: cat.categories });
+  assert.deepEqual(v.board.map((r) => r.id), ['hello']);                    // installed: its own group
+  assert.deepEqual(v.groups.map((g) => g.id), ['transport', 'outdoors', 'home', 'games']);   // the catalog's order, empty ones left out
+  assert.equal(v.counts.all, 6); assert.equal(v.counts.outdoors, 2);
+  v = appView(rows, { country: 'RO', categories: cat.categories });
+  assert.deepEqual(ids(v), ['clujbus', 'airpollen', 'binday', 'kakuro']); assert.equal(v.elsewhere, 2);   // Bus UK and Tides are for GB
+  v = appView(rows, { country: 'GB', cat: 'transport', categories: cat.categories });
+  assert.deepEqual(ids(v), ['busuk']); assert.equal(v.counts.all, 5);      // counts ignore the category, so the chips stay put
+  assert.deepEqual(ids(appView(rows, { q: 'maras' })), []);                // search reads names, descriptions, tags, places
+  assert.deepEqual(ids(appView(rows, { q: 'cluj TRAM' })), ['clujbus']);
+  assert.deepEqual(ids(appView(rows, { q: 'pollen' })), ['airpollen']);
+  assert.deepEqual(ids(appView(rows, { q: 'logic' })), ['kakuro']);        // a tag
+  assert.equal(hereCountry('Europe/Bucharest', ['en-US']), 'RO');
+  assert.equal(hereCountry('Etc/UTC', ['en-GB']), 'GB');
+  assert.equal(hereCountry('Etc/UTC', ['en']), '');
+});
+
+test('apps: the page and the demo board place apps by the firmware’s rule (board first, then the card)', () => {
+  const MB = 1024 * 1024, KB = 1024;
+  // The same cases as firmware/sticky-os/test/appstore_test.cpp's pick() checks.
+  const cases = [
+    // board apps, quota, board free, card in, card free, bytes, want, -> answer
+    [0, 4 * MB, 18 * MB, false, 0, 80 * KB, null, 'board'],
+    [96 * KB, 4 * MB, 18 * MB, false, 0, 5 * MB, null, 'needs-card'],
+    [3900 * KB, 4 * MB, 18 * MB, false, 0, 300 * KB, null, 'needs-card'],   // the quota, not the flash
+    [96 * KB, 4 * MB, MB + 50 * KB, false, 0, 80 * KB, null, 'needs-card'], // photos filled the flash: the reserve stays
+    [96 * KB, 4 * MB, MB + 200 * KB, false, 0, 80 * KB, null, 'board'],
+    [96 * KB, 4 * MB, 18 * MB, true, 28000 * MB, 5 * MB, null, 'card'],
+    [96 * KB, 4 * MB, 18 * MB, true, 28000 * MB, 40 * KB, null, 'board'],
+    [96 * KB, 4 * MB, 18 * MB, true, 512 * KB, 5 * MB, null, 'no-room-card'],
+    [96 * KB, 4 * MB, 18 * MB, true, 28000 * MB, 40 * KB, 'card', 'card'],
+    [96 * KB, 4 * MB, 18 * MB, false, 0, 40 * KB, 'card', 'needs-card'],
+    [96 * KB, 4 * MB, 18 * MB, true, 28000 * MB, 5 * MB, 'board', 'no-room-board'],
+  ];
+  for (const [apps, quota, free, card, cardFree, bytes, want, out] of cases) {
+    const storage = { board: { apps, quota, free, reserve: MB }, card: card ? { free: cardFree } : null };
+    assert.equal(appWhere(storage, bytes, want), out, `page: ${JSON.stringify([apps, free, card, bytes, want])}`);
+    assert.equal(appPick({ boardApps: apps, quota, boardFree: free, reserve: MB, card, cardFree }, bytes, want), out, 'demo board');
+  }
+  // Replacing an app: its old copy's room counts as free.
+  const full = { board: { apps: 4 * MB - 100 * KB, quota: 4 * MB, free: 18 * MB, reserve: MB }, card: null };
+  assert.equal(appWhere(full, 150 * KB), 'needs-card');
+  assert.equal(appWhere(full, 150 * KB, null, { where: 'board', bytes: 120 * KB }), 'board');
+  assert.equal(appWhere({ card: { free: 9e9 } }, 10), 'card');   // an older board (apps only on its card)
+});
+
+test('apps: scenarios on the demo board: no card, card in, card out, move, a full board', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const sapp = new Uint8Array(await readFile(new URL('../src/apps/clujbus-1.0.1.sapp', import.meta.url)));
+  const hello = new Uint8Array(await readFile(new URL('../src/apps/hello-1.0.1.sapp', import.meta.url)));
+  const MB = 1024 * 1024;
+  const device = new MockDevice({ bootMs: 200, appSpace: { card: false } });
+  const { t } = serialRig({ device, resetOnOpen: false });
+  await t.choose(); await t.connect();
+  const c = new Client(t);
+  const info = (await c.request('info')).info.apps;
+  assert.equal(info.v, 2); assert.equal(info.card, false); assert.equal(info.board, true);
+  const list = async () => (await c.request('app_list'));
+  const where = async () => (await list()).apps.map((a) => `${a.id}@${a.present === false ? 'out' : a.where}`).join(' ');
+
+  // 1. No card: ClujBus goes on the board.
+  let r = await installApp(c, 'clujbus', sapp);
+  assert.equal(r.app.where, 'board');
+  let l = await list();
+  assert.equal(l.storage.card, null);
+  assert.ok(l.storage.board.apps > sapp.length && l.storage.board.apps < 2 * sapp.length, 'counted in 4 KB blocks');
+  // 2. Asking for the card without one: refused, with why.
+  await assert.rejects(installApp(c, 'hello', hello, { where: 'card' }), /microSD card/);
+  // 3. The card goes in; hello asked onto the card goes there; the board's apps are unchanged.
+  device.setCard(true);
+  r = await installApp(c, 'hello', hello, { where: 'card' });
+  assert.equal(r.app.where, 'card');
+  assert.equal(await where(), 'clujbus@board hello@card');
+  // 4. The card comes out: hello stays listed, Card out; it can't be removed or moved until it's back.
+  device.setCard(false);
+  l = await list();
+  assert.equal(await where(), 'clujbus@board hello@out');
+  assert.equal(l.apps.find((a) => a.id === 'hello').ok, false);
+  await assert.rejects(c.request('app_remove', { app: 'hello' }), /card back in/);
+  await assert.rejects(c.request('app_move', { app: 'hello', to: 'board' }), /card back in/);
+  // 5. Back in: move hello to the board, then ClujBus to the card, and back.
+  device.setCard(true);
+  await c.request('app_move', { app: 'hello', to: 'board' });
+  await c.request('app_move', { app: 'clujbus', to: 'card' });
+  assert.equal(await where(), 'clujbus@card hello@board');
+  await c.request('app_move', { app: 'clujbus', to: 'board' });
+  // 6. Reinstalling (an update) keeps one copy.
+  await installApp(c, 'clujbus', sapp);
+  assert.equal(await where(), 'clujbus@board hello@board');
+  // 7. The board's flash nearly full (photos): a new app goes on the card, or, without a card, isn't installed.
+  device.space.boardFree = MB + 20 * 1024;
+  await c.request('app_remove', { app: 'hello' });
+  assert.equal((await installApp(c, 'hello', hello)).app.where, 'card');
+  await c.request('app_remove', { app: 'hello' });
+  device.setCard(false);
+  const err = await installApp(c, 'hello', hello).catch((e) => e);
+  assert.match(err.message, /put a microSD card in/);
+  assert.equal(err.response?.room?.why, 'needs-card');
+  assert.equal(await where(), 'clujbus@board');
+});
+
 // ------------------------------------------------------------------ run
 for (const [name, fn] of tests) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;   // ONLY=apps: just those
   try { await fn(); passed++; console.log(`ok   ${name}`); }
   catch (e) { console.log(`FAIL ${name}\n     ${e.stack.split('\n').slice(0, 3).join('\n     ')}`); process.exitCode = 1; }
 }
-console.log(`\n${passed}/${tests.length} passed`);
+const ran = tests.filter(([name]) => !process.env.ONLY || name.includes(process.env.ONLY)).length;
+console.log(`\n${passed}/${ran} passed`);

@@ -1,0 +1,220 @@
+{
+ "v": 2,
+ "apps": [
+  {
+   "id": "clujbus",
+   "name": "ClujBus",
+   "version": "1.0.1",
+   "api": 2,
+   "description": "Cluj-Napoca's buses, trams and trolleybuses: the next 20 minutes from your neighborhood, every line's timetable, favorites. Timetables from CTP Cluj-Napoca, read 2 December 2026. Companion site: clujbus.live",
+   "author": "pushul, Sticky OS",
+   "size": 81920,
+   "sha256": "39a4f46b631a5471a29fcb75df776d565c75c2b1e8df40fcc6841395c5c13fc4",
+   "url": "clujbus-1.0.1.sapp",
+   "category": "transport",
+   "tags": [
+    "bus",
+    "tram",
+    "trolleybus",
+    "timetable",
+    "CTP"
+   ],
+   "regions": [
+    "RO"
+   ],
+   "place": "Cluj-Napoca, Romania",
+   "languages": [
+    "ro",
+    "en"
+   ],
+   "needs": {},
+   "updated": "2026-12-09",
+   "homepage": "https://clujbus.live/en/"
+  },
+  {
+   "id": "hello",
+   "name": "Hello",
+   "version": "1.0.1",
+   "api": 1,
+   "description": "The smallest Sticky OS app: proves a package from microSD loads, draws and answers taps.",
+   "author": "Sticky OS",
+   "size": 10240,
+   "sha256": "40860d2eae44826de51d47b682b9b78de2a3041509ac63a29b7662cbd3120c44",
+   "url": "hello-1.0.1.sapp",
+   "category": "developer",
+   "tags": [
+    "example",
+    "sdk"
+   ],
+   "regions": [],
+   "languages": [
+    "en"
+   ],
+   "needs": {},
+   "updated": "2026-12-09"
+  },
+  {
+   "sample": true,
+   "version": "1.0.0",
+   "author": "Sticky OS",
+   "updated": "2026-12-09",
+   "id": "busuk",
+   "name": "Bus UK",
+   "api": 3,
+   "category": "transport",
+   "tags": [
+    "bus",
+    "countdown",
+    "TfL",
+    "stop"
+   ],
+   "regions": [
+    "GB"
+   ],
+   "place": "Great Britain",
+   "languages": [
+    "en"
+   ],
+   "size": 61440,
+   "needs": {
+    "internet": [
+     "api.tfl.gov.uk",
+     "transportapi.com"
+    ]
+   },
+   "description": "The next buses at one or two stops, counting down. London stops ask TfL; others ask TransportAPI with your own free key."
+  },
+  {
+   "sample": true,
+   "version": "1.0.0",
+   "author": "Sticky OS",
+   "updated": "2026-12-09",
+   "id": "tides",
+   "name": "Tides",
+   "api": 2,
+   "category": "outdoors",
+   "tags": [
+    "sea",
+    "harbour",
+    "fishing",
+    "surf"
+   ],
+   "regions": [
+    "GB",
+    "IE"
+   ],
+   "place": "Britain and Ireland",
+   "languages": [
+    "en"
+   ],
+   "size": 419840,
+   "needs": {},
+   "description": "High and low water for 600 ports, worked out on the board from tide tables on the card. No internet needed."
+  },
+  {
+   "sample": true,
+   "version": "1.0.0",
+   "author": "Sticky OS",
+   "updated": "2026-12-09",
+   "id": "airpollen",
+   "name": "Air and pollen",
+   "api": 3,
+   "category": "outdoors",
+   "tags": [
+    "air quality",
+    "pollen",
+    "allergy",
+    "AQI"
+   ],
+   "regions": [],
+   "languages": [
+    "en",
+    "ro",
+    "de"
+   ],
+   "size": 40960,
+   "needs": {
+    "internet": [
+     "air-quality-api.open-meteo.com"
+    ],
+    "location": true
+   },
+   "description": "Today's air quality and pollen for the place set in Weather, with the worst hours marked."
+  },
+  {
+   "sample": true,
+   "version": "1.0.0",
+   "author": "Sticky OS",
+   "updated": "2026-12-09",
+   "id": "binday",
+   "name": "Bin day",
+   "api": 2,
+   "category": "home",
+   "tags": [
+    "recycling",
+    "rubbish",
+    "waste",
+    "reminder"
+   ],
+   "regions": [],
+   "languages": [
+    "en",
+    "ro",
+    "de"
+   ],
+   "size": 20480,
+   "needs": {},
+   "description": "Which bins go out and when: type your collection pattern once and the board shows the next one the night before."
+  },
+  {
+   "sample": true,
+   "version": "1.0.0",
+   "author": "Sticky OS",
+   "updated": "2026-12-09",
+   "id": "kakuro",
+   "name": "Kakuro",
+   "api": 2,
+   "category": "games",
+   "tags": [
+    "puzzle",
+    "numbers",
+    "logic"
+   ],
+   "regions": [],
+   "languages": [
+    "en",
+    "ro",
+    "de"
+   ],
+   "size": 102400,
+   "needs": {},
+   "description": "Cross sums: 300 puzzles from easy to fiendish, stored on the card, played with taps."
+  }
+ ],
+ "categories": [
+  {
+   "id": "transport",
+   "name": "Getting around"
+  },
+  {
+   "id": "outdoors",
+   "name": "Weather and outdoors"
+  },
+  {
+   "id": "home",
+   "name": "Home"
+  },
+  {
+   "id": "learning",
+   "name": "Learning"
+  },
+  {
+   "id": "games",
+   "name": "Games"
+  },
+  {
+   "id": "developer",
+   "name": "For developers"
+  }
+ ]
+}

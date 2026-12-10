@@ -103,8 +103,34 @@ function icsLinks(v) {
 
 function err(name, message) { const e = new Error(message); e.name = name; return e; }
 
+const MB = 1024 * 1024;
+// Where an app of `bytes` goes, as the firmware decides it (src/sdapp/appstore.cpp, pick()):
+// the board if apps stay within their quota and the board keeps its reserve free, else the card.
+// want: null (that rule), 'board' or 'card'. Answers 'board', 'card', 'no-room-board', 'needs-card' or 'no-room-card'.
+export function appPick(s, bytes, want = null, oldBoard = 0, oldCard = 0) {
+  const fitsBoard = s.boardApps - oldBoard + bytes <= s.quota && s.boardFree + oldBoard - bytes >= s.reserve;
+  const fitsCard = s.card && s.cardFree + oldCard - bytes >= MB;
+  if (want === 'board') return fitsBoard ? 'board' : 'no-room-board';
+  if (want === 'card') return !s.card ? 'needs-card' : fitsCard ? 'card' : 'no-room-card';
+  if (fitsBoard) return 'board';
+  if (!s.card) return 'needs-card';
+  return fitsCard ? 'card' : 'no-room-card';
+}
+const PICK_TEXT = {
+  'no-room-board': 'There isn’t room for it on the board.',
+  'needs-card': 'There isn’t room for it on the board: put a microSD card in the board to install it there.',
+  'no-room-card': 'There isn’t room for it on the board or on the microSD card.',
+};
+
+// The board's built-in home screen apps (sdhome.ino's ids, its APP_ORDER), without Settings.
+const HOME_APPS = [['clock', 'Clock'], ['weather', 'Weather'], ['calendar', 'Calendar'], ['notes', 'Notes'], ['timer', 'Timer'],
+  ['photos', 'Photos'], ['books', 'Books'], ['bus', 'Bus UK'], ['qr', 'QR'], ['quote', 'Quote'], ['recipes', 'Recipes'],
+  ['games', 'Games'], ['claude', 'Claude'], ['about', 'About']];
+
 export class MockDevice {
-  constructor({ storage = null, mtu = 185, latency = 0, bootMs = 2500, id = 'sticky-a1b2c3', random = Math.random, setupMode = true } = {}) {
+  constructor({ storage = null, mtu = 185, latency = 0, bootMs = 2500, id = 'sticky-a1b2c3', random = Math.random, setupMode = true, appSpace = {} } = {}) {
+    // Where installed apps can go: the board's room for apps, and a card (in or out). See appOp.
+    this.space = { quota: 4 * MB, boardFree: 15 * MB, reserve: 1 * MB, card: true, cardFree: 28 * 1024 * MB, ...appSpace };
     this.storage = storage; this.mtu = mtu; this.latency = latency; this.bootMs = bootMs;
     this.id = id; this.random = random;
     this.listeners = new Set(); this.link = null; this.booting = false;
@@ -139,6 +165,107 @@ export class MockDevice {
   storageInfo() { const used = this.photoUsed(); return { total: this.photoTotal, used, free: this.photoTotal - used }; }
   photoList() { return [...this.photos.values()].map((p) => p.entry).sort((a, b) => a.added - b.added || (a.id < b.id ? -1 : 1)); }
   dropUpload(why) { if (this.upload) { clearTimeout(this.upload.timer); this.upload = null; this.lastDrop = why; } }
+
+  // ---- installed apps: id -> { id, name, version, ok, state, where, bytes }
+  // The demo board takes packages as the real one does, file by file, and puts
+  // them where the firmware would (appstore.cpp's pick: the board if it fits,
+  // else the card), but can't check the store's signature: only each file's size.
+  appList() {
+    this.apps = this.apps || new Map();
+    const sp = this.space, boardApps = [...this.apps.values()].filter((a) => a.where === 'board').reduce((n, a) => n + a.bytes, 0);
+    const apps = [...this.apps.values()].map((a) => ({ ...a, present: a.where === 'board' || sp.card,
+      ok: a.where === 'board' || sp.card, state: a.where === 'card' && !sp.card ? 'On the microSD card: put it back in to open it' : a.state,
+      bytes: a.where === 'card' && !sp.card ? 0 : a.bytes }));
+    return { card: sp.card, api: 2, apps,
+      storage: { board: { apps: boardApps, quota: sp.quota, free: sp.boardFree, reserve: sp.reserve }, card: sp.card ? { free: sp.cardFree, total: 32 * 1024 * MB } : null } };
+  }
+  // The home screen's apps, as the board's home_list names them (sdhome.ino): built-in ones in its
+  // order, installed ones before Settings (which isn't listed). Bus UK starts hidden, as on a board
+  // with no stop yet.
+  homeList() {
+    this.apps = this.apps || new Map();
+    this.hidden = this.hidden || new Set(['bus']);
+    const out = [];
+    for (const [id, name] of HOME_APPS) {
+      if (id === 'about') for (const a of this.apps.values()) out.push({ id: a.id, name: a.name, shown: !this.hidden.has(a.id), builtin: false });
+      out.push({ id, name, shown: !this.hidden.has(id), builtin: true });
+    }
+    return { home: out };
+  }
+  homeOp(r) {
+    if (r.op === 'home_list') return this.homeList();
+    if (r.op !== 'home_set') return null;
+    const known = this.homeList().home.some((a) => a.id === r.app);
+    if (!known) throw new Error(`no app ${r.app} on this board`);
+    if (r.shown) this.hidden.delete(r.app); else this.hidden.add(r.app);
+    return this.homeList();
+  }
+  appPick(id, bytes, want) {
+    const sp = this.space, old = this.apps.get(id), l = this.appList().storage.board;
+    return appPick({ boardApps: l.apps, quota: sp.quota, boardFree: sp.boardFree, reserve: sp.reserve, card: sp.card, cardFree: sp.cardFree },
+      bytes + 8192, want, old?.where === 'board' ? old.bytes : 0, old?.where === 'card' && sp.card ? old.bytes : 0);
+  }
+  // The demo's microSD card: in or out (the board's apps on it show Card out).
+  setCard(on) { this.space.card = !!on; this.emit?.('card'); }
+  appOp(r) {
+    this.apps = this.apps || new Map();
+    const fail = (message, extra = {}) => Object.assign(new Error(message), { extra });
+    const room = (pick, bytes) => fail(PICK_TEXT[pick], { room: { need: bytes, why: pick === 'needs-card' ? 'needs-card' : pick === 'no-room-board' ? 'board-full' : 'card-full' }, storage: this.appList().storage });
+    const want = (w) => (w === 'board' || w === 'card' ? w : null);
+    switch (r.op) {
+      case 'app_list': return this.appList();
+      case 'app_begin': {
+        if (!/^[a-z0-9_-]{1,24}$/.test(r.app || '')) throw fail('id: a-z, 0-9, _ and -, up to 24');
+        const bytes = r.size || 512 * 1024, pick = this.appPick(r.app, bytes, want(r.where));
+        if (pick !== 'board' && pick !== 'card') throw room(pick, bytes);
+        this.appUp = { id: r.app, files: new Map(), file: null, where: pick, bytes: 0 };
+        return { chunk: 3072, where: pick };
+      }
+      case 'app_file': {
+        if (!this.appUp) throw fail('no install on: start with app_begin');
+        this.appUp.file = { path: r.path, size: r.size, got: 0 };
+        this.appUp.files.set(r.path, this.appUp.file);
+        this.appUp.bytes += Math.ceil(r.size / 4096) * 4096;
+        return r.size === 0 ? { next: 0, done: true } : { next: 0 };
+      }
+      case 'app_chunk': {
+        const f = this.appUp?.file;
+        if (!f) throw fail('no file under way: send app_file first');
+        if (r.offset !== f.got) throw Object.assign(fail(`expected offset ${f.got}`), { extra: { next: f.got } });
+        f.got += Math.floor((r.data || '').length * 3 / 4) - ((r.data || '').endsWith('==') ? 2 : (r.data || '').endsWith('=') ? 1 : 0);
+        if (f.path === 'manifest.json') f.text = (f.text || '') + (globalThis.atob ? atob(r.data || '') : Buffer.from(r.data || '', 'base64').toString('binary'));  // its name and version, as the board reads them
+        return f.got >= f.size ? { next: f.got, done: true } : { next: f.got };
+      }
+      case 'app_install': {
+        const up = this.appUp;
+        if (!up || up.id !== r.app) throw fail(`no install of ${r.app} under way`);
+        if (!up.files.has('manifest.sig')) { this.appUp = null; throw fail('Not installed: the store’s signature doesn’t match: not installed'); }
+        let man = {}; try { man = JSON.parse(new TextDecoder().decode(Uint8Array.from(up.files.get('manifest.json')?.text || '', (c) => c.charCodeAt(0)))); } catch { /* a test's made-up package */ }
+        const name = man.name || (r.app === 'clujbus' ? 'ClujBus' : r.app === 'busuk' ? 'Bus UK' : r.app[0].toUpperCase() + r.app.slice(1));
+        const version = man.version || '1.0.0';
+        this.apps.set(r.app, { id: r.app, name, version, ok: true, state: 'Signed by the Sticky OS store', where: up.where, bytes: up.bytes + 4096 });
+        this.appUp = null;
+        return { app: { id: r.app, name, version, where: up.where }, ...this.appList() };
+      }
+      case 'app_move': {
+        const a = this.apps.get(r.app);
+        if (!a) throw fail(`no ${r.app} on the board or the card`);
+        if (a.where === 'card' && !this.space.card) throw fail('Put the microSD card back in first: the app is on it.');
+        if (a.where === r.to) return this.appList();
+        const pick = this.appPick(r.app, a.bytes, r.to);
+        if (pick !== r.to) throw room(pick, a.bytes);
+        a.where = r.to;
+        return this.appList();
+      }
+      case 'app_remove': {
+        const a = this.apps.get(r.app);
+        if (a?.where === 'card' && !this.space.card) throw fail('Put the microSD card back in to remove it: the app is on it.');
+        this.apps.delete(r.app); return this.appList();
+      }
+      case 'app_abort': { const was = !!this.appUp; this.appUp = null; return { aborted: was }; }
+      default: return null;
+    }
+  }
 
   async photoOp(r) {
     const L = PHOTO_LIMITS;
@@ -244,6 +371,8 @@ export class MockDevice {
       wifi: { ssid: up?.ssid || '', connected: !!up, rssi: up ? air.rssi : null },
       pending: this.dirty,
       storage: this.storageInfo(),
+      apps: { v: 2, api: 2, chunk: 3072, card: this.space.card, board: true },
+      home: 1,
       photos: { v: 2, count: this.photos.size, max: PHOTO_LIMITS.max, max_bytes: PHOTO_LIMITS.maxBytes, chunk: PHOTO_LIMITS.chunk,
         landscape: PHOTO_LIMITS.landscape, portrait: PHOTO_LIMITS.portrait, full: PHOTO_LIMITS.full },
       keys: KEYS.filter((k) => this.isSet(this.flash.values, k)).map((k) => k.key),
@@ -330,7 +459,7 @@ export class MockDevice {
         setTimeout(() => this.reboot('sw', { setup: false }), 300);
         return { restart: true };
       default: {
-        const out = r.op?.startsWith('photo_') ? await this.photoOp(r) : null;
+        const out = r.op?.startsWith('photo_') ? await this.photoOp(r) : r.op?.startsWith('app_') ? this.appOp(r) : r.op?.startsWith('home_') ? this.homeOp(r) : null;
         if (out) return out;
         throw new Error(`unknown op ${r.op}`);
       }
@@ -629,9 +758,10 @@ export function mountScreen(device, parent) {
       : '<button type="button" class="btn secondary small ms-setup">Settings → Connect to the setup app</button>';
     parent.innerHTML = `<p class="ms-label">Simulated board</p>
       <figure class="device ms-device"><div class="screen"><div class="ms-panel" role="status" aria-live="polite">${body}</div></div></figure>
-      <div class="ms-actions">${action}<button type="button" class="btn link small ms-wipe">Wipe the demo board</button></div>`;
+      <div class="ms-actions">${action}<button type="button" class="btn link small ms-card">${d.space.card ? 'Take out the microSD card' : 'Put the microSD card in'}</button><button type="button" class="btn link small ms-wipe">Wipe the demo board</button></div>`;
     parent.querySelector('.ms-setup')?.addEventListener('click', () => device.enterSetup());
     parent.querySelector('.ms-leave')?.addEventListener('click', () => device.leaveSetup());
+    parent.querySelector('.ms-card').addEventListener('click', () => { device.setCard(!device.space.card); draw(); window.dispatchEvent(new Event('sticky-demo-card')); });
     parent.querySelector('.ms-wipe').addEventListener('click', () => { if (confirm('Forget everything the demo board has stored?')) { device.wipeDemo(); location.reload(); } });
   };
   device.on(draw); draw();

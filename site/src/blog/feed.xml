@@ -5,8 +5,16 @@
   <link href="https://sticky-os.space.fast/blog/feed.xml" rel="self"/>
   <link href="https://sticky-os.space.fast/blog/"/>
   <id>https://sticky-os.space.fast/blog/</id>
-  <updated>2026-11-25T09:00:00Z</updated>
+  <updated>2026-12-10T19:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Sticky OS 1.14: optional apps, and ClujBus is the first</title>
+    <link href="https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/"/>
+    <id>https://sticky-os.space.fast/blog/sticky-os-1-14-optional-apps-clujbus/</id>
+    <published>2026-12-10T19:00:00Z</published>
+    <updated>2026-12-10T19:00:00Z</updated>
+    <summary>Add apps to the board when you want them, from the setup app: reviewed, tested on a board and signed, each with its own icon on the home screen. ClujBus moves out of the firmware and becomes the first; the setup app and the board’s Settings are regrouped into Board, Apps and Advanced.</summary>
+  </entry>
   <entry>
     <title>How to set up the Bus app: the next buses at your stop, on the fridge door</title>
     <link href="https://sticky-os.space.fast/blog/set-up-bus-app-next-buses-fridge-door/"/>
