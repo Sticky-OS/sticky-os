@@ -410,6 +410,9 @@ footer p { margin: 0 0 .5rem; }
   .video a:hover .video-play { transform: translate(-50%, -50%) scale(1.08); }
 }
 .video figcaption { padding-top: .7rem; color: var(--graphite); font-size: .9rem; line-height: 1.35; }
+/* a picture that is not a screenshot (an illustration, a photo): whole width, rounded */
+.photo { margin: 0 0 2.4rem; }
+.photo img { display: block; width: 100%; height: auto; border-radius: .7rem; }
 .video figcaption strong { color: var(--ink); }
 
 /* The tour, under the hero */

@@ -5,8 +5,24 @@
   <link href="https://stickyos.org/blog/feed.xml" rel="self"/>
   <link href="https://stickyos.org/blog/"/>
   <id>https://stickyos.org/blog/</id>
-  <updated>2026-12-10T19:00:00Z</updated>
+  <updated>2026-12-11T09:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Sticky OS 1.15: System Monitor, your computers’ CPU and memory on the desk</title>
+    <link href="https://stickyos.org/blog/sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/"/>
+    <id>https://stickyos.org/blog/sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/</id>
+    <published>2026-12-11T09:00:00Z</published>
+    <updated>2026-12-11T09:00:00Z</updated>
+    <summary>System Monitor, an optional app: your computers’ CPU, memory, disk, battery, load and uptime on the board, a screen for each, with graphs of the last hour, day, week and 30 days. A small program on each Mac or Linux computer sends them, over the USB cable or through your own MQTT broker.</summary>
+  </entry>
+  <entry>
+    <title>How to use your own MQTT broker with Sticky OS: System Monitor without a cable, and the board’s telemetry</title>
+    <link href="https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/"/>
+    <id>https://stickyos.org/blog/mqtt-broker-system-monitor-telemetry-reterminal-sticky/</id>
+    <published>2026-12-11T08:00:00Z</published>
+    <updated>2026-12-11T08:00:00Z</updated>
+    <summary>Step by step: Mosquitto in outline, the board’s broker settings, System Monitor for computers that aren’t plugged in, checking it with mosquitto_sub, the board’s own telemetry and the Claude gauge, and who can see what.</summary>
+  </entry>
   <entry>
     <title>Sticky OS 1.14: optional apps, and ClujBus is the first</title>
     <link href="https://stickyos.org/blog/sticky-os-1-14-optional-apps-clujbus/"/>
