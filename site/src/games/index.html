@@ -59,17 +59,10 @@
 <main id="main">
 <!--
   Each game's section has a <!- - short:<slug> - -> marker in its copy. When the game's
-  "How to play" Short is published, put its link-out thumbnail there, as on the 1.8 post
-  (a poster image in src/shots/, nothing loaded from YouTube; the CSP allows no frames):
-
-  <figure class="video short game-short">
-    <a href="https://youtube.com/shorts/ID" target="_blank" rel="noopener noreferrer">
-      <img src="../shots/video-howto-SLUG.jpg" width="720" height="1280" loading="lazy" alt="Watch how to play GAME in a NN-second YouTube Short">
-      <span class="video-play" aria-hidden="true"></span>
-      <span class="video-time" aria-hidden="true">0:NN</span>
-    </a>
-    <figcaption>How to play GAME, in NN seconds. It opens on YouTube.</figcaption>
-  </figure>
+  "How to play" Short is published, put its link-out thumbnail there: copy the
+  figure with the classes "video short" from the 1.8 post, add the class "game-short", and
+  name the game in its alt text and caption. The poster image goes in src/shots/ as
+  video-howto-(slug).jpg; nothing is loaded from YouTube, and the CSP allows no frames.
 
   Each game's demo is the block between <!- - demo:<slug> - -> and <!- - /demo:<slug> - ->:
   one screenshot until its captures are imported (tools/import_demos.py), then build.py
