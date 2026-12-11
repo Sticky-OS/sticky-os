@@ -5,8 +5,16 @@
   <link href="https://stickyos.org/blog/feed.xml" rel="self"/>
   <link href="https://stickyos.org/blog/"/>
   <id>https://stickyos.org/blog/</id>
-  <updated>2026-12-11T09:00:00Z</updated>
+  <updated>2026-12-11T16:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Sticky OS 1.16: a screen lock with a PIN, for a board left on show</title>
+    <link href="https://stickyos.org/blog/sticky-os-1-16-screen-lock-pin-reterminal-sticky/"/>
+    <id>https://stickyos.org/blog/sticky-os-1-16-screen-lock-pin-reterminal-sticky/</id>
+    <published>2026-12-11T16:00:00Z</published>
+    <updated>2026-12-11T16:00:00Z</updated>
+    <summary>An optional screen lock: a four-digit PIN keeps touches and buttons off a board left showing something, while the screen goes on updating. It locks after a while without a touch, from the quick settings, and after every restart.</summary>
+  </entry>
   <entry>
     <title>Sticky OS 1.15: System Monitor, your computers’ CPU and memory on the desk</title>
     <link href="https://stickyos.org/blog/sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/"/>
