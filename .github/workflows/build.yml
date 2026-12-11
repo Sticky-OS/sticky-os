@@ -8,17 +8,47 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the one before it.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # The firmware itself and the installable apps: what needs the ESP32 toolchain.
   firmware:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: arduino/setup-arduino-cli@81d310742121c928ea9c8bbd407b4217b432ae02 # v2.0.0
+      # The core and the libraries are pinned below, so the key names them: change a version there and here.
+      - name: The ESP32 core and libraries, kept between runs
+        id: arduino
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ runner.os }}-esp32-3.3.11-busio-1.17.4-gfx-1.12.6-pubsub-2.8
       - name: Install the ESP32 core and libraries
+        if: steps.arduino.outputs.cache-hit != 'true'
         run: |
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.11 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli lib install "Adafruit BusIO@1.17.4" "Adafruit GFX Library@1.12.6" "PubSubClient@2.8"
+      - name: Apps build (unsigned; the release job signs)
+        run: |
+          python3 -m pip install --quiet pillow
+          for d in apps/*/; do if [ -f "$d/app.json" ]; then apps/sdk/build.sh "$d"; fi; done
+      - name: Build
+        run: ./upload.sh build
+      - name: Size
+        run: ls -l firmware/sticky-os/build/*.bin
+
+  # The suites that run on a computer: they need no toolchain, so they run beside the build, not before it.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Calendar parser tests
         run: firmware/test/ics/run.sh
       - name: Background refresh schedule tests
@@ -35,10 +65,6 @@ jobs:
           python3 apps/sysmon/host/test_history.py
       - name: Installed apps' storage (board or card, the card going in and out)
         run: firmware/sticky-os/test/run.sh
-      - name: Apps build (unsigned; the release job signs)
-        run: |
-          python3 -m pip install --quiet pillow
-          for d in apps/*/; do if [ -f "$d/app.json" ]; then apps/sdk/build.sh "$d"; fi; done
       - name: Translations
         run: firmware/test/i18n/run.sh
       - name: Books (readers, pager, library, fonts)
@@ -47,10 +73,6 @@ jobs:
         run: firmware/test/games/run.sh
       - name: Tutor (exercises and lessons, in every language)
         run: firmware/test/tutor7/run.sh
-      - name: Build
-        run: ./upload.sh build
-      - name: Size
-        run: ls -l firmware/sticky-os/build/*.bin
 
   site:
     runs-on: ubuntu-latest
