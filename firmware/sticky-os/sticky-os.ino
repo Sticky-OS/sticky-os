@@ -87,6 +87,7 @@
 #include "esp_heap_caps.h"
 #include "esp_sleep.h"
 #include "mbedtls/base64.h"
+#include "mbedtls/sha256.h"
 
 #include <LittleFS.h>
 #include <WiFi.h>
@@ -120,6 +121,7 @@
 #include "calendar.h"
 #include "influx.h"
 #include "json.h"
+#include "lock.h"
 #include "net.h"
 #include "notes.h"
 #include "photos.h"
@@ -284,7 +286,7 @@ enum Screen { SCREEN_HOME, SCREEN_APP, SCREEN_QUICK, SCREEN_WELCOME };
 // Background refresh has its own subpage and five pickers.
 enum SettingsPage {
   SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE,
-  SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY
+  SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY, SP_LOCK
 };
 
 // One row of a list screen (Settings, About). Long lists turn a page at a time.
@@ -425,6 +427,17 @@ static bool wifiForgetArmed;              // Forget tapped once: the second tap 
 static bool wifiTyping;                   // the password keyboard is up
 static bool wifiTypingSecure;
 static Keyboard wifiKb;
+
+// Settings -> Screen lock (lock.h, lockscreen.ino).
+static bool lockEnabled;                  // the setting: on, with a PIN chosen
+static int lockAfter = LOCK_AFTER_DEFAULT;  // index into LOCK_AFTER_MIN
+static bool lockedNow;                    // touches and buttons only bring up the PIN pad
+static bool lockPadUp;                    // the PIN pad fills the screen (to unlock, or from Settings)
+static LockPad lockPad;
+static uint32_t lockPadAt;                // millis() of its last key: it goes away by itself
+static bool lockWaiting;                  // too many wrong tries: no more until lockWaitUntil
+static uint32_t lockWaitUntil;
+RTC_DATA_ATTR static uint8_t lockWrong;   // wrong tries in a row, kept across deep sleep
 
 // Settings -> Software update (ota.h). The network task checks and
 // installs; the loop draws the page and, during an install, the progress.
@@ -1066,6 +1079,7 @@ static bool fullScreenApp(int a) { return a == APP_PHOTOS || a == APP_QUOTE || a
 // board is asleep (see deepSleep()). A full-screen photo gets its status bar
 // back for that: the four-grey picture would cover a badge.
 static bool fullScreenOn() {
+  if (lockPadUp) return false;  // the PIN pad has the status bar
   if (screen == SCREEN_APP && app == APP_BOOKS && booksFullScreen() && !setupMode && !updScreen && !revertNotice) return true;  // a book's pages
   if (screen == SCREEN_APP && app == APP_GAMES && chessFullScreen() && !setupMode && !updScreen && !revertNotice) return true;  // a chess board (games_chess.ino)
   return screen == SCREEN_APP && fullScreenApp(app) && (settings.fullScreen >> app & 1) && !setupMode && !updScreen && !revertNotice &&
@@ -1076,6 +1090,14 @@ static bool fullScreenOn() {
 static void moonIcon(int x, int y, uint16_t ink, uint16_t paper) {
   canvas->fillCircle(x + 9, y + 9, 9, ink);
   canvas->fillCircle(x + 14, y + 5, 8, paper);
+}
+
+// A padlock, s wide and about 1.3 s high, centred on cx, cy: the screen lock.
+static void padlockIcon(int cx, int cy, int s, uint16_t ink) {
+  int bodyH = s * 3 / 4, top = cy - s * 13 / 20 + s * 11 / 20, t = max(2, s / 8), sw = s * 5 / 8;
+  for (int k = 0; k < t; k++)  // the shackle: the top of a rounded box, the body covers the rest
+    canvas->drawRoundRect(cx - sw / 2 + k, top - s * 11 / 20 + k, sw - 2 * k, s, sw / 2 - k, ink);
+  canvas->fillRoundRect(cx - s / 2, top, s, bodyH, max(2, s / 8), ink);
 }
 
 // Inside an app: the house (tap the bar to go home), the time and the app's
@@ -1115,6 +1137,11 @@ static void drawBar() {
     edge = right - 20;
     moonIcon(right - 20, 10, INK, PAPER);
     right -= 32;
+  }
+  if (lockedNow) {
+    edge = right - 16;
+    padlockIcon(right - 8, 21, 16, INK);
+    right -= 28;
   }
 
   int x = 16;
@@ -1612,6 +1639,24 @@ static void keyboardGlyph(int cx, int cy, uint16_t fg) {
   canvas->fillRect(cx - 7, cy + 5, 14, 2, fg);  // the space bar
 }
 
+// The delete key's picture, about 34 x 24 around cx, cy (the keyboard, the PIN pad).
+static void backspaceGlyph(int cx, int cy, uint16_t fg) {
+  for (int t = 0; t < 2; t++) {
+    canvas->drawLine(cx - 17 + t, cy, cx - 8 + t, cy - 11, fg);
+    canvas->drawLine(cx - 17 + t, cy, cx - 8 + t, cy + 11, fg);
+  }
+  canvas->drawFastHLine(cx - 8, cy - 11, 24, fg);
+  canvas->drawFastHLine(cx - 8, cy - 10, 24, fg);
+  canvas->drawFastHLine(cx - 8, cy + 10, 24, fg);
+  canvas->drawFastHLine(cx - 8, cy + 11, 24, fg);
+  canvas->drawFastVLine(cx + 15, cy - 11, 23, fg);
+  canvas->drawFastVLine(cx + 14, cy - 11, 23, fg);
+  for (int t = 0; t < 2; t++) {
+    canvas->drawLine(cx - 2 + t, cy - 5, cx + 8 + t, cy + 5, fg);
+    canvas->drawLine(cx + 8 + t, cy - 5, cx - 2 + t, cy + 5, fg);
+  }
+}
+
 enum KeyCode { K_SHIFT = 1, K_BACK, K_LAYER, K_MIC, K_DONE, K_MORE, K_ACCENTS, K_GLOBE };
 // The other keys' codes are the characters they type (Unicode code points).
 
@@ -1819,22 +1864,7 @@ static void keyboardDrawKeys(Keyboard &kb, int top) {
         canvas->fillRect(cx - 5, cy, 11, 10, fg);
         if (kb.shift == 2) canvas->fillRect(cx - 9, cy + 14, 19, 3, fg);
         break;
-      case K_BACK:
-        for (int t = 0; t < 2; t++) {
-          canvas->drawLine(cx - 17 + t, cy, cx - 8 + t, cy - 11, fg);
-          canvas->drawLine(cx - 17 + t, cy, cx - 8 + t, cy + 11, fg);
-        }
-        canvas->drawFastHLine(cx - 8, cy - 11, 24, fg);
-        canvas->drawFastHLine(cx - 8, cy - 10, 24, fg);
-        canvas->drawFastHLine(cx - 8, cy + 10, 24, fg);
-        canvas->drawFastHLine(cx - 8, cy + 11, 24, fg);
-        canvas->drawFastVLine(cx + 15, cy - 11, 23, fg);
-        canvas->drawFastVLine(cx + 14, cy - 11, 23, fg);
-        for (int t = 0; t < 2; t++) {
-          canvas->drawLine(cx - 2 + t, cy - 5, cx + 8 + t, cy + 5, fg);
-          canvas->drawLine(cx + 8 + t, cy - 5, cx - 2 + t, cy + 5, fg);
-        }
-        break;
+      case K_BACK: backspaceGlyph(cx, cy, fg); break;
       case K_LAYER: keyLabel(cx, cy, &FreeSansBold12pt7b, kb.layer == 1 || kb.layer == 2 ? T(S_KB_ABC) : "?123", 8); break;
       case K_MORE: keyLabel(cx, cy, &FreeSansBold12pt7b, kb.layer == 2 ? "?123" : "=\\<", 8); break;
       case K_GLOBE: globeGlyph(cx, cy, fg); break;
@@ -2782,7 +2812,7 @@ static bool appShown(int a);
 static std::vector<int> homeApps();
 static void openApp(int next);
 
-enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE };
+enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE, SI_LOCK };
 // A list row's icon: -1 none, 0.. a settings picture (SetIcon), 100 + n app
 // n's icon, ICON_SIGNAL + bars * 2 + locked: a network's signal (Settings -> WiFi).
 static const int ICON_SIGNAL = 200;
@@ -2844,6 +2874,7 @@ static void settingsIcon(int which, int cx, int cy) {  // about 32 x 32
       for (int k = 0; k < 2; k++) canvas->drawEllipse(cx, cy, 6 - k, 13, INK);
       canvas->drawFastVLine(cx, cy - 13, 27, INK);
       break;
+    case SI_LOCK: padlockIcon(cx, cy, 22, INK); break;
     case SI_CHECK:  // a circle of arrow: look again
       for (int k = 0; k < 3; k++) {
         canvas->drawCircleHelper(cx, cy, 12 - k, 1 | 2 | 4, INK);  // three quarters, open at the bottom left
@@ -3099,6 +3130,20 @@ static std::vector<ListRow> settingsRows() {
         add(ROW_RADIO, i, -1, v, i ? T(S_SET_SLEEP_HINT) : "", settings.sleepChoice == i);
       }
       return rows;
+    case SP_LOCK:
+      add(ROW_BACK, -1, -1, T(S_SET_LOCK), "");
+      add(ROW_SWITCH, 110, SI_LOCK, T(S_SET_LOCK), T(lockEnabled ? S_ON : S_OFF), lockEnabled);
+      if (lockEnabled) {
+        add(ROW_LINK, 111, -1, T(S_LOCK_CHANGE), "");
+        add(ROW_HEADER, -1, -1, T(S_LOCK_AFTER_TITLE), "");
+        for (int i = 0; i < LOCK_AFTER_COUNT; i++) {
+          snprintf(v, sizeof v, T(S_AFTER_MINUTES), LOCK_AFTER_MIN[i]);
+          add(ROW_RADIO, i, -1, v, i ? "" : T(S_SET_SLEEP_HINT), lockAfter == i);  // the hint once, under the first
+        }
+      }
+      add(ROW_INFO, -1, -1, "", T(S_LOCK_HINT));
+      add(ROW_INFO, -1, -1, "", T(S_LOCK_FORGOT));
+      return rows;
     case SP_REFRESH: {
       RefreshConfig rc = loadRefreshConfig();
       add(ROW_BACK, -1, -1, T(S_SET_REFRESH), "");
@@ -3304,6 +3349,7 @@ static std::vector<ListRow> settingsRows() {
   else utf8Copy(v, T(S_NEVER), sizeof v);
   add(ROW_LINK, SP_SLEEP, SI_SLEEP, T(S_SET_SLEEP), v);
   add(ROW_LINK, SP_REFRESH, SI_CHECK, T(S_SET_REFRESH), refreshSummary(loadRefreshConfig()));
+  add(ROW_LINK, SP_LOCK, SI_LOCK, T(S_SET_LOCK), lockSummary());
   add(ROW_HEADER, -1, -1, T(S_SET_APPS), "");
   int appsAll = sdPkgTotal();  // every app that can be on Home: built-in (not the empty slots) and installed
   for (int x : APP_ORDER) appsAll += x != APP_SDAPPS && x != APP_CLUJBUS;
@@ -3475,6 +3521,10 @@ static void settingsTap(int y) {
         refreshSetInt("refresh.min_battery", r.id);
         return settingsOpenPage(SP_REFRESH);
       }
+      if (settingsPage == SP_LOCK) {  // when it locks by itself: the page stays, with its other rows
+        lockSetAfter(r.id);
+        return render(false);
+      }
       if (settingsPage == SP_ROTATION) settings.turn = r.id;
       else if (settingsPage == SP_TEMPERATURE) settings.fahrenheit = r.id == 1;
       else if (settingsPage == SP_SLEEP) settings.sleepChoice = r.id;
@@ -3487,6 +3537,7 @@ static void settingsTap(int y) {
       render(true);
       return;
     case ROW_SWITCH:
+      if (settingsPage == SP_LOCK) return lockPadOpen(lockEnabled ? LOCK_TURN_OFF : LOCK_TURN_ON);  // on: choose a PIN; off: the PIN first
       if (settingsPage == SP_APPS) {
         if (r.id == APP_SETTINGS) return;
         if (r.id >= 2000 && r.id < 2000 + sdPkgTotal()) {
@@ -3575,6 +3626,7 @@ static void settingsTap(int y) {
             return render(false);
           }
           return wifiForget(wifiNetOpen);
+        case 111: return lockPadOpen(LOCK_CHANGE);
         case 102: return openApp(APP_ABOUT);
         case 103: return startSetupMode();
         case 600:  // install the release the page shows
@@ -4011,11 +4063,13 @@ static void homeTap(int x, int y) {
 
 // ---------------------------------------------------------------- quick settings
 
-enum Quick { Q_ROTATION, Q_SOUND, Q_WIFI, Q_CLEAN, Q_SLEEP, Q_SETTINGS, Q_COUNT };
+enum Quick { Q_ROTATION, Q_SOUND, Q_WIFI, Q_CLEAN, Q_SLEEP, Q_SETTINGS, Q_LOCK, Q_COUNT };
+static int quickCount() { return lockEnabled ? Q_COUNT : Q_COUNT - 1; }  // Lock now: only with the screen lock on
 
 static void quickTile(int i, int &x, int &y, int &w, int &h) {
   int cols = TALL ? 2 : 3;
-  w = (W - 32 - (cols - 1) * 12) / cols, h = TALL ? 130 : 112;
+  bool more = quickCount() > 6;  // a row more, with Lock now: shorter tiles
+  w = (W - 32 - (cols - 1) * 12) / cols, h = TALL ? (more ? 118 : 130) : (more ? 96 : 112);
   x = 16 + (i % cols) * (w + 12), y = BODY_Y + (TALL ? 120 : 84) + (i / cols) * (h + 12);
 }
 
@@ -4030,7 +4084,7 @@ static void drawQuick() {
   else utf8Copy(line, T(S_BATTERY_NOT_FOUND), sizeof line);
   text(24, BODY_Y + (TALL ? 90 : 72), &FreeSans12pt7b, fitted(&FreeSans12pt7b, line, W - 48).c_str());
 
-  for (int i = 0; i < Q_COUNT; i++) {
+  for (int i = 0; i < quickCount(); i++) {
     const char *label = "", *value = "";
     bool on = false;
     String v;
@@ -4046,6 +4100,7 @@ static void drawQuick() {
       case Q_CLEAN: label = T(S_Q_CLEAN); value = T(S_Q_FULL_REFRESH); break;
       case Q_SLEEP: label = T(S_Q_SLEEP); value = T(S_Q_OK_WAKES); break;
       case Q_SETTINGS: label = T(S_Q_ALL_SETTINGS); value = T(S_Q_OPEN_SETTINGS); break;
+      case Q_LOCK: label = T(S_Q_LOCK); value = T(S_Q_LOCK_HINT); break;
     }
     int x, y, w, h;
     quickTile(i, x, y, w, h);
@@ -4060,7 +4115,7 @@ static void drawQuick() {
     canvas->setTextColor(INK);
   }
   int x, y, w, h;
-  quickTile(Q_COUNT - 1, x, y, w, h);
+  quickTile(quickCount() - 1, x, y, w, h);
   textCentre(W / 2, min(H - 16, y + h + 40), &FreeSans9pt7b, T(S_Q_CLOSE));
 }
 
@@ -4079,7 +4134,7 @@ static void closeQuick() {
 }
 
 static void quickTap(int x, int y) {
-  for (int i = 0; i < Q_COUNT; i++) {
+  for (int i = 0; i < quickCount(); i++) {
     int tx, ty, w, h;
     quickTile(i, tx, ty, w, h);
     if (x < tx || x >= tx + w || y < ty || y >= ty + h) continue;
@@ -4103,6 +4158,10 @@ static void quickTap(int x, int y) {
         settingsPage = SP_MAIN, listPage = 0;
         openApp(APP_SETTINGS);
         return;
+      case Q_LOCK:  // back to what was on screen, locked
+        screen = quickFrom;
+        lockNow();
+        break;
     }
     render(false);
     return;
@@ -5427,6 +5486,11 @@ static void render(bool full) {
     show(full);
     return;
   }
+  if (lockPadUp) {  // the PIN pad, in place of what the screen shows
+    drawLockPad();
+    show(full);
+    return;
+  }
   if (revertNotice) {
     drawSetupCard(T(S_REVERT_TITLE), {T(S_REVERT_1), "", T(S_REVERT_2)});
     show(full);
@@ -5654,6 +5718,8 @@ static void logHeap(const char *step) {
 // ---------------------------------------------------------------- sleep
 
 static void deepSleep(bool redraw) {
+  lockPadClose();
+  if (lockEnabled && !setupMode) lockedNow = true;  // it wakes locked: the screen it leaves says so
   sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
   updMarkGood("deep sleep");  // waking is a restart: it mustn't go back to the old firmware
   booksSync();  // the place in the book, onto the card
@@ -6198,6 +6264,7 @@ static void openApp(int next) {
 static void swipe(int x0, int y0, int dx, int dy) {
   Serial.printf("touch: swipe from %d, %d by %d, %d\n", x0, y0, dx, dy);
   tapWait.on = false;  // a tap and then a swipe: the swipe is what was meant
+  if (lockStops()) return;  // locked, or the PIN pad is up: its keys take taps only
   if (setupMode || screen == SCREEN_WELCOME) return;
   bool vertical = abs(dy) > abs(dx);
   if (screen == SCREEN_QUICK) {
@@ -6247,6 +6314,11 @@ static void dismissRevertNotice() {
 
 static void action() {  // OK, or a tap in the middle of the screen
   if (setupMode) return bleProvStop();  // OK leaves setup mode
+  if (lockPadUp) {  // OK puts the PIN pad away
+    lockPadClose();
+    return render(false);
+  }
+  if (lockStops()) return;
   if (revertNotice) return dismissRevertNotice();
   if (screen == SCREEN_WELCOME) return goHome();
   if (screen == SCREEN_QUICK) return closeQuick();
@@ -6346,6 +6418,8 @@ static void contentTap(int x, int y) {
 
 static void tap(int x, int y) {
   if (setupMode) return setupTap(x, y);
+  if (lockPadUp) return lockPadTap(x, y);
+  if (lockStops()) return;
   if (revertNotice) return dismissRevertNotice();
   if (screen == SCREEN_WELCOME) return welcomeTap(x, y);
   if (screen == SCREEN_QUICK) return quickTap(x, y);
@@ -6796,6 +6870,11 @@ static void devCommands() {
     } else if (line == "settings apps") {  // Settings, its Home screen apps page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_APPS);
+    } else if (line == "lock" || line == "lock now" || line == "lock off") {  // the screen lock: see lockCommand()
+      lockCommand(line);
+    } else if (line == "settings lock") {  // Settings, its Screen lock page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_LOCK);
     } else if (line == "settings refresh") {  // Settings, its Background refresh page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_REFRESH);
@@ -6828,7 +6907,7 @@ static void devCommands() {
     } else if (line == "quick") {
       openQuick();
     } else if (line.startsWith("move ")) {
-      moveBy(line.substring(5).toInt());
+      if (!lockStops()) moveBy(line.substring(5).toInt());  // as UP and DOWN: locked, the PIN pad
     } else if (line.startsWith("swipe ")) {  // swipe <x0> <y0> <dx> <dy>
       int v[4] = {}, at = 6;
       for (int i = 0; i < 4; i++) {
@@ -7072,6 +7151,7 @@ void setup() {
   settingsLoad();
   setupMode = prefs.getBool("setup_next", false);
   if (setupMode) prefs.remove("setup_next");  // once: a failed start doesn't come back to it
+  lockLoad();  // the screen lock: on, the board starts locked
   if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && (!appShown(app) || app == APP_SDAPPS))) screen = SCREEN_HOME;
   if (cfg::wifiNetworks().empty() && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) screen = SCREEN_WELCOME;
   if (sensorBus) motionBegin();
@@ -7262,21 +7342,21 @@ void loop() {
   if (up && down) {
     if (!bothWas) bothDownAt = millis();
     bothWas = true;
-    if (millis() - bothDownAt > 2000 && !setupMode) { beep(1300, 120); deepSleep(); }
+    if (millis() - bothDownAt > 2000 && !setupMode && !lockedNow && !lockPadUp) { beep(1300, 120); deepSleep(); }
   } else if (!up && !down) {
     noInterrupts();
     int move = bothWas ? 0 : downPresses - upPresses;
     upPresses = downPresses = 0;
     interrupts();
-    if (bothWas) { beep(2600, 30); goHome(); }  // both pressed and let go before 2 s: home
+    if (bothWas) { beep(2600, 30); if (!lockStops()) goHome(); }  // both pressed and let go before 2 s: home
     bothWas = false;
-    if (move) { beep(2600, 30); moveBy(move); }
+    if (move) { beep(2600, 30); if (!lockStops()) moveBy(move); }
   } else if (!bothWas && millis() - (up ? upAt : downAt) > 60) {  // one button, still down: act now, not on release
     noInterrupts();
     int move = downPresses - upPresses;
     upPresses = downPresses = 0;
     interrupts();
-    if (move) { beep(2600, 30); moveBy(move); }
+    if (move) { beep(2600, 30); if (!lockStops()) moveBy(move); }
   }
 
   // OK: held 400 ms is a voice note (until it's let go); a short press is the app's action.
@@ -7284,7 +7364,8 @@ void loop() {
   if (ok && !okHeld && millis() - okDownAt > 400 && !setupMode) {
     okHeld = true;
     beep(2600, 40);
-    if (screen == SCREEN_APP && app == APP_RECIPES && recipeMode == RM_LIST) recipeVoice(false);  // hold OK and say a dish
+    if (lockStops()) {}  // locked: no voice note, the PIN pad
+    else if (screen == SCREEN_APP && app == APP_RECIPES && recipeMode == RM_LIST) recipeVoice(false);  // hold OK and say a dish
     else voiceNote();
     okPresses = 0;
     ok = digitalRead(PIN_BTN_OK) == LOW;
@@ -7296,6 +7377,7 @@ void loop() {
   }
   okWas = ok;
 
+  lockTick();   // the screen lock: its time without a touch, the PIN pad going away
   notesPoll();  // a note's answer has come: apply it and show it
   notesMarksTick();  // what it added stops standing out after a while
   gamesSave();  // a game's progress changed: written here, on the loop

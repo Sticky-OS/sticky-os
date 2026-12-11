@@ -65,7 +65,7 @@ The board itself: **<https://www.seeedstudio.com/sticky/>** (Seeed Studio)
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI key) |
 | Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels), Bimaru (battleship solitaire, three sizes, every puzzle with one solution) |
 | Claude | Your weekly Claude Code usage, from your own MQTT broker |
-| Settings | Language, rotation, sound, sleep, background refresh, WiFi, which apps show, software update |
+| Settings | Language, rotation, sound, sleep, background refresh, screen lock (a PIN), WiFi, which apps show, software update |
 | About | The project's website (with a QR code), source and videos; then firmware, memory, network, battery, sensors |
 
 Everything is described in the [guide](docs/guide.md).
