@@ -5,6 +5,7 @@
 - [Home: tour, apps, install, FAQ](https://stickyos.org/)
 - [Setup app (Chrome or Edge)](https://stickyos.org/setup/)
 - [How to play the games](https://stickyos.org/games/): the twelve games (2048, Memory, Maths Quest, Daily: Sudoku and Daily maths, Quiz, Adventure, X and O, Tutor, Solitaire, Mines, Four in a Row, Chess): goal, steps, tips and what is kept, with the board's screens step by step.
+- [Set up System Monitor](https://stickyos.org/monitor/): the optional app that shows a Mac's or Linux computer's CPU, memory and disk on the board: install the app, install sticky-monitor, use the USB cable or your own MQTT broker.
 - [Source, README and install steps](https://github.com/Sticky-OS/sticky-os)
 - [Latest release](https://github.com/Sticky-OS/sticky-os/releases/latest)
 
