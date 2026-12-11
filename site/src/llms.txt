@@ -21,6 +21,7 @@
 
 ## Blog
 
+- [Sticky OS 1.16: a screen lock with a PIN, for a board left on show](https://stickyos.org/blog/sticky-os-1-16-screen-lock-pin-reterminal-sticky/)
 - [Sticky OS 1.15: System Monitor, your computers' CPU and memory on the desk](https://stickyos.org/blog/sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/)
 - [Sticky OS 1.14: optional apps, and ClujBus is the first](https://stickyos.org/blog/sticky-os-1-14-optional-apps-clujbus/)
 - [Sticky OS 1.9: a daily Sudoku for the fridge door](https://stickyos.org/blog/sticky-os-1-9-daily-sudoku-fridge-door/)
