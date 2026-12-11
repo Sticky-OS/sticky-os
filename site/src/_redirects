@@ -1,3 +1,7 @@
 # Blog posts are named after their titles. Old addresses keep working:
 /blog/books              /blog/sticky-os-1-4-books-app-fridge-door/   301
 /blog/books/*            /blog/sticky-os-1-4-books-app-fridge-door/   301
+
+# The one place the link to buy the board lives (an affiliate link; every page links /buy).
+/buy                     https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link   302
+/buy/                    https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link   302
