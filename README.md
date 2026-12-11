@@ -4,7 +4,7 @@
 [![Build](https://github.com/Sticky-OS/sticky-os/actions/workflows/build.yml/badge.svg)](https://github.com/Sticky-OS/sticky-os/actions/workflows/build.yml)
 [![MIT licence](https://img.shields.io/github/license/Sticky-OS/sticky-os)](LICENSE)
 
-Sticky OS is a free, open-source ESP32-S3 e-ink firmware for the [Seeed reTerminal Sticky](https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link), the 3.97" magnetic
+Sticky OS is a free, open-source ESP32-S3 e-ink firmware for the [Seeed reTerminal Sticky](https://stickyos.org/buy), the 3.97" magnetic
 touch e-paper board. It turns the board into a small app device: a home
 screen of app icons, a status bar, quick settings, and thirteen apps (clock,
 weather, calendar, notes with voice, timer, photos, quote of the day,
@@ -30,7 +30,7 @@ Seeed's 7.5" reTerminal E1001 or E1002.
 
 Website and setup app: **<https://stickyos.org/>**
 Download: **[latest release](https://github.com/Sticky-OS/sticky-os/releases/latest)**, then see [Install](#install)
-The board itself: **[reTerminal Sticky at Seeed Studio](https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link)**, 5% off through this link, taken off at checkout. That is an affiliate link, and the coupon code `BI29MF2H` at checkout counts too: either way the project earns a commission, at no cost to you.
+The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy)**, 5% off through this link, taken off at checkout. That is an affiliate link, and the coupon code `BI29MF2H` at checkout counts too: either way the project earns a commission, at no cost to you.
 
 <a href="https://www.youtube.com/watch?v=J3zIYAmNVTM"><img src="docs/video-tour.jpg" width="640" alt="Watch the Sticky OS tour on YouTube (1 min 23 s)"></a>
 
