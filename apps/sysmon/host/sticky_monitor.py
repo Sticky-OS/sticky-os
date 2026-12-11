@@ -47,8 +47,8 @@ Examples
   sticky-monitor --once
 
 Rows: CPU, memory, disk, load and uptime everywhere. GPU where the computer
-says how busy it is (Macs, Nvidia, AMD). Temperature on Linux. Battery on a
-computer that has one.
+says how busy it is (Macs, Nvidia, AMD). Temperature on Linux and on Apple
+silicon Macs. Battery on a computer that has one.
 
 History: the last 30 days, a sample a minute, are kept in one fixed-size file,
 ~/.config/sticky-monitor/history.bin (432 KB). No database or other service.
@@ -158,11 +158,68 @@ def gpu():
     return max(0, min(100, max(found))) if found else None
 
 
+def mac_temperature():
+    """The hottest of an Apple silicon Mac's processor sensors ("tdie", else any), in degrees
+    Celsius, or None: the sensors macOS shows any program through IOKit's HID event system. No
+    administrator rights, no other program. An Intel Mac has none there."""
+    import ctypes
+    import ctypes.util
+    V, I32, I64 = ctypes.c_void_p, ctypes.c_int32, ctypes.c_int64
+    cf, io = ctypes.CDLL(ctypes.util.find_library("CoreFoundation")), ctypes.CDLL(ctypes.util.find_library("IOKit"))
+    for lib, name, res, args in (
+            (cf, "CFStringCreateWithCString", V, [V, ctypes.c_char_p, ctypes.c_uint32]),
+            (cf, "CFNumberCreate", V, [V, ctypes.c_long, V]),
+            (cf, "CFDictionaryCreate", V, [V, ctypes.POINTER(V), ctypes.POINTER(V), ctypes.c_long, V, V]),
+            (cf, "CFArrayGetCount", ctypes.c_long, [V]), (cf, "CFArrayGetValueAtIndex", V, [V, ctypes.c_long]),
+            (cf, "CFStringGetCString", ctypes.c_bool, [V, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]),
+            (cf, "CFRelease", None, [V]),
+            (io, "IOHIDEventSystemClientCreate", V, [V]), (io, "IOHIDEventSystemClientSetMatching", I32, [V, V]),
+            (io, "IOHIDEventSystemClientCopyServices", V, [V]), (io, "IOHIDServiceClientCopyProperty", V, [V, V]),
+            (io, "IOHIDServiceClientCopyEvent", V, [V, I64, I32, I64]),
+            (io, "IOHIDEventGetFloatValue", ctypes.c_double, [V, I32])):
+        f = getattr(lib, name)
+        f.restype, f.argtypes = res, args
+    made = []
+    def keep(x):
+        made.append(x)
+        return x
+    text = lambda t: keep(cf.CFStringCreateWithCString(None, t.encode(), 0x08000100))  # UTF-8
+    number = lambda n: keep(cf.CFNumberCreate(None, 3, ctypes.byref(I32(n))))  # a 32-bit integer
+    try:
+        keys, vals = (V * 2)(text("PrimaryUsagePage"), text("PrimaryUsage")), (V * 2)(number(0xFF00), number(5))  # temperature sensors
+        match = keep(cf.CFDictionaryCreate(None, keys, vals, 2, ctypes.addressof(V.in_dll(cf, "kCFTypeDictionaryKeyCallBacks")),
+                                           ctypes.addressof(V.in_dll(cf, "kCFTypeDictionaryValueCallBacks"))))
+        client = keep(io.IOHIDEventSystemClientCreate(None))
+        if not match or not client:
+            return None
+        io.IOHIDEventSystemClientSetMatching(client, match)
+        services = keep(io.IOHIDEventSystemClientCopyServices(client))
+        product, die, others = text("Product"), [], []
+        for i in range(cf.CFArrayGetCount(services) if services else 0):
+            service = cf.CFArrayGetValueAtIndex(services, i)
+            event = keep(io.IOHIDServiceClientCopyEvent(service, 15, 0, 0))  # 15: a temperature event
+            if not event:
+                continue
+            v = io.IOHIDEventGetFloatValue(event, 15 << 16)
+            if not 1 <= v <= 125:  # a sensor that isn't fitted reads far below zero
+                continue
+            name, buf = keep(io.IOHIDServiceClientCopyProperty(service, product)), ctypes.create_string_buffer(128)
+            if name:
+                cf.CFStringGetCString(name, buf, 128, 0x08000100)
+            (die if b"tdie" in buf.value.lower() else others).append(v)
+        return round(max(die or others)) if die or others else None
+    finally:
+        for x in reversed(made):
+            if x:
+                cf.CFRelease(x)
+
+
 def temperature():
-    """The processor's temperature in whole degrees Celsius, or None. Linux only: the kernel's own
-    sensors (hwmon, then the thermal zones). macOS gives it to no program without administrator rights."""
-    if MAC:
-        return None
+    """The processor's temperature in whole degrees Celsius, or None. Linux: the kernel's own
+    sensors (hwmon, then the thermal zones). macOS: an Apple silicon Mac's own sensors."""
+    if MAC:  # in a process of its own: the system's calls keep a little memory each time, and this runs for months
+        out = run(sys.executable, os.path.abspath(__file__), "--temperature").strip()
+        return int(out) if out.isdigit() else None
     def read(f):
         try:
             v = int(open(f).read().strip()) / 1000
@@ -643,7 +700,7 @@ def once(o):
 
 def main():
     args = sys.argv[1:]
-    known = {"--help", "-h", "--usb", "--no-broker", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
+    known = {"--help", "-h", "--temperature", "--usb", "--no-broker", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
     valued = {"--broker", "--user", "--ca", "--name", "--every"}
     skip = False
     for a in args:
@@ -655,6 +712,12 @@ def main():
             sys.exit(f"sticky-monitor: {a} is not an option. See sticky-monitor --help")
     if "--help" in args or "-h" in args:
         return print(__doc__)
+    if "--temperature" in args:  # for temperature() on a Mac, not for people: the number, or nothing
+        try:
+            t = mac_temperature() if MAC else temperature()
+        except (OSError, ValueError, AttributeError, TypeError):
+            t = None
+        return print("" if t is None else t)
     for what in ("uninstall", "status"):
         if "--" + what in args:
             return autostart(what)

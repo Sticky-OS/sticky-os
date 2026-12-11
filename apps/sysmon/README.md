@@ -92,7 +92,7 @@ hours), as averages and peaks. The board stores nothing; a computer that was off
 |---|---|
 | CPU, memory, disk, load, uptime | Every Mac and Linux computer |
 | GPU | Macs (Apple silicon and others, from `ioreg`), Nvidia (`nvidia-smi`), AMD and others whose driver has `gpu_busy_percent`. Not Intel graphics on Linux |
-| Temperature | Linux, from the kernel's sensors. Not macOS: it gives the processor's temperature to no program without administrator rights |
+| Temperature | Linux, from the kernel's sensors, and Apple silicon Macs, from the processor's own (the hottest of them). Not Intel Macs |
 | Battery | A computer that has one |
 
 The GPU's number is how busy it is at the moment of the sample, once a minute, so a short burst

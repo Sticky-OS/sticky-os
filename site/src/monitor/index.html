@@ -116,7 +116,7 @@ sticky-monitor --install</code></pre>
     <p>A new version of {{NAME}} itself doesn’t change the app, and the app doesn’t change the program: do each when you want it.</p>
 
     <h2>What is sent</h2>
-    <p>The computer’s name, its CPU, GPU, memory, disk, battery, temperature, load and uptime, and their history. A row the computer can’t fill is left out: the GPU shows on Macs and with Nvidia or AMD graphics on Linux, the temperature on Linux only. The history, 30 days of it, is kept on the computer in one file of 432 KB; the board stores nothing. With a broker, anyone who can read <code>sticky/app/sysmon/#</code> there can see it, so use <code>mqtts://</code> unless the broker is on your own network.</p>
+    <p>The computer’s name, its CPU, GPU, memory, disk, battery, temperature, load and uptime, and their history. A row the computer can’t fill is left out: the GPU shows on Macs and with Nvidia or AMD graphics on Linux, the temperature on Linux and on Apple silicon Macs. The history, 30 days of it, is kept on the computer in one file of 432 KB; the board stores nothing. With a broker, anyone who can read <code>sticky/app/sysmon/#</code> there can see it, so use <code>mqtts://</code> unless the broker is on your own network.</p>
     <p>Every option, and how the message is laid out, is in the <a href="https://github.com/Sticky-OS/sticky-os/blob/main/apps/sysmon/README.md" target="_blank" rel="noopener noreferrer">app’s README</a>.</p>
   </div>
 </article>
