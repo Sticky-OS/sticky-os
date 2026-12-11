@@ -13,6 +13,7 @@ S(S_SDAPPS_UNBLOCK, "Let stopped apps open again")
 S(S_SDAPPS_UNBLOCK_HINT, "Each one crashed the board once")
 S(S_SDAPPS_CARD_OUT, "It's on the microSD card. Put the card back in to open it.")
 S(S_SDAPPS_BLOCKED_HINT, "Settings > Home screen apps can let it open again.")
+S(S_SDAPPS_REINSTALL_HINT, "Install it again on %s. If it still won't open, update Sticky OS: Settings > Software update.")  // %s: the setup page's address; under a signature that doesn't match
 // An installed app's state, on the board's screens (the log and the setup app keep the English).
 S(S_SDAPPS_ST_OK, "Signed by the Sticky OS store")
 S(S_SDAPPS_ST_CARD_OUT, "On the microSD card: put it back in to open it")

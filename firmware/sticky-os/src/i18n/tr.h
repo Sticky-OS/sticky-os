@@ -1086,3 +1086,4 @@
 {S_LOCK_WAIT, "Çok fazla deneme. %d dk bekleyin."},
 {S_Q_LOCK, "Şimdi kilitle"},
 {S_Q_LOCK_HINT, "PIN kilidi açar"},
+{S_SDAPPS_REINSTALL_HINT, "%s adresinden yeniden yükleyin. Yine açılmazsa Sticky OS'u güncelleyin: Ayarlar > Yazılım güncelleme."},
