@@ -56,7 +56,7 @@
   {
    "id": "sysmon",
    "name": "System Monitor",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "api": 3,
    "description": "Your computers' CPU, memory, disk and battery, a screen for each, with graphs of the last hour, day, week and 30 days. Each computer runs a small program, sticky-monitor (macOS, Linux), and sends over the USB cable or through your own MQTT broker.",
    "author": "Sticky OS",
@@ -88,11 +88,11 @@
    "needs": {
     "host": true
    },
-   "updated": "2026-12-10",
+   "updated": "2026-12-11",
    "homepage": "https://stickyos.org/monitor",
    "size": 20480,
-   "sha256": "1a383ad2f2d571a77c5f1e9664531ca92610f535b319fab2a79b2c10b94ad681",
-   "url": "sysmon-0.1.0.sapp"
+   "sha256": "b18dbcdd9811b1b8a2a0d88c0a744db66f71f0bd7525b686af020921e59ac2df",
+   "url": "sysmon-0.2.0.sapp"
   }
  ],
  "categories": [
