@@ -295,6 +295,19 @@ S(S_BUTTON_SOUNDS, "Button sounds")
 S(S_SOUND_ON, "A beep for buttons and taps")
 S(S_SOUND_OFF, "Silent (the timer still rings)")
 S(S_SLEEP_AFTER, "After %d minutes without a touch")
+S(S_SET_LOCK, "Screen lock")  // Settings: row, subpage title and its switch
+S(S_LOCK_HINT, "The screen keeps showing what it shows. Touches and buttons do nothing until the PIN is entered. A restart starts locked.")
+S(S_LOCK_AFTER_TITLE, "Locks by itself")  // a heading over "After 15 minutes"
+S(S_LOCK_CHANGE, "Change the PIN")
+S(S_LOCK_FORGOT, "A forgotten PIN needs a factory reset from the setup app.")
+S(S_LOCK_ENTER, "Enter the PIN")  // the PIN pad's titles: bold 18pt, ~330 px, they wrap
+S(S_LOCK_NEW, "Choose a PIN")
+S(S_LOCK_REPEAT, "Enter it again")
+S(S_LOCK_WRONG, "Wrong PIN")  // the PIN pad's notes: bold 12pt, ~330 px, they wrap
+S(S_LOCK_MISMATCH, "Not the same. Choose again.")
+S(S_LOCK_WAIT, "Too many tries. Wait %d min.")
+S(S_Q_LOCK, "Lock now")  // a quick settings tile, shown when the screen lock is on
+S(S_Q_LOCK_HINT, "The PIN unlocks it")
 S(S_SET_REFRESH, "Background refresh")  // Settings -> Sound and power: row and subpage title
 S(S_SET_REFRESH_HINT, "Wakes silently while asleep to update the screen.")
 S(S_SET_REFRESH_FREQ, "Frequency")

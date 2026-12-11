@@ -123,9 +123,36 @@ then 1, 2, 4 and every 5 minutes.
 | `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
 
 The board's own preferences (rotation, sound, temperature unit, sleep,
-hidden apps and games) stay in the board's Settings. *Erase settings* in the setup app
+the screen lock, hidden apps and games) stay in the board's Settings. *Erase settings* in the setup app
 (factory reset) erases them too, with the Bluetooth bonds; the notes,
 tasks and photos stay.
+
+### Screen lock
+
+For a board left showing something on a desk or a wall, such as System
+Monitor, a calendar or a photo. Settings → Screen lock, off by default.
+Turning it on asks for a PIN of four digits, twice.
+
+![The PIN pad on a locked board: Enter the PIN, four dots, and keys 0 to 9](lock/pin-pad.png)
+
+- **Locked, the screen goes on as before.** The clock ticks and the network
+  fills things in. Touches and buttons do nothing but bring up the PIN pad;
+  the right PIN unlocks, and the pad goes away by itself after 20 seconds.
+  A padlock in the status bar says the board is locked.
+- **It locks by itself** after 5, 15 (the default), 30 or 60 minutes without
+  a touch or a button, and it starts locked after every restart and every
+  wake from sleep.
+- **Lock now** is a tile in the quick settings (swipe down from the top),
+  there while the lock is on. It goes back to what was on screen, locked.
+- **Wrong PINs:** four tries are free. After that each wrong one makes the
+  pad wait: 1, 2, 4, 8, then 15 minutes.
+- **Turning it off or changing the PIN** asks for the PIN first.
+- **A forgotten PIN** needs *Erase settings* (factory reset) in the setup
+  app, over the cable.
+
+The lock keeps fingers off; it doesn't keep a thief out. Anyone with a USB
+cable and a computer can erase the board's settings or put other firmware on
+it, and the PIN pad doesn't stop the setup app over the cable.
 
 ## Languages
 
