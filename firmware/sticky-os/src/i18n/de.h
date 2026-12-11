@@ -1106,3 +1106,4 @@
 {S_LOCK_WAIT, "Zu viele Versuche. %d Min. warten."},
 {S_Q_LOCK, "Jetzt sperren"},
 {S_Q_LOCK_HINT, "Die PIN entsperrt"},
+{S_SDAPPS_REINSTALL_HINT, "Installiere sie neu auf %s. Öffnet sie sich immer noch nicht, aktualisiere Sticky OS: Einstellungen > Software-Update."},

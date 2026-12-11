@@ -1088,3 +1088,4 @@
 {S_LOCK_WAIT, "Trop d'essais. Attendez %d min."},
 {S_Q_LOCK, "Verrouiller"},
 {S_Q_LOCK_HINT, "Le code déverrouille"},
+{S_SDAPPS_REINSTALL_HINT, "Réinstallez-la sur %s. Si elle ne s'ouvre toujours pas, mettez à jour Sticky OS : Réglages > Mise à jour logicielle."},

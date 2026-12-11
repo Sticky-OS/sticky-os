@@ -1146,3 +1146,4 @@
 {S_LOCK_WAIT, "Prea multe încercări. Așteptați %d min."},
 {S_Q_LOCK, "Blochează acum"},
 {S_Q_LOCK_HINT, "PIN-ul deblochează"},
+{S_SDAPPS_REINSTALL_HINT, "Instalați-o din nou pe %s. Dacă tot nu se deschide, actualizați Sticky OS: Setări > Actualizare software."},

@@ -925,6 +925,12 @@ static void drawSdApps() {
     int ly = y + 50;
     for (const String &l : wrapped(&FreeSans12pt7b, why, W - 40)) textCentre(W / 2, ly, &FreeSans12pt7b, l.c_str()), ly += 30;
     if (sdPkgs[k].state == PKG_BLOCKED) textCentre(W / 2, ly + 10, &FreeSans9pt7b, T(S_SDAPPS_BLOCKED_HINT));
+    // Not the store's package as it signed it: a fresh copy from the store is the fix, or a newer Sticky OS if that one is refused too.
+    int st = sdPkgs[k].state;
+    if (st == PKG_UNSIGNED || st == PKG_BAD_SIG || st == PKG_CHANGED || st == PKG_BAD) {
+      ly += 10;
+      for (const String &l : wrapped(&FreeSans9pt7b, TF(S_SDAPPS_REINSTALL_HINT, SETUP_URL_SHORT), W - 40)) textCentre(W / 2, ly, &FreeSans9pt7b, l.c_str()), ly += 24;
+    }
   } else {
     textCentre(W / 2, y, &FreeSans12pt7b, sdOpenError[0] ? sdOpenError : "No app here");
   }

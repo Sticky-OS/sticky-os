@@ -1088,3 +1088,4 @@
 {S_LOCK_WAIT, "Demasiados intentos. Espera %d min."},
 {S_Q_LOCK, "Bloquear ahora"},
 {S_Q_LOCK_HINT, "El PIN la desbloquea"},
+{S_SDAPPS_REINSTALL_HINT, "Instálala de nuevo en %s. Si sigue sin abrirse, actualiza Sticky OS: Ajustes > Actualizar software."},
