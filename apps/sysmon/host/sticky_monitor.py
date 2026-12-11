@@ -3,7 +3,7 @@
 # requires-python = ">=3.8"
 # dependencies = ["pyserial>=3.4", "paho-mqtt>=1.6"]
 # ///
-"""Send this computer's CPU, memory, disk and battery to a Sticky OS board,
+"""Send this computer's CPU, GPU, memory, disk and battery to a Sticky OS board,
 once a minute, for its System Monitor app: over the USB cable, through your
 own MQTT broker, or both.
 
@@ -45,6 +45,10 @@ Examples
   sticky-monitor --install
   sticky-monitor --broker mqtts://broker.example:8883 --user me --install
   sticky-monitor --once
+
+Rows: CPU, memory, disk, load and uptime everywhere. GPU where the computer
+says how busy it is (Macs, Nvidia, AMD). Temperature on Linux and on Apple
+silicon Macs. Battery on a computer that has one.
 
 History: the last 30 days, a sample a minute, are kept in one fixed-size file,
 ~/.config/sticky-monitor/history.bin (432 KB). No database or other service.
@@ -130,6 +134,113 @@ def memory():
         return kv["MemTotal"] - kv["MemAvailable"], kv["MemTotal"]
     except (OSError, ValueError, AttributeError, KeyError):
         return None
+
+
+def gpu():
+    """How busy the graphics processor is, 0..100, at this moment (the busiest, with several); None
+    where there is none to ask: Apple silicon and other Macs through ioreg, Nvidia through
+    nvidia-smi, AMD and some others through the kernel's gpu_busy_percent."""
+    found = []
+    try:
+        if MAC:
+            found = re.findall(r'"Device Utilization %"\s*=\s*(\d+)', run("ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"))
+        else:
+            for f in glob.glob("/sys/class/drm/card*/device/gpu_busy_percent"):
+                try:
+                    found.append(open(f).read().strip())
+                except OSError:
+                    pass
+            if shutil.which("nvidia-smi"):
+                found += run("nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits").split()
+        found = [int(x) for x in found if x.isdigit()]
+    except (OSError, ValueError):
+        return None
+    return max(0, min(100, max(found))) if found else None
+
+
+def mac_temperature():
+    """The hottest of an Apple silicon Mac's processor sensors ("tdie", else any), in degrees
+    Celsius, or None: the sensors macOS shows any program through IOKit's HID event system. No
+    administrator rights, no other program. An Intel Mac has none there."""
+    import ctypes
+    import ctypes.util
+    V, I32, I64 = ctypes.c_void_p, ctypes.c_int32, ctypes.c_int64
+    cf, io = ctypes.CDLL(ctypes.util.find_library("CoreFoundation")), ctypes.CDLL(ctypes.util.find_library("IOKit"))
+    for lib, name, res, args in (
+            (cf, "CFStringCreateWithCString", V, [V, ctypes.c_char_p, ctypes.c_uint32]),
+            (cf, "CFNumberCreate", V, [V, ctypes.c_long, V]),
+            (cf, "CFDictionaryCreate", V, [V, ctypes.POINTER(V), ctypes.POINTER(V), ctypes.c_long, V, V]),
+            (cf, "CFArrayGetCount", ctypes.c_long, [V]), (cf, "CFArrayGetValueAtIndex", V, [V, ctypes.c_long]),
+            (cf, "CFStringGetCString", ctypes.c_bool, [V, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]),
+            (cf, "CFRelease", None, [V]),
+            (io, "IOHIDEventSystemClientCreate", V, [V]), (io, "IOHIDEventSystemClientSetMatching", I32, [V, V]),
+            (io, "IOHIDEventSystemClientCopyServices", V, [V]), (io, "IOHIDServiceClientCopyProperty", V, [V, V]),
+            (io, "IOHIDServiceClientCopyEvent", V, [V, I64, I32, I64]),
+            (io, "IOHIDEventGetFloatValue", ctypes.c_double, [V, I32])):
+        f = getattr(lib, name)
+        f.restype, f.argtypes = res, args
+    made = []
+    def keep(x):
+        made.append(x)
+        return x
+    text = lambda t: keep(cf.CFStringCreateWithCString(None, t.encode(), 0x08000100))  # UTF-8
+    number = lambda n: keep(cf.CFNumberCreate(None, 3, ctypes.byref(I32(n))))  # a 32-bit integer
+    try:
+        keys, vals = (V * 2)(text("PrimaryUsagePage"), text("PrimaryUsage")), (V * 2)(number(0xFF00), number(5))  # temperature sensors
+        match = keep(cf.CFDictionaryCreate(None, keys, vals, 2, ctypes.addressof(V.in_dll(cf, "kCFTypeDictionaryKeyCallBacks")),
+                                           ctypes.addressof(V.in_dll(cf, "kCFTypeDictionaryValueCallBacks"))))
+        client = keep(io.IOHIDEventSystemClientCreate(None))
+        if not match or not client:
+            return None
+        io.IOHIDEventSystemClientSetMatching(client, match)
+        services = keep(io.IOHIDEventSystemClientCopyServices(client))
+        product, die, others = text("Product"), [], []
+        for i in range(cf.CFArrayGetCount(services) if services else 0):
+            service = cf.CFArrayGetValueAtIndex(services, i)
+            event = keep(io.IOHIDServiceClientCopyEvent(service, 15, 0, 0))  # 15: a temperature event
+            if not event:
+                continue
+            v = io.IOHIDEventGetFloatValue(event, 15 << 16)
+            if not 1 <= v <= 125:  # a sensor that isn't fitted reads far below zero
+                continue
+            name, buf = keep(io.IOHIDServiceClientCopyProperty(service, product)), ctypes.create_string_buffer(128)
+            if name:
+                cf.CFStringGetCString(name, buf, 128, 0x08000100)
+            (die if b"tdie" in buf.value.lower() else others).append(v)
+        return round(max(die or others)) if die or others else None
+    finally:
+        for x in reversed(made):
+            if x:
+                cf.CFRelease(x)
+
+
+def temperature():
+    """The processor's temperature in whole degrees Celsius, or None. Linux: the kernel's own
+    sensors (hwmon, then the thermal zones). macOS: an Apple silicon Mac's own sensors."""
+    if MAC:  # in a process of its own: the system's calls keep a little memory each time, and this runs for months
+        out = run(sys.executable, os.path.abspath(__file__), "--temperature").strip()
+        return int(out) if out.isdigit() else None
+    def read(f):
+        try:
+            v = int(open(f).read().strip()) / 1000
+            return v if 1 <= v <= 125 else None
+        except (OSError, ValueError):
+            return None
+    def name(f):
+        try:
+            return open(f).read().strip().lower()
+        except OSError:
+            return ""
+    cpu = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal", "soc_thermal", "x86_pkg_temp", "acpitz")
+    for names in (cpu, None):  # the processor's own sensor first, then the hottest of whatever there is
+        got = [read(t) for d in sorted(glob.glob("/sys/class/hwmon/hwmon*"))
+               if names is None or name(d + "/name") in names for t in glob.glob(d + "/temp*_input")]
+        got += [read(d + "/temp") for d in sorted(glob.glob("/sys/class/thermal/thermal_zone*"))
+                if names is None or name(d + "/type") in names]
+        got = [v for v in got if v is not None]
+        if got:
+            return round(max(got))
+    return None
 
 
 def battery():
@@ -304,6 +415,9 @@ def message(given=None, history=None, now=None):
     c = cpu_percent()
     if c is not None:
         rows.append(f"CPU|{c}%|{c}|cpu")
+    v = gpu()
+    if v is not None:
+        rows.append(f"GPU|{v}%|{v}|gpu")
     m = memory()
     if m:
         g = lambda n: f"{n / 2 ** 30:.1f}"  # memory is sold in powers of two: a 16 GB computer reads 16
@@ -316,6 +430,9 @@ def message(given=None, history=None, now=None):
     b = battery()
     if b:
         rows.append(f"Battery|{b[0]}%, {re.sub(r'[^A-Za-z ]', ' ', b[1])[:24]}|{max(0, min(100, b[0]))}|batt")
+    t = temperature()
+    if t is not None:
+        rows.append(f"Temp|{t} C|-|temp")  # no degree sign: the board's fonts have none
     try:
         rows.append("Load|" + " ".join(f"{x:.2f}" for x in os.getloadavg()) + "|-|load")
     except OSError:
@@ -583,7 +700,7 @@ def once(o):
 
 def main():
     args = sys.argv[1:]
-    known = {"--help", "-h", "--usb", "--no-broker", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
+    known = {"--help", "-h", "--temperature", "--usb", "--no-broker", "--once", "--print", "--no-usb", "--save", "--install", "--uninstall", "--forget", "--status"}
     valued = {"--broker", "--user", "--ca", "--name", "--every"}
     skip = False
     for a in args:
@@ -595,6 +712,12 @@ def main():
             sys.exit(f"sticky-monitor: {a} is not an option. See sticky-monitor --help")
     if "--help" in args or "-h" in args:
         return print(__doc__)
+    if "--temperature" in args:  # for temperature() on a Mac, not for people: the number, or nothing
+        try:
+            t = mac_temperature() if MAC else temperature()
+        except (OSError, ValueError, AttributeError, TypeError):
+            t = None
+        return print("" if t is None else t)
     for what in ("uninstall", "status"):
         if "--" + what in args:
             return autostart(what)

@@ -95,6 +95,17 @@ _h = u.History(_p)
 assert _o.path.getsize(_p) == u.History.SIZE and _o.path.exists(_p + ".old") and _o.stat(_p).st_mode & 0o777 == 0o600
 # A value with a bar in it, and a name with control characters, can't break the message's lines.
 assert u.history_lines(_h, ["Battery|50%, a|b|50"], 1000, 4096) == ""
+# A GPU row follows the CPU's and gets a history like any row with a percent; a temperature row has
+# no bar and no history. Neither appears on a computer that can't say.
+u.cpu_percent, u.gpu, u.temperature = (lambda: 20), (lambda: 37), (lambda: 54)
+_g = u.message("test", u.History(_o.path.join(_t.mkdtemp(), "g.bin")), now=1796932237)
+_rows = [l for l in _g.splitlines()[1:] if not l.startswith("@")]
+assert _rows[1] == "GPU|37%|37|gpu" and "Temp|54 C|-|temp" in _rows and len(_rows) <= 8, _rows
+_ti = _rows.index("Temp|54 C|-|temp")
+assert "@h|1|" in _g and f"@h|{_ti}|" not in _g and len(_g.encode()) <= 4096
+u.gpu, u.temperature = (lambda: None), (lambda: None)
+_g = u.message("test", None, now=1796932237)
+assert "GPU|" not in _g and "Temp|" not in _g
 # The help fits an 80-column terminal and names every option the program takes.
 assert max(len(l) for l in u.__doc__.splitlines()) <= 80, "a help line is over 80 columns"
 for opt in ("--broker", "--user", "--ca", "--name", "--every", "--usb", "--no-usb", "--no-broker", "--once",

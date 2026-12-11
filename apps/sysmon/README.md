@@ -1,7 +1,7 @@
 # System Monitor
 
 An optional app: what your computers are doing, on the board. A screen for each computer (up to
-8), with CPU, memory, disk, battery, load and uptime; tap a row with a bar for its graph over the
+8), with CPU, GPU, memory, disk, battery, temperature, load and uptime; tap a row with a bar for its graph over the
 last hour, 24 hours, 7 days or 30 days.
 
 The board measures nothing: a small program on each computer, `sticky-monitor` (`host/`), measures
@@ -58,7 +58,7 @@ and delete `~/.config/sticky-monitor`.
 
 ## What is sent, and who can see it
 
-The computer's name, CPU, memory, disk, battery, load, uptime and their history. With a broker,
+The computer's name, CPU, GPU, memory, disk, battery, temperature, load, uptime and their history. With a broker,
 anyone who can read `sticky/app/sysmon/#` there sees it, and it stays there until `--forget`.
 Anyone who can publish there, or plug in a cable, can put a screen on your board. `mqtt://` is not
 encrypted, the password included; use `mqtts://` unless the broker is on your own network.
@@ -86,6 +86,22 @@ never holds more than 30 days. Every message carries, for each row with a percen
 (60 points), 24 hours (96 points of 15 minutes), 7 days (84 of 2 hours) and 30 days (90 of 8
 hours), as averages and peaks. The board stores nothing; a computer that was off shows a gap.
 
+## What each computer can show
+
+| Row | Where |
+|---|---|
+| CPU, memory, disk, load, uptime | Every Mac and Linux computer |
+| GPU | Macs (Apple silicon and others, from `ioreg`), Nvidia (`nvidia-smi`), AMD and others whose driver has `gpu_busy_percent`. Not Intel graphics on Linux |
+| Temperature | Linux, from the kernel's sensors, and Apple silicon Macs, from the processor's own (the hottest of them). Not Intel Macs |
+| Battery | A computer that has one |
+
+The GPU's number is how busy it is at the moment of the sample, once a minute, so a short burst
+between two samples isn't seen. A row a computer can't fill is left out.
+
+**A Mac without a screen.** On macOS the program starts when you log in. After a restart it
+waits until someone does, so turn on automatic login (System Settings, Users & Groups) on a Mac
+that restarts unattended; that needs FileVault off. On Linux it starts at boot.
+
 ## The message
 
 UTF-8 text, at most 4096 bytes, retained under `sticky/app/sysmon/<name>` or sent as `app_data`
@@ -94,6 +110,7 @@ with `channel` set to the name:
     title|time|when            the computer's name | its own clock, as text | UTC seconds (optional)
     label|value|percent|key    a row; percent 0..100 draws a bar, "-" none; key (optional): cpu, mem,
                                disk, batt, load or up, for the label in the board's language
+                               (a key the app doesn't know, such as gpu or temp: the label as sent)
     @h|<row>|<avg>             the row's last hour: a character a point, oldest first
     @d|<row>|<avg>|<max>       24 hours; @w 7 days; @m 30 days
 
