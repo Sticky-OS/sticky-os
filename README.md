@@ -196,7 +196,7 @@ board. In it:
   recipes, and AI quizzes and stories. Everything else works without it.
   The requests go from the board straight to OpenAI (or a relay of your
   own), on your OpenAI account.
-- **For power users** (optional): an MQTT broker (Claude usage, telemetry),
+- **For power users** (optional): an MQTT broker (Claude usage, System Monitor, telemetry),
   InfluxDB (calendar events you write there yourself; merged with the
   links), your own CA, a relay on your network.
 - **Photos:** crop, preview in the board's four greys, and send.

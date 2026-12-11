@@ -5978,6 +5978,8 @@ static void netTask(void *) {
       }
       serviceWifiAsks();
       if (netUp()) busNetTick();  // only while Bus is on screen, or asked (busapp.ino)
+      serviceWifiAsks();
+      if (netUp()) sdHostNetTick();  // only while an installed app that takes messages is on screen (sdapps.ino)
     }
     serviceWifiAsks();
     if (netUp() && telemetryConfigured() && !voiceBusy && (!telemetryAt || millis() - telemetryAt > telemetryGap)) {
@@ -7317,6 +7319,7 @@ void loop() {
     }
   }
 
+  sdHostPoll();  // messages the broker had for the installed app on screen
   // Something arrived from the network for the app on screen: show it.
   bool redraw = false;
   for (int i = 0; i < APP_COUNT; i++)

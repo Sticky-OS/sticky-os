@@ -847,7 +847,7 @@ struct Broker {
     }
     mqtt.setClient(*c);
     mqtt.setServer(host.c_str(), port);
-    mqtt.setBufferSize(bufferSize);
+    if (!mqtt.setBufferSize(bufferSize)) return why = "no memory", false;
     mqtt.setSocketTimeout(5);  // the wait for the broker's answer; PubSubClient's default is 15 s
     uint32_t start = millis();
     bool tcp = c == &tls ? tls.connect(host.c_str(), port, 4000) : plain.connect(host.c_str(), port, 4000);
@@ -924,6 +924,57 @@ bool fetchClaude(ClaudeUsage &c, String &error) {
   c = r;
   Serial.printf("claude: week %d%%, Fable %d%%\n", c.weekPct, c.fablePct);
   return true;
+}
+
+// ---------------------------------------------------------------- messages for installed apps
+
+bool appBrokerConfigured() { return cfg::str("mqtt.host").length() > 0; }
+
+static AppMessage *appMsgOut;
+static int appMsgMax, appMsgCount;
+static uint32_t appMsgAt;
+static size_t appMsgPrefix;
+
+static void onAppMessage(char *topic, uint8_t *payload, unsigned int length) {
+  if (!appMsgOut || strlen(topic) <= appMsgPrefix) return;
+  const char *channel = topic + appMsgPrefix;
+  size_t n = strlen(channel);
+  if (!n || n >= sizeof appMsgOut->channel || !length || length >= sizeof appMsgOut->text) return;
+  if (memchr(payload, 0, length)) return;  // text: an app gets it as a C string
+  for (size_t i = 0; i < n; i++) {
+    char c = channel[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return;
+  }
+  int k = 0;
+  while (k < appMsgCount && strcmp(appMsgOut[k].channel, channel)) k++;
+  if (k == appMsgMax) return;
+  if (k == appMsgCount) appMsgCount++;
+  strlcpy(appMsgOut[k].channel, channel, sizeof appMsgOut[k].channel);
+  memcpy(appMsgOut[k].text, payload, length);
+  appMsgOut[k].text[length] = 0, appMsgOut[k].len = length;
+  appMsgAt = millis();
+}
+
+int fetchAppMessages(const char *appId, AppMessage *out, int max, String &error) {
+  error = "";
+  if (!netUp() || !appBrokerConfigured()) return error = T(S_N_NO_WIFI), -1;
+  Broker b;
+  b.mqtt.setCallback(onAppMessage);
+  if (!b.open("sticky-" + deviceId() + "-app", 4096 + 160)) return error = b.why, -1;  // 4 KB of text and its topic
+  String prefix = String("sticky/app/") + appId + "/";
+  appMsgOut = out, appMsgMax = max, appMsgCount = 0, appMsgPrefix = prefix.length();
+  appMsgAt = 0;
+  bool ok = b.mqtt.subscribe((prefix + "+").c_str());
+  // Retained messages arrive straight after the subscribe: 1.5 s for the first, and it ends 0.3 s after the last.
+  for (uint32_t start = millis(); ok && millis() - start < 1500 && appMsgCount < max;) {
+    if (!b.mqtt.loop()) ok = false;
+    if (appMsgAt && millis() - appMsgAt > 300) break;
+    delay(10);
+  }
+  appMsgOut = nullptr;
+  b.mqtt.disconnect();
+  if (!ok) return error = T(S_N_BROKER_NONE), -1;  // the connection went: not "no messages"
+  return appMsgCount;
 }
 
 String netName() { return netUp() ? (netDemo ? String("HomeNet") : WiFi.SSID()) : String(); }
