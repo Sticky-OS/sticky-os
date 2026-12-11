@@ -968,7 +968,7 @@ test('blog: pages pass the CSP, point at real files, and say the board is not Se
     }
   }
   const post = await readFile(new URL('../src/blog/introducing-sticky-os/index.html', import.meta.url), 'utf8');
-  assert.match(post, /\{\{NAME\}\} is an independent, open-source firmware for the Seeed reTerminal Sticky\. Not made by or affiliated with Seeed Studio\./);
+  assert.match(post, /\{\{NAME\}\} is an independent, open-source firmware for the Seeed reTerminal Sticky\. Not made or endorsed by Seeed Studio\./);
   // Every page has a share picture of its own site (link previews), published with it.
   for (const f of ['index.html', 'brand/index.html', ...BLOG_PAGES]) {
     const html = await readFile(new URL('../src/' + f, import.meta.url), 'utf8');
