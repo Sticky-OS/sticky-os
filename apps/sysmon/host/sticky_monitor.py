@@ -3,39 +3,59 @@
 # requires-python = ">=3.8"
 # dependencies = ["pyserial>=3.4", "paho-mqtt>=1.6"]
 # ///
-"""Send this computer's numbers (CPU, memory, disk, battery) to a Sticky OS board, once a minute, for its System Monitor app
-(apps/sysmon): through your MQTT broker, over the USB cable, or both.
+"""Send this computer's CPU, memory, disk and battery to a Sticky OS board,
+once a minute, for its System Monitor app: over the USB cable, through your
+own MQTT broker, or both.
 
-    sticky-monitor --broker mqtts://broker.example:8883 --user me     publish to a broker
-                                 (the board reads it there: its MQTT broker settings must name the
-                                 same one). The password is asked for, or comes from the environment
-                                 (STICKY_MONITOR_PASSWORD). --ca file.pem: your own CA's certificate.
-    sticky-monitor                 with nothing saved: only to a board on this computer's USB
-    sticky-monitor --name studio   this computer's name on the board's pager and in the topic
-                                 (a-z, 0-9, _ and -; default: its host name)
-    sticky-monitor --once          measure, send once, say what happened
-    sticky-monitor --print         only print the message, send nothing
-    sticky-monitor --every 30      another interval, in seconds (10 or more; above 60 leaves gaps in
-                                 the last hour's graph)
-    sticky-monitor --no-usb        never use the cable (--usb: use it again; --no-broker: forget the
-                                 saved broker, its user and password)
-    sticky-monitor --save          keep the options given (broker, user, password, ca, name, every,
-                                 no-usb) in ~/.config/sticky-monitor/config.json, readable by you only
-    sticky-monitor --install       --save, and start by itself from now on: at login (macOS, a
-                                 LaunchAgent) or at boot (Linux, a systemd user service that lingers)
-    sticky-monitor --uninstall     stop that (the saved options, the history and the broker's copy stay:
-                                 --forget and deleting ~/.config/sticky-monitor take those)
-    sticky-monitor --forget        take this computer off the broker (its screen leaves the board)
-    sticky-monitor --status        whether it is set to start by itself (macOS: and its last lines)
+Usage: sticky-monitor [options]
 
-It keeps the last 30 days of its own numbers, a sample a minute, in one file of a fixed size
-(~/.config/sticky-monitor/history.bin, 432 KB, never more), and sends the board the last hour, day,
-week and 30 days from it. Nothing else is needed for that: no database, no other service.
+With no options it sends to a board on this computer's USB cable, until stopped.
 
-The message is retained on the broker under sticky/app/sysmon/<name>; the board shows a screen
-for each computer it finds there. STICKY_MONITOR_PORT=/dev/cu.usbmodem... picks the cable's port (default:
-the first USB serial device with the board's kind of chip); it is opened for each message and closed again, so the setup app can use it
-in between. Needs pyserial and paho-mqtt (pipx, uv and pip install them with this). macOS and Linux.
+Where to send
+  --broker URL    Publish to your MQTT broker (mqtts://broker.example:8883).
+                  The board's MQTT broker settings must name the same one.
+  --user NAME     The broker's user. The password is asked for, or read from
+                  STICKY_MONITOR_PASSWORD.
+  --ca FILE       Your own CA's certificate, for a broker that has one.
+  --no-broker     Forget the saved broker, its user and its password.
+  --no-usb        Never use the cable.
+  --usb           Use the cable again.
+
+What to send
+  --name NAME     This computer's name on the board and in the topic
+                  (a-z, 0-9, _ and -). Default: its host name.
+  --every SECS    Seconds between messages, 10 or more. Default: 60. Above 60
+                  leaves gaps in the last hour's graph.
+
+Run it
+  --once          Measure, send once and say what happened.
+  --print         Print the message and send nothing.
+  --save          Keep the options given, readable by you only, in
+                  ~/.config/sticky-monitor/config.json.
+  --install       --save, and start by itself from now on: at login on macOS,
+                  at boot on Linux.
+  --status        Say whether it is set to start by itself.
+  --uninstall     Stop starting by itself. The saved options, the history and
+                  the broker's copy stay.
+  --forget        Take this computer off the broker: its screen leaves the
+                  board.
+  -h, --help      Show this help.
+
+Examples
+  sticky-monitor --install
+  sticky-monitor --broker mqtts://broker.example:8883 --user me --install
+  sticky-monitor --once
+
+History: the last 30 days, a sample a minute, are kept in one fixed-size file,
+~/.config/sticky-monitor/history.bin (432 KB). No database or other service.
+
+Broker: the message is retained under sticky/app/sysmon/<name>, and the board
+shows a screen for each computer it finds there.
+
+USB: the port is opened for each message and closed again, so the setup app can
+use it in between. STICKY_MONITOR_PORT=/dev/cu.usbmodem... picks the port.
+
+Setup guide: https://stickyos.org/monitor
 """
 import getpass
 import glob
@@ -572,7 +592,7 @@ def main():
         elif a in valued:
             skip = True
         elif a not in known:
-            sys.exit(f"{a}: not an option\n" + __doc__)
+            sys.exit(f"sticky-monitor: {a} is not an option. See sticky-monitor --help")
     if "--help" in args or "-h" in args:
         return print(__doc__)
     for what in ("uninstall", "status"):
