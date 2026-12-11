@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up System Monitor: a computer’s CPU, memory and disk on the reTerminal Sticky</title>
+<meta name="description" content="How to set up System Monitor on {{NAME}}: install the app on the board, install sticky-monitor on a Mac or Linux computer, then use the USB cable or your own MQTT broker.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/monitor/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Set up System Monitor: a computer’s CPU, memory and disk on the reTerminal Sticky">
+<meta property="og:description" content="How to set up System Monitor on {{NAME}}: install the app on the board, install sticky-monitor on a Mac or Linux computer, then use the USB cable or your own MQTT broker.">
+<meta property="og:url" content="https://stickyos.org/monitor/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The board’s home screen with its apps">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Set up System Monitor: a computer’s CPU, memory and disk on the reTerminal Sticky">
+<meta name="twitter:description" content="How to set up System Monitor on {{NAME}}: install the app on the board, install sticky-monitor on a Mac or Linux computer, then use the USB cable or your own MQTT broker.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+<article class="post">
+  <header class="post-head wrap narrow">
+    <p class="kicker">System Monitor</p>
+    <h1>Set up System Monitor</h1>
+    <p class="lede">System Monitor shows a computer’s CPU, memory and disk on your reTerminal Sticky, renewed every minute. The board measures nothing itself: a small program on the computer, <code>sticky-monitor</code>, sends the numbers. Three steps, about five minutes.</p>
+  </header>
+  <div class="post-body wrap narrow">
+    <h2>What you need</h2>
+    <ul>
+      <li>A reTerminal Sticky running {{NAME}} 1.15 or newer. On the board: Settings → Software update → Check now.</li>
+      <li>A Mac or a Linux computer with Python 3.8 or newer, git and pipx (<code>brew install pipx</code> on a Mac, <code>apt install pipx</code> on Debian or Ubuntu). Windows isn’t supported yet.</li>
+      <li>The USB cable between the board and that computer, or an MQTT broker of your own that both can reach.</li>
+    </ul>
+
+    <h2>1. Install the app on the board</h2>
+    <p>Open the <a href="../setup/">setup app</a> in Chrome or Edge and connect the board. Under <strong>Apps</strong> click <strong>Get more apps</strong>, then <strong>System Monitor</strong>, then <strong>Install</strong>. It gets its own icon on the home screen. Until a computer has sent something, the app shows this screen:</p>
+    <div class="shots single">
+      <figure class="device">
+        <div class="screen">
+          <a href="../shots/sysmon-waiting.png"><img src="../shots/sysmon-waiting.png" width="800" height="480" loading="lazy" alt="System Monitor before any computer has sent anything: Waiting for a computer. Install the sticky-monitor program on your computer: stickyos.org/monitor. Then leave the USB cable in, or set your MQTT broker."></a>
+        </div>
+        <figcaption>Before the first message</figcaption>
+      </figure>
+    </div>
+
+    <h2>2. Install sticky-monitor on the computer</h2>
+    <p>In a terminal:</p>
+    <pre><code>pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"</code></pre>
+
+    <h2>3. Use the cable, or name your broker</h2>
+    <p><strong>With the cable.</strong> Plug the board into the computer and run:</p>
+    <pre><code>sticky-monitor --install</code></pre>
+    <p><strong>Through a broker</strong>, for a computer the board isn’t plugged into:</p>
+    <pre><code>sticky-monitor --broker mqtts://your-broker:8883 --user you --install</code></pre>
+    <p>The board must name the same broker: in the setup app, <strong>Advanced → MQTT broker</strong>. No broker is built in, so nothing leaves the computer unless you say where to.</p>
+    <p><code>--install</code> asks for the broker’s password once, keeps your options in <code>~/.config/sticky-monitor/config.json</code> (readable by you only) and starts the program by itself from then on: at login on macOS, at boot on Linux.</p>
+
+    <h2>Check it works</h2>
+    <p>Open System Monitor on the board. The computer’s screen appears within a minute. To measure, send once and see what happened:</p>
+    <pre><code>sticky-monitor --once</code></pre>
+    <div class="shots single">
+      <figure class="device">
+        <div class="screen">
+          <a href="../shots/sysmon-mac-studio.png"><img src="../shots/sysmon-mac-studio.png" width="800" height="480" loading="lazy" alt="System Monitor showing a computer named Mac Studio: CPU 22% with a bar, Memory 35.1 of 48.0 GB, Disk 716 of 995 GB, Load, Uptime, and a chart of the CPU over the last hour"></a>
+        </div>
+        <figcaption>A computer’s screen. Tap a row with a bar for its graph over the last hour, day, week or 30 days.</figcaption>
+      </figure>
+    </div>
+
+    <h2>If nothing shows</h2>
+    <ul>
+      <li><strong>“Resource busy”.</strong> Another program holds the USB port, usually the setup app in your browser. Close its tab; the program tries again the next minute.</li>
+      <li><strong>Linux, permission denied on the port.</strong> Your user must be in the group that owns it: <code>dialout</code>, or <code>uucp</code> on Arch. Log out and in again afterwards.</li>
+      <li><strong>Broker, but no screen.</strong> The board and the computer must name the same broker, and the board must be on WiFi. The board reads the broker once a minute while the app is on screen.</li>
+      <li><strong>Is it running?</strong> <code>sticky-monitor --status</code> says whether it starts by itself.</li>
+    </ul>
+
+    <h2>More computers, and taking one away</h2>
+    <p>Repeat steps 2 and 3 on each computer: each gets its own screen, up to eight. <code>--name studio</code> sets the name shown on the board (a-z, 0-9, _ and -); without it the computer’s host name is used.</p>
+    <p>To take a computer off the board, run <code>sticky-monitor --forget</code> on it; <code>sticky-monitor --uninstall</code> stops the program starting by itself. To update: <code>pipx upgrade sticky-monitor</code>, then <code>sticky-monitor --install</code> again.</p>
+
+    <h2>What is sent</h2>
+    <p>The computer’s name, its CPU, memory, disk, battery, load and uptime, and their history. The history, 30 days of it, is kept on the computer in one file of 432 KB; the board stores nothing. With a broker, anyone who can read <code>sticky/app/sysmon/#</code> there can see it, so use <code>mqtts://</code> unless the broker is on your own network.</p>
+    <p>Every option, and how the message is laid out, is in the <a href="https://github.com/Sticky-OS/sticky-os/blob/main/apps/sysmon/README.md" target="_blank" rel="noopener noreferrer">app’s README</a>.</p>
+  </div>
+</article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://www.seeedstudio.com/sticky/" target="_blank" rel="noopener noreferrer">Seeed reTerminal Sticky</a>. Not made by or affiliated with Seeed Studio. Seeed and reTerminal are trademarks of their owners, named here only to say which board this firmware runs on.</p>
+      <p>Every screenshot is the board’s own picture, captured as drawn.</p>
+      <p><a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://www.youtube.com/@stickyosapp" target="_blank" rel="noopener noreferrer">YouTube</a> · <a href="../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">Issues</a> · <a href="https://github.com/Sticky-OS/sticky-os/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a></p>
+    </div>
+  </div>
+</footer>
+<script type="module" src="../menu.js"></script>
+</body>
+</html>
