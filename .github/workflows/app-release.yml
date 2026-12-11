@@ -6,6 +6,11 @@
 #      was reviewed and tested on a board (the PR's checklist). Builds again in this job, signs the
 #      manifest with the store key (the STORE_SIGNING_KEY secret, which only this environment has),
 #      adds the .sapp to site/src/apps and updates catalog.json, then opens a pull request with them.
+#      That pull request needs STORE_PR_TOKEN in the store-signing environment: a fine-grained
+#      token for this repository only, with Contents and Pull requests set to read and write.
+#      The workflow's own token can't open it, and a pull request it opened would start no checks.
+#      Without the secret the signed branch is still pushed, and the job says where to open it.
+#      With auto-merge allowed in the repository's settings it merges once its checks pass.
 #      The app reaches boards when that pull request is merged and the site is published: nothing is
 #      installed or updated on a board unless its owner presses the button in the setup app.
 name: App release
@@ -77,9 +82,15 @@ jobs:
           apps/tools/publish.py site/src/apps "$ID"
       - name: A pull request with the signed app
         env:
-          GH_TOKEN: ${{ github.token }}
+          # A pull request opened with the workflow's own token is refused by the repository's
+          # settings, and would start none of the required checks. STORE_PR_TOKEN is a token of
+          # the maintainer's, kept in the store-signing environment (see the top of this file).
+          GH_TOKEN: ${{ secrets.STORE_PR_TOKEN || github.token }}
+          HAS_PR_TOKEN: ${{ secrets.STORE_PR_TOKEN != '' }}
           ID: ${{ needs.build.outputs.id }}
           VERSION: ${{ needs.build.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           branch="app-release/$ID-$VERSION"
           git config user.name "github-actions[bot]"
@@ -88,5 +99,34 @@ jobs:
           git add site/src/apps
           git commit -m "Store: $ID $VERSION, signed"
           git push origin "$branch"
-          gh pr create --base main --head "$branch" --title "Store: $ID $VERSION" \
-            --body "Signed by the app release job for tag app/$ID/v$VERSION. Merging publishes it in the setup app's Optional apps; boards get it only when their owner presses Install or Update."
+          sha=$(sha256sum "site/src/apps/$ID-$VERSION.sapp" | cut -d' ' -f1)
+          size=$(stat -c %s "site/src/apps/$ID-$VERSION.sapp")
+          body=$(mktemp)
+          {
+            echo "## What this changes and why"
+            echo
+            echo "Puts $ID $VERSION in the store: the signed package \`site/src/apps/$ID-$VERSION.sapp\` and its entry in \`catalog.json\`. Both were made by the App release job for the tag \`app/$ID/v$VERSION\` ([run]($RUN_URL)), after its store-signing step was approved."
+            echo
+            echo "Merging and publishing the site offers it in the setup app. A board gets it only when its owner presses Install or Update."
+            echo
+            echo "## Tests"
+            echo
+            echo "The app's own tests ran in the release job's build step, on the tagged commit. The site suite runs on this pull request and covers the catalogue and its packages."
+            echo
+            echo "## How I tested it"
+            echo
+            echo "Made by the release job, not by hand. The package's SHA-256 is \`$sha\`, the value in the catalogue. The app itself was reviewed and tried on a board before the signing step was approved."
+            echo
+            echo "## Size and memory"
+            echo
+            echo "Not firmware. The package is $size bytes."
+          } > "$body"
+          if [ "$HAS_PR_TOKEN" != "true" ]; then
+            echo "::warning::No STORE_PR_TOKEN in the store-signing environment, so the pull request isn't opened here. The signed branch is pushed: open it at $REPO_URL/compare/main...$branch?expand=1"
+            { echo "The signed app is on the branch \`$branch\`. Open its pull request by hand:"; echo "$REPO_URL/compare/main...$branch?expand=1"; echo; echo "Its description:"; echo; cat "$body"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh pr create --base main --head "$branch" --title "Store: $ID $VERSION" --body-file "$body"
+          # Merges by itself once the required checks pass, if the repository allows auto-merge.
+          gh pr merge "$branch" --auto --squash --delete-branch \
+            || echo "::notice::Auto-merge isn't on for this repository: merge the pull request when its checks pass."
