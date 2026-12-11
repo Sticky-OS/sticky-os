@@ -95,4 +95,9 @@ _h = u.History(_p)
 assert _o.path.getsize(_p) == u.History.SIZE and _o.path.exists(_p + ".old") and _o.stat(_p).st_mode & 0o777 == 0o600
 # A value with a bar in it, and a name with control characters, can't break the message's lines.
 assert u.history_lines(_h, ["Battery|50%, a|b|50"], 1000, 4096) == ""
+# The help fits an 80-column terminal and names every option the program takes.
+assert max(len(l) for l in u.__doc__.splitlines()) <= 80, "a help line is over 80 columns"
+for opt in ("--broker", "--user", "--ca", "--name", "--every", "--usb", "--no-usb", "--no-broker", "--once",
+            "--print", "--save", "--install", "--uninstall", "--forget", "--status", "--help"):
+    assert "\n  " + opt in u.__doc__ or "-h, " + opt in u.__doc__, opt
 print("history: ok")
