@@ -33,9 +33,21 @@
 <main id="app" tabindex="-1">
   <div class="wrap">
     <div class="setup-intro">
+      <div class="setup-intro-text">
       <h1>Set up your board</h1>
       <p class="lede">Connect the board to this page with a USB cable or over Bluetooth, then choose its WiFi, time zone and weather, and add your keys. What you type goes straight from this page to the board.</p>
       <p class="preview">The board needs {{NAME}} on it first: <a href="../blog/install-custom-firmware-reterminal-sticky/">how to install it</a>. No board to hand? <a href="?demo">Try the demo</a> with a simulated board.</p>
+      </div>
+      <aside class="buy-card" aria-labelledby="buy-h">
+        <figure class="device" aria-hidden="true">
+          <div class="screen"><img src="../shots/home-landscape.png" width="800" height="480" alt="" loading="lazy" data-fallback="../shots/timer-landscape.png"></div>
+        </figure>
+        <p class="buy-kicker">No board yet?</p>
+        <h2 id="buy-h">5% off the reTerminal Sticky</h2>
+        <p>Buy it from Seeed Studio through this link. The 5% comes off at checkout, so the product page still shows the full price.</p>
+        <p><a class="button" href="https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&amp;referring_service=link" target="_blank" rel="sponsored noopener noreferrer">Buy with 5% off</a></p>
+        <p class="buy-small">An affiliate link: the project earns a commission, at no cost to you. Seeed sets the discount and can change it.</p>
+      </aside>
     </div>
     <div id="root">
       <noscript><div class="card"><h2>This page needs JavaScript</h2><p>It talks to the board from your browser, over Web Serial or Web Bluetooth.</p></div></noscript>
@@ -48,7 +60,7 @@
     <p><a class="brand" href="../">{{NAME}}</a></p>
     <div>
       <p>The setup app runs entirely in your browser. It has no server, sends nothing anywhere except to your board, and stores nothing, apart from the demo board’s settings in this browser.</p>
-      <p>An independent, open-source firmware for the <a href="https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&amp;referring_service=link" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made by or affiliated with Seeed Studio.</p>
+      <p>An independent, open-source firmware for the <a href="https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&amp;referring_service=link" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made or endorsed by Seeed Studio.</p>
       <p>Links to buy the board are affiliate links: if you buy through one, the project earns a commission at no cost to you.</p>
       <p><a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://www.youtube.com/@stickyosapp" target="_blank" rel="noopener noreferrer">YouTube</a> · <a href="../brand/">Brand</a></p>
     </div>

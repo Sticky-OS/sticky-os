@@ -962,13 +962,13 @@ test('blog: pages pass the CSP, point at real files, and say the board is not Se
     for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
     assert.ok(!/<style[\s>]|\sstyle="|\son[a-z]+="/i.test(html), `${f}: inline style or an event handler`);
     assert.ok(!/192\.168\.\d+\.\d+|100\.\d+\.\d+\.\d+|\.ts\.net\b|relay|mac studio/i.test(html), `${f}: private detail`);
-    assert.match(html, /Not made by or affiliated with Seeed Studio\./, `${f}: the disclaimer`);
+    assert.match(html, /Not made or endorsed by Seeed Studio\./, `${f}: the disclaimer`);
     for (const [, ref] of html.matchAll(/(?:href|src)="([^"#?:]+)"/g)) {   // throws if a file is missing
       await readFile(new URL(ref.endsWith('/') ? ref + 'index.html' : ref, page));
     }
   }
   const post = await readFile(new URL('../src/blog/introducing-sticky-os/index.html', import.meta.url), 'utf8');
-  assert.match(post, /\{\{NAME\}\} is an independent, open-source firmware for the Seeed reTerminal Sticky\. Not made by or affiliated with Seeed Studio\./);
+  assert.match(post, /\{\{NAME\}\} is an independent, open-source firmware for the Seeed reTerminal Sticky\. Not made or endorsed by Seeed Studio\./);
   // Every page has a share picture of its own site (link previews), published with it.
   for (const f of ['index.html', 'brand/index.html', ...BLOG_PAGES]) {
     const html = await readFile(new URL('../src/' + f, import.meta.url), 'utf8');
@@ -1011,7 +1011,7 @@ test('brand: the page passes the CSP, every file it links is published, and ever
   const html = await readFile(page, 'utf8');
   assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(html), 'brand: an inline script');
   assert.ok(!/<style[\s>]|\sstyle="|\son[a-z]+="/i.test(html), 'brand: inline style or an event handler');
-  assert.match(html, /Not made by or affiliated with Seeed Studio\./, 'brand: the disclaimer');
+  assert.match(html, /Not made or endorsed by Seeed Studio\./, 'brand: the disclaimer');
   assert.match(html, /SIL Open Font License/, 'brand: the font licences');
   const refs = [...html.matchAll(/(?:href|src)="([^"#?:]+)"/g)].map((m) => m[1]);
   assert.ok(refs.includes('sticky-os-brand-kit.zip'), 'brand: links the kit');
@@ -1067,7 +1067,7 @@ test('games: the help page has every game, passes the CSP, its demos and links w
   assert.ok(!/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/i.test(html), 'games: an inline script');
   for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
   assert.ok(!/<style[\s>]|\sstyle="|\son[a-z]+="|image-rendering/i.test(html), 'games: inline style, an event handler or pixelated pictures');
-  assert.match(html, /Not made by or affiliated with Seeed Studio\./, 'games: the disclaimer');
+  assert.match(html, /Not made or endorsed by Seeed Studio\./, 'games: the disclaimer');
   assert.ok(!/youtube\.com\/embed|<iframe/i.test(html), 'games: nothing embedded');
   const og = src.match(/<meta property="og:image" content="https:\/\/stickyos\.org\/(shots\/[^"]+\.(?:png|jpg))">/);
   await readFile(new URL('../src/' + og[1], import.meta.url));

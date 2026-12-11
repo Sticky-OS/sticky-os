@@ -30,7 +30,7 @@ Seeed's 7.5" reTerminal E1001 or E1002.
 
 Website and setup app: **<https://stickyos.org/>**
 Download: **[latest release](https://github.com/Sticky-OS/sticky-os/releases/latest)**, then see [Install](#install)
-The board itself: **[reTerminal Sticky at Seeed Studio](https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link)**. That is an affiliate link, and the coupon code `BI29MF2H` at checkout counts too: either way the project earns a commission, at no cost to you.
+The board itself: **[reTerminal Sticky at Seeed Studio](https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html?sensecap_affiliate=h4HVKCK&referring_service=link)**, 5% off through this link, taken off at checkout. That is an affiliate link, and the coupon code `BI29MF2H` at checkout counts too: either way the project earns a commission, at no cost to you.
 
 <a href="https://www.youtube.com/watch?v=J3zIYAmNVTM"><img src="docs/video-tour.jpg" width="640" alt="Watch the Sticky OS tour on YouTube (1 min 23 s)"></a>
 
