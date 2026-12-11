@@ -45,7 +45,7 @@
     <h2>What you need</h2>
     <ul>
       <li>A reTerminal Sticky running {{NAME}} 1.15 or newer. On the board: Settings → Software update → Check now.</li>
-      <li>A Mac or a Linux computer with Python 3.8 or newer, git and pipx (<code>brew install pipx</code> on a Mac, <code>apt install pipx</code> on Debian or Ubuntu). Windows isn’t supported yet.</li>
+      <li>A Mac or a Linux computer with Python 3.8 or newer and git. Windows isn’t supported yet.</li>
       <li>The USB cable between the board and that computer, or an MQTT broker of your own that both can reach.</li>
     </ul>
 
@@ -61,8 +61,17 @@
     </div>
 
     <h2>2. Install sticky-monitor on the computer</h2>
-    <p>In a terminal:</p>
+    <p>The program is installed with pipx, which puts a Python program in a place of its own and its command on your path. If <code>pipx --version</code> prints a number, you have it. Otherwise install it first.</p>
+    <p>On a Mac, with <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">Homebrew</a>:</p>
+    <pre><code>brew install pipx
+pipx ensurepath</code></pre>
+    <p>On Debian, Ubuntu or Raspberry Pi OS:</p>
+    <pre><code>sudo apt install pipx
+pipx ensurepath</code></pre>
+    <p>On Fedora, <code>sudo dnf install pipx</code>; on Arch, <code>sudo pacman -S python-pipx</code>. Then <code>pipx ensurepath</code> the same way. Open a new terminal afterwards, so it finds the commands pipx installs.</p>
+    <p>Then install the program:</p>
     <pre><code>pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"</code></pre>
+    <p><code>sticky-monitor --help</code> lists every option.</p>
 
     <h2>3. Use the cable, or name your broker</h2>
     <p><strong>With the cable.</strong> Plug the board into the computer and run:</p>
@@ -94,7 +103,16 @@
 
     <h2>More computers, and taking one away</h2>
     <p>Repeat steps 2 and 3 on each computer: each gets its own screen, up to eight. <code>--name studio</code> sets the name shown on the board (a-z, 0-9, _ and -); without it the computer’s host name is used.</p>
-    <p>To take a computer off the board, run <code>sticky-monitor --forget</code> on it; <code>sticky-monitor --uninstall</code> stops the program starting by itself. To update: <code>pipx upgrade sticky-monitor</code>, then <code>sticky-monitor --install</code> again.</p>
+    <p>To take a computer off the board, run <code>sticky-monitor --forget</code> on it; <code>sticky-monitor --uninstall</code> stops the program starting by itself.</p>
+
+    <h2 id="update">Updating</h2>
+    <p>Neither part updates by itself, and they update separately.</p>
+    <p><strong>The program on the computer.</strong> Get the newest version, then run <code>--install</code> again so the copy that runs in the background is the new one. Your saved options are kept.</p>
+    <pre><code>pipx upgrade sticky-monitor
+sticky-monitor --install</code></pre>
+    <p>If <code>pipx upgrade</code> says there is nothing newer and you want the latest from the repository anyway, <code>pipx reinstall sticky-monitor</code> fetches it again.</p>
+    <p><strong>The app on the board.</strong> Open the <a href="../setup/">setup app</a> and connect the board. When the store has a newer System Monitor, <strong>Apps</strong> shows it with the new version and an <strong>Update</strong> button. Nothing is updated unless you press it.</p>
+    <p>A new version of {{NAME}} itself doesn’t change the app, and the app doesn’t change the program: do each when you want it.</p>
 
     <h2>What is sent</h2>
     <p>The computer’s name, its CPU, memory, disk, battery, load and uptime, and their history. The history, 30 days of it, is kept on the computer in one file of 432 KB; the board stores nothing. With a broker, anyone who can read <code>sticky/app/sysmon/#</code> there can see it, so use <code>mqtts://</code> unless the broker is on your own network.</p>
