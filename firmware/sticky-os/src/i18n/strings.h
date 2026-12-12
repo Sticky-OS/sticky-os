@@ -408,7 +408,10 @@ S(S_TIMER_UP, "Time's up")
 S(S_QUOTE_NO_WIFI, "No WiFi right now.")
 S(S_QUOTE_PAUSE, "ZenQuotes asks for a pause between quotes.")
 S(S_QUOTE_FETCHING, "Fetching...")  // button, ~200 px
-S(S_QUOTE_NEW, "New quote")  // button, ~200 px
+S(S_QUOTE_NEW, "New quote")  // button, ~200 px; also the status bar's "OK" hint in Quote
+S(S_OK_REFRESH, "Refresh")  // status bar hint after a small "OK" key: what a short press of OK does (9pt, short)
+S(S_OK_NEXT_PHOTO, "Next photo")  // status bar hint, as S_OK_REFRESH
+S(S_OK_NEXT_PAGE, "Next page")  // status bar hint, as S_OK_REFRESH
 S(S_QUOTE_OWN_LIST, "From the board's own list of public-domain quotes.")
 S(S_QUOTE_DOUBLE_TAP, "Double-tap the quote for full screen.")
 S(S_QUOTE_OF_DAY_DATE, "QUOTE OF THE DAY   %A %e %B")  // a date format, small capitals
