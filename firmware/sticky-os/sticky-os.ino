@@ -312,7 +312,7 @@ struct Settings {
   int turn = TURN_AUTO;
   bool sound = false;       // as the board came: buzzer off
   bool fahrenheit = false;
-  int sleepChoice = 0;      // index into SLEEP_MINUTES; on battery only
+  int sleepChoice = 1;      // index into SLEEP_MINUTES; on battery only. 5 minutes: Never ran the battery flat
   uint32_t hidden = 0;      // apps left off the home screen, one bit each
   uint32_t gamesHidden = 0; // games left out of the Games folder, one bit each (GameId)
   uint32_t fullScreen = 0;  // apps shown full screen (a double tap in Photos or Quote), one bit each
@@ -468,6 +468,7 @@ static uint32_t fullRefreshes, partialRefreshes, greyRefreshes, publishFailures,
 
 // Presses are counted by interrupts, so one made while the panel refreshes isn't lost.
 static volatile int upPresses, downPresses, okPresses;
+static const uint32_t COMBO_MS = 120;  // UP and DOWN pressed within this of each other are one press of both
 static volatile uint32_t upAt, downAt, okAt;   // the last edge on each button
 static volatile bool upDown, downDown, okDown; // as the interrupts last saw them
 static uint32_t touchReads, touchFails, touchDowns;
@@ -853,7 +854,13 @@ static void settingsLoad() {
   settings.turn = constrain(prefs.getInt("turn", TURN_AUTO), 0, TURN_COUNT - 1);
   settings.sound = prefs.getBool("sound", false);
   settings.fahrenheit = prefs.getBool("fahrenheit", false);
-  settings.sleepChoice = constrain(prefs.getInt("sleep", 0), 0, 2);
+  settings.sleepChoice = constrain(prefs.getInt("sleep", 1), 0, 2);
+  // Until 1.16 the board came with Never, and Settings wrote it with everything
+  // else, so a stored Never may not be a choice: once, it becomes 5 minutes.
+  if (!prefs.getBool("sleep_def", false)) {
+    if (settings.sleepChoice == 0) settings.sleepChoice = 1, prefs.putInt("sleep", 1);
+    prefs.putBool("sleep_def", true);
+  }
   settings.hidden = prefs.getUInt("hidden", 0) & ~(1u << APP_SETTINGS);
   // Bus is for the UK, so it starts hidden, until a stop is set: the first
   // start after that shows it once (Settings can hide it again).
@@ -4249,6 +4256,8 @@ static void timerTap(int x, int y) {
 }
 
 // The time is up: show the timer whatever is on screen, and ring (even with sounds off).
+static bool anyButtonPressed();
+
 static void timerRing() {
   timerRunning = false;
   time_t t = time(nullptr);
@@ -4260,16 +4269,27 @@ static void timerRing() {
   app = APP_TIMER;
   noteOpen = -1;
   render(false);
-  for (int round = 0; round < 4; round++) {
-    for (int k = 0; k < 3; k++) {
+  noInterrupts();
+  upPresses = downPresses = okPresses = 0;  // only a press made while it rings stops it
+  interrupts();
+  bool stopped = false;
+  for (int round = 0; round < 4 && !stopped; round++) {
+    for (int k = 0; k < 3 && !stopped; k++) {
       tone(PIN_BUZZER, 2800, 90);
       delay(160);
+      stopped = anyButtonPressed();
     }
     noTone(PIN_BUZZER);
-    delay(500);
-    if (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) break;
+    for (int w = 0; w < 25 && !stopped; w++) delay(20), stopped = anyButtonPressed();
   }
   noTone(PIN_BUZZER);
+  // The press that stopped it only stops it: let it go, then forget it, so UP or
+  // DOWN doesn't also change app and a held OK doesn't start a voice note.
+  for (uint32_t t = millis(); millis() - t < 3000 && (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW ||
+                                                       digitalRead(PIN_BTN_DOWN) == LOW);) delay(20);
+  noInterrupts();
+  upPresses = downPresses = okPresses = 0;
+  interrupts();
   lastActivity = millis();
 }
 
@@ -7369,7 +7389,8 @@ void loop() {
     if (bothWas) { beep(2600, 30); if (!lockStops()) goHome(); }  // both pressed and let go before 2 s: home
     bothWas = false;
     if (move) { beep(2600, 30); if (!lockStops()) moveBy(move); }
-  } else if (!bothWas && millis() - (up ? upAt : downAt) > 60) {  // one button, still down: act now, not on release
+  } else if (!bothWas && millis() - (up ? upAt : downAt) > COMBO_MS) {  // one button, still down: act now, not on release
+    // (after COMBO_MS, not at once: pressed a little after it, the other button makes UP + DOWN, and this one mustn't act first)
     noInterrupts();
     int move = downPresses - upPresses;
     upPresses = downPresses = 0;
@@ -7475,7 +7496,10 @@ void loop() {
 
   // On battery, sleep after the chosen time without a touch or a button.
   int sleepMin = SLEEP_MINUTES[settings.sleepChoice];
-  if (sleepMin && !now.usb && !timerRunning && !setupMode && millis() - lastActivity > sleepMin * 60000UL) deepSleep();
+  // Not while an update installs or a voice note is being worked on: it waits for them.
+  if (sleepMin && !now.usb && !timerRunning && !setupMode && millis() - lastActivity > sleepMin * 60000UL &&
+      !voiceBusy && !wifiBusy && updInfo().state == UPD_IDLE)
+    deepSleep();
 
   // Once a minute: fresh readings, anything due from the network, and the new time on screen.
   time_t t = time(nullptr);
