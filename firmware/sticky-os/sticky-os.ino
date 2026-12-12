@@ -5754,7 +5754,8 @@ static void deepSleep(bool redraw) {
     render(true);
   }
   if (panel) seeed_epaper_panel_sleep(panel);
-  while (digitalRead(PIN_BTN_OK) == LOW) delay(20);  // or the held button wakes it at once
+  // Any button wakes it, so all must be up first (UP + DOWN held is how it's often put to sleep).
+  while (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);
   delay(60);
 
   holdAt(PIN_POWER_HOLD, 1);
@@ -5769,11 +5770,14 @@ static void deepSleep(bool redraw) {
   gpio_reset_pin((gpio_num_t)PIN_EPD_CS);
   gpio_pullup_dis((gpio_num_t)PIN_EPD_CS);
   for (int pin : {PIN_EPD_RST, PIN_EPD_DC, PIN_EPD_CS, PIN_MIC_EN}) holdAt(pin, 0);
-  gpio_hold_dis((gpio_num_t)PIN_BTN_OK);
-  gpio_set_direction((gpio_num_t)PIN_BTN_OK, GPIO_MODE_INPUT);
-  gpio_pullup_en((gpio_num_t)PIN_BTN_OK);
-  gpio_hold_en((gpio_num_t)PIN_BTN_OK);
-  esp_sleep_enable_ext1_wakeup_io(1ULL << PIN_BTN_OK, ESP_EXT1_WAKEUP_ANY_LOW);
+  // OK and UP wake it; DOWN wakes it to refresh the screen and sleep again (setup()).
+  for (int pin : {PIN_BTN_OK, PIN_BTN_UP, PIN_BTN_DOWN}) {
+    gpio_hold_dis((gpio_num_t)pin);
+    gpio_set_direction((gpio_num_t)pin, GPIO_MODE_INPUT);
+    gpio_pullup_en((gpio_num_t)pin);
+    gpio_hold_en((gpio_num_t)pin);
+  }
+  esp_sleep_enable_ext1_wakeup_io(1ULL << PIN_BTN_OK | 1ULL << PIN_BTN_UP | 1ULL << PIN_BTN_DOWN, ESP_EXT1_WAKEUP_ANY_LOW);
 
   RefreshConfig rc = loadRefreshConfig();
   RefreshContext rctx = makeRefreshContext();
@@ -5781,10 +5785,10 @@ static void deepSleep(bool redraw) {
   uint32_t wakeAfterS = refreshScreenEligible(rc.target, rscr) ? refreshNextWakeSeconds(rc, rctx) : 0;
   if (wakeAfterS > 0) {
     esp_sleep_enable_timer_wakeup((uint64_t)wakeAfterS * 1000000ULL);
-    Serial.printf("power: deep sleep, OK or timer in %lu s (fails %u, battery %d%%%s)\n",
+    Serial.printf("power: deep sleep, a button or timer in %lu s (fails %u, battery %d%%%s)\n",
                   (unsigned long)wakeAfterS, (unsigned)refreshFailCount, now.percent, now.usb ? " USB" : "");
   } else {
-    Serial.println("power: deep sleep, OK wakes");
+    Serial.println("power: deep sleep, a button wakes");
   }
   gpio_deep_sleep_hold_en();
   Serial.flush();
@@ -7056,14 +7060,19 @@ static void silentRefreshTask(void *arg) {
 // Handles ESP_SLEEP_WAKEUP_TIMER silently: no boot splash, no beep, no AI/OTA/telemetry.
 // Returns true if a button was pressed and setup() should promote to an interactive wake;
 // otherwise calls deepSleep() and does not return.
-static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited) {
-  Serial.println("refresh: silent timer wake");
+// manual: DOWN woke it to refresh now. The interval setting doesn't apply, and when
+// this screen has nothing to refresh (or the battery is below the floor) it wakes as usual.
+static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited, bool manual = false) {
+  Serial.println(manual ? "refresh: DOWN pressed while asleep" : "refresh: silent timer wake");
   if (anyButtonPressed()) return true;
 
   RefreshConfig rc = loadRefreshConfig();
   RefreshContext rctx = makeRefreshContext();
   RefreshScreenKind rscr = currentRefreshScreen();
+  if (manual && rc.interval == REFRESH_OFF) rc.interval = REFRESH_1H;  // only so the checks below don't skip it
+  if (manual && rscr == REFRESH_SCREEN_CALENDAR) rc.target = REFRESH_WEATHER_CALENDAR;  // asked for on Calendar: Calendar too
   if (rc.interval == REFRESH_OFF || !refreshScreenEligible(rc.target, rscr) || !refreshBatteryAllowed(rc, rctx)) {
+    if (manual) return true;  // nothing to refresh here: an ordinary wake
     Serial.printf("refresh: skipped (interval=%s battery=%d%%%s floor=%d%%)\n",
                   refreshIntervalCode(rc.interval), now.percent, now.usb ? " USB" : "", rc.minBattery);
     deepSleep(false);
@@ -7149,6 +7158,8 @@ void setup() {
 
   esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
   bool timerWake = wakeCause == ESP_SLEEP_WAKEUP_TIMER;
+  // DOWN alone woke it: refresh the screen quietly and sleep again, as a timer wake does.
+  bool downWake = wakeCause == ESP_SLEEP_WAKEUP_EXT1 && esp_sleep_get_ext1_wakeup_status() == 1ULL << PIN_BTN_DOWN;
   if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) {
     rtcWeather = {};
     refreshFailCount = 0;
@@ -7157,7 +7168,7 @@ void setup() {
   }
 
   bool screenOk = false, notesInited = false, netInited = false;
-  if (!timerWake) {
+  if (!timerWake && !downWake) {
     screenOk = screenBegin();
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
   }
@@ -7182,8 +7193,15 @@ void setup() {
   attachInterrupt(PIN_BTN_OK, [] { buttonEdge(PIN_BTN_OK, okDown, okAt, okPresses); }, CHANGE);
   loopTask = xTaskGetCurrentTaskHandle();
 
-  if (timerWake && !setupMode) {
-    if (!runSilentRefresh(screenOk, notesInited, netInited)) return;
+  if (downWake && !setupMode) {
+    for (uint32_t t = millis(); millis() - t < 2000 && digitalRead(PIN_BTN_DOWN) == LOW;) delay(20);  // the press that woke it
+    delay(50);
+    noInterrupts();
+    upPresses = downPresses = okPresses = 0;
+    interrupts();
+  }
+  if ((timerWake || downWake) && !setupMode) {
+    if (!runSilentRefresh(screenOk, notesInited, netInited, downWake)) return;
     Serial.println("refresh: button pressed, promoting to interactive wake");
     noInterrupts();
     upPresses = downPresses = okPresses = 0;

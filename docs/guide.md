@@ -419,10 +419,16 @@ Controls inside an app:
   status bar, or in the top corner in full screen, to say the board is asleep
   and the screen isn't updating. The last forecast and located town stay in
   RTC memory across sleep, so waking shows them at once.
+- **DOWN while asleep: refresh and sleep again.** On Home, Weather or
+  Calendar, a press of DOWN wakes the board quietly (no boot screen, no
+  beep), fetches the weather (and the calendar, on Calendar), redraws the
+  same screen with the moon and goes back to sleep, as Background refresh
+  does, whether or not that is on. On any other screen, or below
+  `refresh.min_battery`% on battery, DOWN wakes it as OK does.
 - **Background refresh while asleep** (Settings → Background refresh, or the
   setup app's *Background refresh* section; off by default): when sleeping on
   Home, Weather, or (with *Weather and calendar*) Calendar, the board sets a
-  timer wake alongside OK. On a timer wake there is no boot screen and no
+  timer wake alongside the buttons. On a timer wake there is no boot screen and no
   beep: it joins WiFi with a tight timeout, fetches only the configured
   target (no AI, OTA or telemetry), redraws the same screen with the moon, and
   goes straight back to sleep. Quiet hours outside `[start_hour, end_hour)`
