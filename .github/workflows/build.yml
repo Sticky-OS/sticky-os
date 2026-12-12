@@ -61,6 +61,8 @@ jobs:
         run: firmware/test/qr/run.sh
       - name: ClujBus (Romania's time, the 20 minute window, the timetables)
         run: apps/clujbus/test/run.sh
+      - name: Calculator (its sums; the app with a stand-in firmware)
+        run: apps/calc/test/run.sh
       - name: System Monitor (the app with a stand-in firmware; the computer's history file and message)
         run: |
           apps/sysmon/test/run.sh
