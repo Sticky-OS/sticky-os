@@ -408,6 +408,12 @@ Controls inside an app:
   Buttons: Back, Done / Not done (or Make task), Make note, Delete (tap twice).
   Swipe left or right, or UP / DOWN, for the previous or next item; swipe down
   or OK to go back to the list.
+- **Sleep by itself:** on battery, the board sleeps after 5 minutes without
+  a touch or a button (Settings → Sleep on battery: *Never*, *5 minutes*, the
+  default, or *30 minutes*). Never on USB, and not while the Timer runs, an
+  update installs or a voice note is being sorted. Boards updated from 1.16
+  or earlier that were on *Never* move to 5 minutes once; choose *Never*
+  again to keep it awake.
 - **Hold UP and DOWN for 2 seconds:** deep sleep. OK wakes it. The screen
   stays as it was (a quote, a photo, your list), with a small moon in the
   status bar, or in the top corner in full screen, to say the board is asleep

@@ -312,7 +312,7 @@ struct Settings {
   int turn = TURN_AUTO;
   bool sound = false;       // as the board came: buzzer off
   bool fahrenheit = false;
-  int sleepChoice = 0;      // index into SLEEP_MINUTES; on battery only
+  int sleepChoice = 1;      // index into SLEEP_MINUTES; on battery only. 5 minutes: Never ran the battery flat
   uint32_t hidden = 0;      // apps left off the home screen, one bit each
   uint32_t gamesHidden = 0; // games left out of the Games folder, one bit each (GameId)
   uint32_t fullScreen = 0;  // apps shown full screen (a double tap in Photos or Quote), one bit each
@@ -853,7 +853,13 @@ static void settingsLoad() {
   settings.turn = constrain(prefs.getInt("turn", TURN_AUTO), 0, TURN_COUNT - 1);
   settings.sound = prefs.getBool("sound", false);
   settings.fahrenheit = prefs.getBool("fahrenheit", false);
-  settings.sleepChoice = constrain(prefs.getInt("sleep", 0), 0, 2);
+  settings.sleepChoice = constrain(prefs.getInt("sleep", 1), 0, 2);
+  // Until 1.16 the board came with Never, and Settings wrote it with everything
+  // else, so a stored Never may not be a choice: once, it becomes 5 minutes.
+  if (!prefs.getBool("sleep_def", false)) {
+    if (settings.sleepChoice == 0) settings.sleepChoice = 1, prefs.putInt("sleep", 1);
+    prefs.putBool("sleep_def", true);
+  }
   settings.hidden = prefs.getUInt("hidden", 0) & ~(1u << APP_SETTINGS);
   // Bus is for the UK, so it starts hidden, until a stop is set: the first
   // start after that shows it once (Settings can hide it again).
@@ -7457,7 +7463,10 @@ void loop() {
 
   // On battery, sleep after the chosen time without a touch or a button.
   int sleepMin = SLEEP_MINUTES[settings.sleepChoice];
-  if (sleepMin && !now.usb && !timerRunning && !setupMode && millis() - lastActivity > sleepMin * 60000UL) deepSleep();
+  // Not while an update installs or a voice note is being worked on: it waits for them.
+  if (sleepMin && !now.usb && !timerRunning && !setupMode && millis() - lastActivity > sleepMin * 60000UL &&
+      !voiceBusy && !wifiBusy && updInfo().state == UPD_IDLE)
+    deepSleep();
 
   // Once a minute: fresh readings, anything due from the network, and the new time on screen.
   time_t t = time(nullptr);
