@@ -468,6 +468,7 @@ static uint32_t fullRefreshes, partialRefreshes, greyRefreshes, publishFailures,
 
 // Presses are counted by interrupts, so one made while the panel refreshes isn't lost.
 static volatile int upPresses, downPresses, okPresses;
+static const uint32_t OK_HOLD_MS = 600;  // OK held this long starts a voice note (it was 400: a bump on a fridge set it off)
 static const uint32_t COMBO_MS = 120;  // UP and DOWN pressed within this of each other are one press of both
 static volatile uint32_t upAt, downAt, okAt;   // the last edge on each button
 static volatile bool upDown, downDown, okDown; // as the interrupts last saw them
@@ -1110,6 +1111,8 @@ static void padlockIcon(int cx, int cy, int s, uint16_t ink) {
 // Inside an app: the house (tap the bar to go home), the time and the app's
 // name. Card, Bluetooth, WiFi, USB power and battery on the right. A running
 // timer shows its minutes left when there's room.
+static int okHint();  // below: it needs the apps' state
+
 static void drawBar() {
   char line[40];
   canvas->fillRect(0, 0, W, BAR_H, PAPER);
@@ -1185,6 +1188,20 @@ static void drawBar() {
     if (x + 20 + textW(&FreeSansBold12pt7b, line) < edge - 12) {
       hourglassIcon(x, 11);
       text(x + 20, 29, &FreeSansBold12pt7b, line);
+      x = canvas->getCursorX() + 16;
+    }
+  }
+
+  // What OK does here, when there's room: a small OK key, then the action ("OK  New quote").
+  int hint = okHint();
+  if (hint >= 0) {
+    utf8Copy(line, T((StrId)hint), sizeof line);
+    int keyW = textW(&FreeSansBold9pt7b, "OK") + 12, need = keyW + 8 + textW(&FreeSans9pt7b, line);
+    int at = edge - 12 - need;  // beside the icons, out of the title's way
+    if (at > x) {
+      canvas->drawRoundRect(at, 10, keyW, 24, 5, INK);
+      text(at + 6, 27, &FreeSansBold9pt7b, "OK");
+      text(at + keyW + 8, 27, &FreeSans9pt7b, line);
     }
   }
 }
@@ -2530,6 +2547,24 @@ static int noteOpen = -1;          // the item shown full screen; -1: the list
 static bool noteDeleteArmed;       // Delete was tapped once: the next tap on it deletes
 static const int NOTE_BUTTON_H = 64;
 static const char *noteButtons[4];
+
+// What a short press of OK does on this screen, for the bar's hint; -1 where it
+// depends on more than the bar can say (games, books, settings, typing...).
+static int okHint() {
+  if (screen != SCREEN_APP || setupMode || lockedNow || lockPadUp || revertNotice) return -1;
+  switch (app) {
+    case APP_CLOCK: case APP_CLAUDE: return S_OK_REFRESH;
+    case APP_WEATHER: return hourlyDate ? S_BACK : S_OK_REFRESH;
+    case APP_PHOTOS: return photoTotal() > 1 ? S_OK_NEXT_PHOTO : -1;
+    case APP_QUOTE: return S_QUOTE_NEW;
+    case APP_QR: return qrCardCount() > 1 ? S_QR_NEXT : -1;
+    case APP_NOTES:
+      if (notesTyping) return -1;
+      if (noteJobPending()) return S_KB_CANCEL;
+      return noteOpen >= 0 ? S_BACK : S_OK_NEXT_PAGE;
+    default: return -1;
+  }
+}
 
 static void noteButtonsFor(const NoteItem &it) {
   noteButtons[0] = T(S_BACK);
@@ -7380,9 +7415,9 @@ void loop() {
     if (move) { beep(2600, 30); if (!lockStops()) moveBy(move); }
   }
 
-  // OK: held 400 ms is a voice note (until it's let go); a short press is the app's action.
+  // OK: held OK_HOLD_MS is a voice note (until it's let go); a short press is the app's action.
   if (ok && !okWas) { okDownAt = millis(); okHeld = false; }
-  if (ok && !okHeld && millis() - okDownAt > 400 && !setupMode) {
+  if (ok && !okHeld && millis() - okDownAt > OK_HOLD_MS && !setupMode) {
     okHeld = true;
     beep(2600, 40);
     if (lockStops()) {}  // locked: no voice note, the PIN pad
