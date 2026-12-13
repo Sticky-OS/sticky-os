@@ -39,6 +39,19 @@ static void check_format(double v, const char *want) {
 #define BY "\xC3\xB7"
 #define MINUS "\xE2\x88\x92"
 
+// Saved states that keys can't make (calc_valid refuses each).
+static void spoil_text_end(calc_state *c) { memset(c->num[c->n - 1].text, '1', CALC_TEXT); }
+static void spoil_text_letter(calc_state *c) { strcpy(c->num[c->n - 1].text, "1a"); }
+static void spoil_text_digits(calc_state *c) { strcpy(c->num[c->n - 1].text, "1234567890123"); }
+static void spoil_text_points(calc_state *c) { strcpy(c->num[c->n - 1].text, "1.2.3"); }
+static void spoil_done_end(calc_state *c) { memset(c->done, '1', CALC_DONE); }
+static void spoil_done_byte(calc_state *c) { c->done[0] = (char)0xC3; }
+static void spoil_op(calc_state *c) { c->op[0] = 'q'; }
+static void spoil_value(calc_state *c) { c->num[0].computed = 1, c->num[0].value = 1e300 * 1e300; }
+static void spoil_repeat(calc_state *c) { c->repeat_op = 'q'; }
+static void spoil_n(calc_state *c) { c->n = CALC_NUMBERS + 1; }
+static void spoil_flag(calc_state *c) { c->error = 2; }
+
 int main(void) {
   // Typing a number.
   check("", "0", "");
@@ -225,6 +238,7 @@ int main(void) {
       calc_display(&c, d, sizeof d);
       calc_expression(&c, e, sizeof e, ',');
       int ok = strlen(d) <= 15 && (!strcmp(d, "Error") || strspn(d, "0123456789.-E") == strlen(d)) && strlen(e) < 300;
+      ok = ok && calc_valid(&c);  // every state keys can make passes the check a saved one gets
       if (!ok) {
         failed++, run++;
         printf("FAIL random keys: display \"%s\", above \"%s\"\n", d, e);
@@ -232,6 +246,35 @@ int main(void) {
       }
     }
     run++;
+  }
+
+  // A saved state comes back from a file the signature doesn't cover: one that keys couldn't
+  // have made is refused before any key touches it.
+  {
+    calc_state good;
+    calc_reset(&good);
+    press(&good, "12+3*4=*5+0.5");
+    run++;
+    if (!calc_valid(&good)) failed++, printf("FAIL calc_valid: a real state refused\n");
+    struct { const char *what; void (*spoil)(calc_state *); } bad[] = {
+      {"a typed number with no end", spoil_text_end},
+      {"a typed number with a letter", spoil_text_letter},
+      {"a typed number with 13 digits", spoil_text_digits},
+      {"a typed number with two points", spoil_text_points},
+      {"the line above with no end", spoil_done_end},
+      {"the line above with a stray byte", spoil_done_byte},
+      {"an operator that isn't one", spoil_op},
+      {"a result that isn't a number", spoil_value},
+      {"a repeat that isn't an operator", spoil_repeat},
+      {"too many numbers", spoil_n},
+      {"a flag that isn't 0 or 1", spoil_flag},
+    };
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+      calc_state c = good;
+      bad[i].spoil(&c);
+      run++;
+      if (calc_valid(&c)) failed++, printf("FAIL calc_valid: %s passes\n", bad[i].what);
+    }
   }
 
   printf("calc core: %d of %d passed\n", run - failed, run);

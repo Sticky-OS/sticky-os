@@ -221,7 +221,7 @@ static void *calc_open(const sticky_api *api) {
   if (!a) return 0;
   saved_state *s = &a->saved;
   int n = api->load ? api->load("state", s, sizeof *s) : -1;
-  if (n != (int)sizeof *s || s->mark != SAVED_MARK || s->calc.n < 1 || s->calc.n > CALC_NUMBERS) {
+  if (n != (int)sizeof *s || s->mark != SAVED_MARK || !calc_valid(&s->calc)) {  // the file isn't signed
     s->mark = SAVED_MARK;
     calc_reset(&s->calc);
   }

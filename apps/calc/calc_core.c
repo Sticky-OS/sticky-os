@@ -410,6 +410,42 @@ void calc_key(calc_state *c, int key) {
   else if (key == CALC_PERCENT) percent_key(c);
 }
 
+static int is_op(char op) { return op == CALC_ADD || op == CALC_SUB || op == CALC_MUL || op == CALC_DIV; }
+
+// A typed number: "" or an optional '-', then at most CALC_DIGITS digits with at most one '.',
+// ending inside its buffer.
+static int typed_ok(const char *t) {
+  int i = 0, digits = 0, points = 0;
+  if (t[0] == '-') i++;
+  for (; i < CALC_TEXT && t[i]; i++) {
+    if (t[i] >= '0' && t[i] <= '9') digits++;
+    else if (t[i] == '.') points++;
+    else return 0;
+  }
+  return i < CALC_TEXT && digits <= CALC_DIGITS && points <= 1;
+}
+
+int calc_valid(const calc_state *c) {
+  if (c->n < 1 || c->n > CALC_NUMBERS || c->result > 1 || c->error > 1) return 0;
+  if (c->repeat_op && (!is_op(c->repeat_op) || !in_range(c->repeat_by))) return 0;
+  for (int i = 0; i < CALC_NUMBERS; i++) {
+    const calc_number *x = &c->num[i];
+    if (x->computed > 1 || !typed_ok(x->text)) return 0;
+    if (x->computed && !in_range(x->value)) return 0;
+  }
+  for (int i = 0; i < c->n - 1; i++)
+    if (!is_op(c->op[i])) return 0;
+  // The line above: what sum_text and keep_done write, ending inside its buffer.
+  int i = 0;
+  for (; i < CALC_DONE && c->done[i]; i++) {
+    char ch = c->done[i];
+    if (!((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == 'E' || ch == ' ' || ch == '+' ||
+          ch == 'm' || ch == 'x' || ch == 'd' || ch == '=' || ch == '~'))
+      return 0;
+  }
+  return i < CALC_DONE;
+}
+
 void calc_display(const calc_state *c, char *out, int n) {
   if (c->error) {
     copy(out, "Error", n);

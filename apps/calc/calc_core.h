@@ -47,6 +47,11 @@ typedef struct {
 } calc_state;
 
 void calc_reset(calc_state *c);
+// 1 when c could have come from calc_reset and keys: every text ends inside its buffer and
+// holds only what typing puts there, every operator is one, every number is in range. A
+// saved state is read back from a file the signature doesn't cover (it can be on the card),
+// so it is checked with this before any key touches it.
+int calc_valid(const calc_state *c);
 void calc_key(calc_state *c, int key);
 
 // What the big display shows, ASCII: "-12.5", "0.", "1.5E15" or "Error".

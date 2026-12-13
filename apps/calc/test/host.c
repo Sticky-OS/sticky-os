@@ -230,6 +230,16 @@ int main(void) {
       st = app->open(&a);
       CHECK(!strcmp(shown(st), "0"), "%s: a broken saved state gives \"%s\"", o, shown(st));
       app->close(st, &a);
+      // A typed number with no end (the file can be on the card, outside the signature): a fresh one.
+      st = app->open(&a);
+      tap_keys(st, &a, "C12");
+      app->close(st, &a);
+      memset(((saved_state *)store)->calc.num[0].text, 'a', CALC_TEXT);
+      st = app->open(&a);
+      CHECK(!strcmp(shown(st), "0"), "%s: a saved number with no end gives \"%s\"", o, shown(st));
+      tap_keys(st, &a, "5");
+      CHECK(!strcmp(shown(st), "5"), "%s: and a key after it gives \"%s\"", o, shown(st));
+      app->close(st, &a);
       stored = 10;
       st = app->open(&a);
       CHECK(!strcmp(shown(st), "0"), "%s: a short saved state gives \"%s\"", o, shown(st));
