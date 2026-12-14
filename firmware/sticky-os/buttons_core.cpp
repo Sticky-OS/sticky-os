@@ -130,6 +130,52 @@ int btnMenuResolve(const char *v, BtnAvail avail, void *ctx, BtnRef out[BTN_MENU
   return n;
 }
 
+bool btnMenuSet(BtnRef m[BTN_MENU_MAX], int &n, int slot, const BtnRef *ref) {
+  if (n < 0 || n > BTN_MENU_MAX || slot < 0 || slot > n || slot == BTN_MENU_MAX) return false;
+  if (ref && ref->kind >= BTN_KIND_COUNT) return false;
+  if (ref && ref->kind == BTN_MENU) return false;  // the menu isn't one of its own tiles
+  BtnRef t[BTN_MENU_MAX];
+  int k = n, at = -1;
+  for (int i = 0; i < n; i++) t[i] = m[i];
+  for (int i = 0; ref && i < k; i++)
+    if (t[i] == *ref) at = i;
+  if (!ref) {  // no tile: it goes
+    if (slot == k) return true;
+    for (int i = slot; i + 1 < k; i++) t[i] = t[i + 1];
+    k--;
+  } else if (at == slot) {
+    return true;
+  } else if (at < 0) {  // not in the menu: in this tile
+    t[slot] = *ref;
+    if (slot == k) k++;
+  } else if (slot == k) {  // in another, and this one is new: it moves to the end
+    for (int i = at; i + 1 < k; i++) t[i] = t[i + 1];
+    t[k - 1] = *ref;
+  } else {  // in another: the two swap
+    BtnRef s = t[slot];
+    t[slot] = t[at];
+    t[at] = s;
+  }
+  bool off = false;
+  for (int i = 0; i < k; i++) off |= t[i].kind == BTN_OFF;
+  if (!off) return false;
+  for (int i = 0; i < k; i++) m[i] = t[i];
+  n = k;
+  return true;
+}
+
+const char *btnMenuJoin(const BtnRef *m, int n, char *buf, size_t size) {
+  size_t at = 0;
+  if (size) buf[0] = 0;
+  for (int i = 0; i < n && at < size; i++) {
+    char id[48];
+    int w = snprintf(buf + at, size - at, "%s%s", i ? "," : "", btnId(m[i], id, sizeof id));
+    if (w < 0) break;
+    at += w;
+  }
+  return buf;
+}
+
 const char *btnMigrateHoldOk(int pref) { return pref == 1 ? "off" : pref == 2 ? "voice" : "menu"; }
 
 const char *btnHoldOkUnset(bool aiKey) { return aiKey ? "voice" : "menu"; }

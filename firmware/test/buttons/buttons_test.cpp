@@ -213,6 +213,68 @@ static void testMigration() {
   CHECK_STR(btnHoldOkUnset(false), "menu");
 }
 
+// Settings > Buttons > OK menu: one tile changed, from "off,sleep,voice,home" (or as given).
+static std::string menuSet(const char *from, int slot, const char *to, bool *ok = nullptr) {
+  BtnRef m[BTN_MENU_MAX], r;
+  int n = btnMenuResolve(from, nullptr, nullptr, m);
+  bool done = btnMenuSet(m, n, slot, to ? (btnParse(to, r), &r) : nullptr);
+  if (ok) *ok = done;
+  char buf[200];
+  return btnMenuJoin(m, n, buf, sizeof buf);
+}
+
+static void testMenuSet() {
+  const char *def = BTN_DEF_MENU;  // off,sleep,voice,home
+  bool ok = false;
+  // Not in the menu: it takes the tile.
+  CHECK_STR(menuSet(def, 2, "quick", &ok), "off,sleep,quick,home");
+  CHECK(ok);
+  CHECK_STR(menuSet(def, 3, "app:weather"), "off,sleep,voice,app:weather");
+  // In another tile: the two swap.
+  CHECK_STR(menuSet(def, 2, "home"), "off,sleep,home,voice");
+  CHECK_STR(menuSet(def, 1, "voice"), "off,voice,sleep,home");
+  // Turn off can swap too: it's still there.
+  CHECK_STR(menuSet(def, 2, "off", &ok), "voice,sleep,off,home");
+  CHECK(ok);
+  // The one it is: nothing changes.
+  CHECK_STR(menuSet(def, 1, "sleep", &ok), "off,sleep,voice,home");
+  CHECK(ok);
+  // No tile: it goes, the rest move up.
+  CHECK_STR(menuSet(def, 1, nullptr), "off,voice,home");
+  CHECK_STR(menuSet(def, 3, nullptr), "off,sleep,voice");
+  // Turn off can't go: not as No tile, nor replaced.
+  CHECK_STR(menuSet(def, 0, nullptr, &ok), "off,sleep,voice,home");
+  CHECK(!ok);
+  CHECK_STR(menuSet(def, 0, "quick", &ok), "off,sleep,voice,home");
+  CHECK(!ok);
+  // A new tile, while there's room: added; one already there moves to the end.
+  CHECK_STR(menuSet("off,sleep", 2, "lock"), "off,sleep,lock");
+  CHECK_STR(menuSet("off,sleep,home", 3, "sleep"), "off,home,sleep");
+  CHECK_STR(menuSet("off,sleep", 2, nullptr, &ok), "off,sleep");
+  CHECK(ok);
+  // No room past four; no tile far past the end; the menu isn't a tile.
+  CHECK_STR(menuSet(def, 4, "quick", &ok), "off,sleep,voice,home");
+  CHECK(!ok);
+  CHECK_STR(menuSet("off,sleep", 3, "quick", &ok), "off,sleep");
+  CHECK(!ok);
+  CHECK_STR(menuSet(def, 1, "menu", &ok), "off,sleep,voice,home");
+  CHECK(!ok);
+  CHECK_STR(menuSet(def, -1, "quick", &ok), "off,sleep,voice,home");
+  CHECK(!ok);
+  // Turn off where it is, not first: it stays put.
+  CHECK_STR(menuSet("sleep,off,home", 0, "app:calc"), "app:calc,off,home");
+  // What comes out is always a value buttons.menu takes.
+  char err[80];
+  CHECK(btnValidMenu(menuSet(def, 2, "app:weather").c_str(), err, sizeof err));
+  CHECK(btnValidMenu(menuSet("off", 1, "sleep").c_str(), err, sizeof err));
+  // The join: a short buffer is cut, never overrun.
+  BtnRef m[BTN_MENU_MAX];
+  int n = btnMenuResolve(def, nullptr, nullptr, m);
+  char small[8];
+  CHECK_STR(btnMenuJoin(m, n, small, sizeof small), "off,sle");
+  CHECK_STR(btnMenuJoin(m, 0, small, sizeof small), "");
+}
+
 // config.cpp's rows for the four keys: CFG_STR, not secret, the check, and the defaults above.
 static void testConfigTable(const char *path) {
   std::ifstream f(path);
@@ -246,6 +308,7 @@ int main(int argc, char **argv) {
   testMenu();
   testAction();
   testMigration();
+  testMenuSet();
   if (argc > 1) testConfigTable(argv[1]);
   printf("buttons: %d passed, %d failed\n", passed, failed);
   return failed ? 1 : 0;

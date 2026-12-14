@@ -439,6 +439,17 @@ Controls inside an app:
   - *Screen when off*: the logo (or `poweroff.jpg`, below), or the screen as
     it was.
 
+  *Hold OK* and *Hold UP + DOWN* open a card over the page with every action
+  on one screen, the current one in black with a tick, and *Apps ›* for the
+  apps on the home screen (ten at a time; swipe up for more). *OK menu* opens
+  the menu's own card to edit: tap a tile (or ring it and press OK) to choose
+  what goes there, or *No tile*; an empty place says *Add a tile*. An action
+  already in another tile shows that tile's number, and choosing it swaps the
+  two. *Turn off* keeps its place. Each change is saved at once; *Done* closes
+  the card. UP / DOWN move the ring, OK chooses, the footer says what the
+  ringed action does (or why it can't run here), and a tap outside the card
+  or 30 seconds left alone closes it.
+
   The actions: *OK menu*, *Turn off*, *Sleep*, *Voice note*, *Refresh* (what
   OK does in Weather, Calendar, Claude and Bus: fetch now and a full
   redraw; on Home, the weather and the calendar; elsewhere a full redraw),
