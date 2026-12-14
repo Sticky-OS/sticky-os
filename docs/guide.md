@@ -25,8 +25,9 @@ weather is for. Three ways to change them:
   time, background refresh. **Apps**: every app on the home screen, built-in
   and installed, with a switch to show or hide each and ⚙ for its own
   settings (Weather's town, Calendar's links, the OpenAI key under Notes, the
-  photos to send under Photos, see [Photos](#photos)); and *Get more apps*,
-  the optional apps (see [Optional apps](#optional-apps)). **Advanced**:
+  photos to send under Photos, see [Photos](#photos)); *Get more apps*,
+  the optional apps (see [Optional apps](#optional-apps)); and *Files*, the
+  microSD card's files (see [Files on the card](#files-on-the-card)). **Advanced**:
   MQTT broker, telemetry, software updates, factory reset. The board's own
   Settings has the same three groups.
 
@@ -642,6 +643,35 @@ the books ready to read, their covers and your places and bookmarks. You can
 delete it; the books are got ready again when opened (your places and
 bookmarks go with it). When the card fills, the board makes room by
 removing the ready copies of finished books first.
+
+## Files on the card
+
+The setup app's **Files** page (over the cable, or Bluetooth in setup mode;
+on a board whose firmware has it) shows the microSD card in the board, a
+folder at a time: each file's size and when it was changed, and how much of
+the card is free. Open a folder by its name, go back up by the path above the
+list. **New folder**; **Download** a file; **Delete** a file or an empty
+folder (tap twice; a folder with something in it is refused).
+
+**Upload files**, or drop them on the page: they go one after the other,
+with how much is left. Books (EPUB, MOBI, AZW3, FB2, PDF, TXT, HTML) go to
+the card's `books` folder (or `ebooks`, if that's the one the card has),
+where Books reads them, unless the folder open is already in it; JPEGs go to
+`photos`, for Photos. With no such folder they go to the card's top, which
+is where the apps look then. Anything else goes to the folder open. A file of
+the same name is replaced only if you say so.
+
+Each file goes into a `.part` file first, and the board checks its size and
+SHA-256 before it becomes the file. A transfer cut short (the cable pulled,
+the board restarted) goes on where it stopped when you send the same file
+again: *Go on* in the list. *Stop* drops what was sent. Over the cable a file
+goes to the board at about 6 KB a second (a book of 500 KB in a minute and a
+half) and comes back at about 3 to 4; for large files a card reader is quicker.
+
+The board's own folders, `.sticky` (Books' ready copies, the upload under
+way), `apps` (installed apps: see [Optional apps](#optional-apps)) and
+`System Volume Information`, are marked locked: you can look in them and
+download, not change them.
 
 ## Photos
 

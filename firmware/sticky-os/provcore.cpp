@@ -221,7 +221,7 @@ static String handle(const String &text, ProvAfter &after, bool readOnly) {
   long n;
   if (pj::member(doc, "id", v) && pj::num(v, n)) id = String(n);
   if (!pj::member(doc, "op", v) || !pj::str(v, op)) return error(id, "no op");
-  if (op != "photo_chunk") logf("prov: %s\n", op.c_str());  // never the values; not each chunk of a photo either
+  if (op != "photo_chunk" && op != "file_chunk" && op != "file_read") logf("prov: %s\n", op.c_str());  // never the values; not each chunk of a photo or a file either
   ensureStaging();
 
   if (op == "info") return reply(id, true, ",\"info\":{" + provInfoFields(false) + "}");
