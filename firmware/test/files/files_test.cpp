@@ -108,6 +108,8 @@ static void testSha() {
     h.finish(out);
     CHECK_STR(hex(out, 32), whole);
   }
+  CHECK(crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u);
+  CHECK(crc32(nullptr, 0) == 0);
   uint8_t b[2];
   CHECK(unhex("aF09", b, 2) && b[0] == 0xAF && b[1] == 0x09);
   CHECK(!unhex("aF0", b, 2));

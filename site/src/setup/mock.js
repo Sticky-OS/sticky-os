@@ -290,6 +290,7 @@ export class MockDevice {
         let bytes;
         try { bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)); } catch { bytes = null; }
         if (!bytes || !bytes.length || bytes.length > 3072) throw fail('data: base64 of 1 to 3072 bytes', { next: got });
+        if (typeof r.crc === 'string' && parseInt(r.crc, 16) !== crc32(bytes)) throw fail('data: damaged on the way (CRC-32)', { next: got });
         if (r.offset !== got) throw fail(`expected offset ${got}`, { next: got });
         if (bytes.length > u.size - got) throw fail('more data than the size given', { next: got });
         const grown = new Uint8Array(got + bytes.length); grown.set(part.bytes); grown.set(bytes, got);
@@ -951,6 +952,11 @@ function photoEntry(id, bytes, head) {
   return { id, title: head.title, bytes: bytes.length, w: p.w, h: p.h, orient: p.orient ? 'portrait' : 'landscape', added: head.added };
 }
 
+function crc32(bytes) {
+  let c = ~0;
+  for (const b of bytes) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); }
+  return (~c) >>> 0;
+}
 function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(s); }
 
 async function sha256hex(bytes) {

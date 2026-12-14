@@ -70,6 +70,15 @@ void Sha256::finish(uint8_t out[32]) {
   for (int i = 0; i < 8; i++) out[i * 4] = h[i] >> 24, out[i * 4 + 1] = h[i] >> 16, out[i * 4 + 2] = h[i] >> 8, out[i * 4 + 3] = h[i];
 }
 
+uint32_t crc32(const uint8_t *p, size_t n) {
+  uint32_t c = 0xFFFFFFFF;
+  while (n--) {
+    c ^= *p++;
+    for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320 & (0 - (c & 1)));
+  }
+  return ~c;
+}
+
 std::string hex(const uint8_t *p, size_t n) {
   static const char *D = "0123456789abcdef";
   std::string s;

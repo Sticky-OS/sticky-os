@@ -91,7 +91,7 @@ and readable, never changed. No card: `No microSD card in the board.`
 | `file_mkdir` | `path` | the folder it goes in must be there |
 | `file_delete` | `path` | a file, or an empty folder: `card` |
 | `file_begin` | `path`, `size`, `sha256` (hex, of the whole file), `replace` (false) | `chunk`, `next`: where to go on from. The folders of `path` are made. A file of that name and no `replace`: refused with `exists`: true |
-| `file_chunk` | `offset`, `data` (base64 of at most `chunk` bytes) | `next`. A wrong offset is refused with `next` |
+| `file_chunk` | `offset`, `data` (base64 of at most `chunk` bytes), `crc` (CRC-32 of the bytes, 8 hex digits; optional) | `next`. A wrong offset, a `data` that isn't base64 or a `crc` that differs is refused with `next`, so the sender sends it again |
 | `file_end` | | checks the size and the SHA-256, then puts the file in place (replacing the old one): `path`, `entry`, `card` |
 | `file_abort` | | drops the upload and its part: `aborted` |
 | `file_read` | `path`, `offset`, `len` (at most `chunk`) | `size` (the file's), `data`: base64 |

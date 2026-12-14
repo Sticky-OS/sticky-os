@@ -46,6 +46,8 @@ struct Sha256 {
   void update(const uint8_t *p, size_t len);
   void finish(uint8_t out[32]);
 };
+// CRC-32 (zlib's), of one chunk: a line that lost bytes on the way and still decodes is sent again.
+uint32_t crc32(const uint8_t *p, size_t n);
 std::string hex(const uint8_t *p, size_t n);
 bool unhex(const std::string &s, uint8_t *out, size_t n);  // exactly 2n hex digits, any case
 

@@ -1146,6 +1146,10 @@ export const FILE_LOCKED = ['.sticky', 'apps', 'System Volume Information'];
 export const BOOK_EXT = /\.(epub|mobi|azw3?|prc|fb2|pdf|txt|html?)$/i;
 export const PHOTO_EXT = /\.jpe?g$/i;
 
+// CRC-32 (zlib's) of a chunk, as 8 hex digits: the board refuses a chunk that lost bytes on the way.
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+export function crc32Hex(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8); return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0'); }
+
 export function joinPath(dir, name) { return (dir === '/' ? '' : dir) + '/' + name; }
 export function parentPath(p) { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
 // "/books/Hesse" -> [['Card', '/'], ['books', '/books'], ['Hesse', '/books/Hesse']]
@@ -1213,7 +1217,7 @@ export async function uploadCardFile(client, path, bytes, { onProgress = () => {
         const part = bytes.subarray(at, at + per);
         let r, tries = 0;
         for (;;) {
-          try { r = await client.request('file_chunk', { offset: at, data: toBase64(part) }, { quiet: true, timeout: 10000 }); break; }
+          try { r = await client.request('file_chunk', { offset: at, data: toBase64(part), crc: crc32Hex(part) }, { quiet: true, timeout: 10000 }); break; }
           catch (e) {
             const next = e.response?.next;
             if (Number.isInteger(next) && next !== at && next <= bytes.length) { r = { next }; break; }

@@ -173,6 +173,13 @@ bool fileOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, Strin
       if (filesUp.on()) rest += String(",\"next\":") + filesUp.got();
       return true;
     }
+    // "crc" (CRC-32 of the bytes, 8 hex digits, optional): a line that lost characters on the way can still be base64.
+    String crc;
+    if (pj::member(doc, "crc", v) && pj::str(v, crc) && strtoul(crc.c_str(), nullptr, 16) != cardfiles::crc32(filesBuf, n)) {
+      rest = ",\"error\":\"data: damaged on the way (CRC-32)\"";
+      if (filesUp.on()) rest += String(",\"next\":") + filesUp.got();
+      return true;
+    }
     ok = filesUp.chunk(offset, filesBuf, n, millis(), next, why);
     rest = ok ? String(",\"next\":") + next : ",\"error\":" + pj::esc(why.c_str()) + (filesUp.on() ? String(",\"next\":") + next : String());
     return true;

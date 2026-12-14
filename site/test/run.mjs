@@ -13,7 +13,7 @@ import {
   qrCardsFromValue, qrCardsSetValue, QR_CARDS_MAX, QR_AUTH_LABELS,
   ESSENTIALS, LANGUAGES, languageName, browserLanguage,
   toGrey, resample, adjust, dither4, pack2, unpack2, cropFor, fitSize, buildPhoto, photoFile, parsePhotoHead, photoTitle, titleFromName,
-  joinPath, parentPath, pathCrumbs, lockedPath, badName, fileDestination, readerDirs, uploadCardFile, downloadCardFile,
+  joinPath, parentPath, crc32Hex, pathCrumbs, lockedPath, badName, fileDestination, readerDirs, uploadCardFile, downloadCardFile,
   appGroupId, AREAS, untar, installApp, appRows, appView, hereCountry, appWhere, uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
 } from '../src/setup/app.js';
 import { MockDevice, MockTransport, MockSerial, CH343, parsePhoto, PHOTO_LIMITS, appPick } from '../src/setup/mock.js';
@@ -1068,6 +1068,12 @@ test('files: a chunk garbled on the way (another program writing to the port) is
   device.handle = (r) => orig(r.op === 'file_chunk' && ++n === 2 ? { ...r, data: r.data.slice(0, 100) + '@cfg {"id":9' } : r);
   await uploadCardFile(c, '/garbled.bin', bytes);
   assert.equal(n, 4); assert.deepEqual(device.card.get('/garbled.bin').bytes, bytes);
+  // Four characters lost: still base64, three bytes short. The CRC-32 catches it.
+  n = 0;
+  device.handle = (r) => orig(r.op === 'file_chunk' && ++n === 2 ? { ...r, data: r.data.slice(0, 400) + r.data.slice(404) } : r);
+  await uploadCardFile(c, '/short.bin', bytes);
+  assert.equal(n, 4); assert.deepEqual(device.card.get('/short.bin').bytes, bytes);
+  assert.equal(crc32Hex(te.encode('123456789')), 'cbf43926');
 });
 
 test('files: the board let go of the upload (it went quiet): the page begins again and goes on', async () => {
