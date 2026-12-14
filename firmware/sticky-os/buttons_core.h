@@ -34,6 +34,13 @@ struct BtnRef {
 };
 bool operator==(const BtnRef &a, const BtnRef &b);
 
+// A chip on Settings > Buttons' chooser card (buttons.ino): an action (or an app), Apps, No tile.
+enum PickKind : uint8_t { PI_ACTION, PI_APPS, PI_NONE };
+struct PickItem {
+  PickKind kind;
+  BtnRef ref;
+};
+
 // The defaults (config.cpp's table has the same text).
 static const char *const BTN_DEF_HOLD_OK = "menu";
 static const char *const BTN_DEF_MENU = "off,sleep,voice,home";
@@ -64,6 +71,14 @@ bool btnResolveAction(const char *v, const char *def, BtnAvail avail, void *ctx,
 // Turn off goes first if it's missing; at most BTN_MENU_MAX. Returns how many,
 // and sets *dropped to how many were left out or changed (for the log).
 int btnMenuResolve(const char *v, BtnAvail avail, void *ctx, BtnRef out[BTN_MENU_MAX], int *dropped = nullptr);
+
+// Settings > Buttons > OK menu: tile `slot` (0..n-1; n, while there's room, adds one) becomes
+// `ref`, or, ref null, goes (the ones after it move up). One already in another tile swaps
+// places with it (in a new tile: it moves to the end), so none is there twice. False, and
+// m and n as they were: a slot or ref that can't be ("menu"), or Turn off would be left out.
+bool btnMenuSet(BtnRef m[BTN_MENU_MAX], int &n, int slot, const BtnRef *ref);
+// The tiles as buttons.menu's value ("off,sleep,app:weather"), into buf.
+const char *btnMenuJoin(const BtnRef *m, int n, char *buf, size_t size);
 
 // For a while Settings > Hold OK was a number in the board's preferences
 // ("hold_ok": 0 menu, 1 turn off, 2 voice note): its buttons.hold_ok.

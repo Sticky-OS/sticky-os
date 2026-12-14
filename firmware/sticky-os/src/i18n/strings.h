@@ -428,6 +428,12 @@ S(S_OKM_VOICE_HINT, "Speak, OK to stop")
 S(S_OKM_HOME, "Home")
 S(S_OKM_HOME_HINT, "The home screen")
 S(S_OKM_KEYS, "UP / DOWN choose, OK selects, tap outside to close")  // 9pt, under the menu
+S(S_BTN_APPS, "Apps")  // Settings > Buttons chooser: the chip that opens the apps on Home, and their page's title, bold 12pt, ~200 px
+S(S_BTN_NO_TILE, "No tile")  // the chooser for one OK menu tile: take it away, bold 12pt, ~250 px
+S(S_BTN_ADD_TILE, "Add a tile")  // the OK menu card in edit mode: an empty tile, 12pt, ~130 px (portrait)
+S(S_BTN_TILE, "OK menu, tile %d")  // the chooser's title for one tile (1..4), bold 12pt, ~500 px
+S(S_BTN_TAP_TILE, "tap a tile to change it")  // the OK menu card in edit mode, top right, 9pt, ~220 px (portrait)
+S(S_BTN_SWAPS, "In tile %d now: choosing it swaps the two")  // footer when the ringed action is in another tile, 9pt
 S(S_OFF_HINT, "Off. Hold OK to turn on")  // the screen left when turned off, 12pt
 S(S_Q_POWER, "Power")  // quick settings tile: opens the OK menu
 S(S_Q_POWER_HINT, "Turn off or sleep")
