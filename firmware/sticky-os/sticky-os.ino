@@ -7157,6 +7157,10 @@ static void devCommands() {
       sleepingNow = true;
       render(true);
       sleepingNow = false;
+    } else if (line == "off preview") {  // the screen Turn off leaves (the logo, or the card's /poweroff.jpg), without turning off
+      drawOffScreen();
+    } else if (line == "okmenu") {  // the OK menu, as holding OK opens it (with the default setting)
+      okMenuShow();
     } else if (line == "demo on" || line == "demo off") {
       setDemo(line == "demo on");
     } else if (line.startsWith("lang ")) {  // lang <code>: Settings -> Language
@@ -7174,6 +7178,9 @@ static void devCommands() {
     } else if (line == "settings lock") {  // Settings, its Screen lock page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_LOCK);
+    } else if (line == "settings buttons") {  // Settings, its Buttons page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_BUTTONS);
     } else if (line == "settings refresh") {  // Settings, its Background refresh page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_REFRESH);
