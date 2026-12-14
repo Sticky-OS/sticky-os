@@ -99,6 +99,7 @@
 #include "bookfonts.h"
 #include "booklib.h"
 #include "bookpage.h"
+#include "buttons_core.h"
 #include "card.h"
 #include "config.h"
 #include "games.h"
@@ -286,7 +287,8 @@ enum Screen { SCREEN_HOME, SCREEN_APP, SCREEN_QUICK, SCREEN_WELCOME };
 // Background refresh has its own subpage and five pickers.
 enum SettingsPage {
   SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE,
-  SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY, SP_LOCK, SP_HOLD_OK
+  SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY, SP_LOCK,
+  SP_BUTTONS, SP_BTN_HOLD_OK, SP_BTN_MENU, SP_BTN_UPDOWN, SP_BTN_OFF_SCREEN  // Settings > Buttons and its pickers (buttons.ino)
 };
 
 // One row of a list screen (Settings, About). Long lists turn a page at a time.
@@ -296,6 +298,7 @@ struct ListRow {
   int kind, id, icon;  // icon: -1 none, 0.. a settings picture, 100 + n app n's icon
   String title, summary;
   bool on;
+  bool dim = false;  // drawn faint and can't be chosen (Settings > Buttons: an action that can't run here)
 };
 
 // The home screen's grid, worked out for the way the board is held.
@@ -308,16 +311,11 @@ enum Turn { TURN_AUTO, TURN_LANDSCAPE, TURN_LANDSCAPE_FLIPPED, TURN_PORTRAIT, TU
 static const char *const TURN_NAMES[] = {"Automatic", "Landscape", "Landscape, flipped", "Portrait", "Portrait, flipped"};  // the log's
 static const StrId TURN_LABELS[] = {S_TURN_AUTO, S_TURN_LANDSCAPE, S_TURN_LANDSCAPE_FLIPPED, S_TURN_PORTRAIT, S_TURN_PORTRAIT_FLIPPED};
 static const int SLEEP_MINUTES[] = {0, 5, 30};
-// What holding OK does (Settings > Hold OK). In Notes and the Recipes list it always records.
-enum HoldOk { HOLD_MENU, HOLD_OFF, HOLD_VOICE, HOLD_COUNT };
-static const StrId HOLD_LABELS[] = {S_HOLD_MENU, S_OKM_OFF, S_OKM_VOICE};
-static const StrId HOLD_HINTS[] = {S_HOLD_MENU_HINT, S_HOLD_OFF_HINT, S_HOLD_VOICE_HINT};
 struct Settings {
   int turn = TURN_AUTO;
   bool sound = false;       // as the board came: buzzer off
   bool fahrenheit = false;
   int sleepChoice = 1;      // index into SLEEP_MINUTES; on battery only. 5 minutes: Never ran the battery flat
-  int holdOk = HOLD_MENU;   // HoldOk
   uint32_t hidden = 0;      // apps left off the home screen, one bit each
   uint32_t gamesHidden = 0; // games left out of the Games folder, one bit each (GameId)
   uint32_t fullScreen = 0;  // apps shown full screen (a double tap in Photos or Quote), one bit each
@@ -552,6 +550,10 @@ static void drawVoiceCard();
 static bool okMenuOpen;
 static void drawOkMenu();
 static void okMenuShow();
+// What the buttons do (buttons.ino): buttons.* as it runs on this board (`log`: say it when a value can't).
+static BtnRef btnHoldOk(bool log = false);
+static BtnRef btnHoldUpDown(bool log = false);
+static int btnMenu(BtnRef out[BTN_MENU_MAX], bool log = false);
 RTC_DATA_ATTR static bool rtcOff;
 static bool sleepingNow;  // deepSleep(): the screen stays, with a moon (fullScreenOn(), drawBar())
 static bool fullScreenOn();
@@ -876,9 +878,11 @@ static void settingsLoad() {
     if (settings.sleepChoice == 0) settings.sleepChoice = 1, prefs.putInt("sleep", 1);
     prefs.putBool("sleep_def", true);
   }
-  // Until 1.18 holding OK always recorded a voice note: a board with an AI key keeps that.
-  settings.holdOk = prefs.isKey("hold_ok") ? constrain(prefs.getInt("hold_ok", HOLD_MENU), 0, HOLD_COUNT - 1)
-                                           : notesAiConfigured() ? HOLD_VOICE : HOLD_MENU;
+  // Settings > Hold OK was kept here for a while: once, it becomes buttons.hold_ok (buttons.ino).
+  if (prefs.isKey("hold_ok")) {
+    btnMigrate(prefs.getInt("hold_ok", 0));
+    prefs.remove("hold_ok");
+  }
   settings.hidden = prefs.getUInt("hidden", 0) & ~(1u << APP_SETTINGS);
   // Bus is for the UK, so it starts hidden, until a stop is set: the first
   // start after that shows it once (Settings can hide it again).
@@ -914,7 +918,6 @@ static void settingsSave() {
   prefs.putBool("sound", settings.sound);
   prefs.putBool("fahrenheit", settings.fahrenheit);
   prefs.putInt("sleep", settings.sleepChoice);
-  prefs.putInt("hold_ok", settings.holdOk);
   prefs.putUInt("hidden", settings.hidden);
   prefs.putUInt("ghidden", settings.gamesHidden);
   prefs.putUInt("full", settings.fullScreen);
@@ -2979,6 +2982,16 @@ static void radioMark(int right, int cy, bool on) {
   if (on) canvas->fillCircle(right - 14, cy, 7, INK);
 }
 
+// A switch or a circle that can't be used: drawn, then every other pixel taken out, so it looks grey.
+static void faintMark(int right, int cy, bool isSwitch, bool on) {
+  int w = isSwitch ? 56 : 28;
+  if (isSwitch) switchMark(right, cy, on);
+  else radioMark(right, cy, on);
+  for (int y = cy - 15; y <= cy + 15; y++)
+    for (int x = right - w; x <= right; x++)
+      if ((x + y) & 1) canvas->drawPixel(x, y, PAPER);
+}
+
 static void chevron(int right, int cy) {
   thickLine(right - 12, cy - 9, right - 3, cy, 3);
   thickLine(right - 3, cy, right - 12, cy + 9, 3);
@@ -3052,7 +3065,7 @@ static void drawList(const std::vector<ListRow> &rows) {
       else if (r.icon >= ICON_SIGNAL) signalIcon(LIST_LEFT + 22, cy, (r.icon - ICON_SIGNAL) / 2, (r.icon - ICON_SIGNAL) & 1);
       else if (r.icon >= 100) appIcon(r.icon - 100, LIST_LEFT + 22, cy, 34);
       else if (r.icon >= 0) settingsIcon(r.icon, LIST_LEFT + 22, cy);
-      const GFXfont *titleFont = info ? &FreeSans12pt7b : &FreeSansBold12pt7b;
+      const GFXfont *titleFont = info || r.dim ? &FreeSans12pt7b : &FreeSansBold12pt7b;  // faint: not bold
       int titleY = r.summary.length() ? y + 30 : cy + 8;  // alone, the title sits level with its switch or circle
       text(x, titleY, titleFont, fitted(titleFont, r.title, listTextW(r)).c_str());
       int ly = r.title.length() ? y + 30 + LIST_LINE - 2 : y + 30;
@@ -3061,7 +3074,8 @@ static void drawList(const std::vector<ListRow> &rows) {
           text(x, ly, info ? &FreeSansBold12pt7b : &FreeSans12pt7b, line.c_str());
           ly += LIST_LINE;
         }
-      if (r.kind == ROW_SWITCH) switchMark(right, cy, r.on);
+      if (r.dim && (r.kind == ROW_SWITCH || r.kind == ROW_RADIO)) faintMark(right, cy, r.kind == ROW_SWITCH, r.on);
+      else if (r.kind == ROW_SWITCH) switchMark(right, cy, r.on);
       else if (r.kind == ROW_RADIO) radioMark(right, cy, r.on);
       else if (r.kind == ROW_LINK) chevron(right, cy);
       bool nextIsHeader = i + 1 < last && rows[i + 1].kind == ROW_HEADER;
@@ -3198,10 +3212,12 @@ static std::vector<ListRow> settingsRows() {
         add(ROW_RADIO, i, -1, v, i ? T(S_SET_SLEEP_HINT) : "", settings.sleepChoice == i);
       }
       return rows;
-    case SP_HOLD_OK:
-      add(ROW_BACK, -1, -1, T(S_SET_HOLD_OK), "");
-      for (int i = 0; i < HOLD_COUNT; i++) add(ROW_RADIO, i, -1, T(HOLD_LABELS[i]), T(HOLD_HINTS[i]), settings.holdOk == i);
-      add(ROW_INFO, -1, -1, "", T(S_HOLD_OK_NOTE));
+    case SP_BUTTONS:
+    case SP_BTN_HOLD_OK:
+    case SP_BTN_MENU:
+    case SP_BTN_UPDOWN:
+    case SP_BTN_OFF_SCREEN:
+      btnSettingsRows(rows);
       return rows;
     case SP_LOCK:
       add(ROW_BACK, -1, -1, T(S_SET_LOCK), "");
@@ -3421,7 +3437,7 @@ static std::vector<ListRow> settingsRows() {
   if (SLEEP_MINUTES[settings.sleepChoice]) snprintf(v, sizeof v, T(S_SLEEP_AFTER), SLEEP_MINUTES[settings.sleepChoice]);
   else utf8Copy(v, T(S_NEVER), sizeof v);
   add(ROW_LINK, SP_SLEEP, SI_SLEEP, T(S_SET_SLEEP), v);
-  add(ROW_LINK, SP_HOLD_OK, SI_POWER, T(S_SET_HOLD_OK), T(HOLD_LABELS[settings.holdOk]));
+  add(ROW_LINK, SP_BUTTONS, SI_POWER, T(S_SET_BUTTONS), TF(S_BTN_SUMMARY, btnName(btnHoldOk()).c_str()));
   add(ROW_LINK, SP_REFRESH, SI_CHECK, T(S_SET_REFRESH), refreshSummary(loadRefreshConfig()));
   add(ROW_LINK, SP_LOCK, SI_LOCK, T(S_SET_LOCK), lockSummary());
   add(ROW_HEADER, -1, -1, T(S_SET_APPS), "");
@@ -3457,7 +3473,7 @@ static void settingsOpenPage(int page) {
   settingsPage = page;
   listPage = 0;
   if (page == SP_LANGUAGE || page == SP_REFRESH_START || page == SP_REFRESH_END || page == SP_REFRESH_FREQ ||
-      page == SP_REFRESH_BATTERY) {  // open on the page with the chosen value
+      page == SP_REFRESH_BATTERY || page == SP_BTN_HOLD_OK || page == SP_BTN_UPDOWN) {  // open on the page with the chosen value
     std::vector<ListRow> rows = settingsRows();
     std::vector<int> starts = listPages(rows);
     for (size_t i = 0; i < rows.size(); i++)
@@ -3469,8 +3485,9 @@ static void settingsOpenPage(int page) {
   render(false);
 }
 
-// Back one page: WiFi and Background refresh pickers go back to their page, the rest to the main list.
+// Back one page: WiFi, Background refresh and Buttons pickers go back to their page, the rest to the main list.
 static void settingsBack() {
+  if (settingsPage != SP_BUTTONS && btnSettingsPage(settingsPage)) return settingsOpenPage(SP_BUTTONS);
   if (settingsPage == SP_WIFI_SCAN || settingsPage == SP_WIFI_NET) return settingsOpenPage(SP_WIFI);
   if (settingsPage == SP_REFRESH_FREQ || settingsPage == SP_REFRESH_START || settingsPage == SP_REFRESH_END ||
       settingsPage == SP_REFRESH_TARGET || settingsPage == SP_REFRESH_BATTERY)
@@ -3564,6 +3581,7 @@ static void settingsTap(int y) {
   if (i < 0) return;
   ListRow r = listShown[i];
   bool changed = true;
+  if ((r.kind == ROW_RADIO || r.kind == ROW_SWITCH) && btnSettingsPage(settingsPage)) return btnSettingsTap(r);
   switch (r.kind) {
     case ROW_BACK: return settingsBack();
     case ROW_HEADER: return;
@@ -3602,7 +3620,6 @@ static void settingsTap(int y) {
       if (settingsPage == SP_ROTATION) settings.turn = r.id;
       else if (settingsPage == SP_TEMPERATURE) settings.fahrenheit = r.id == 1;
       else if (settingsPage == SP_SLEEP) settings.sleepChoice = r.id;
-      else if (settingsPage == SP_HOLD_OK) settings.holdOk = r.id;
       settingsSave();
       setRotation(wantedRotation());
       Serial.printf("settings: rotation %s, fahrenheit %d, sleep %d min\n", TURN_NAMES[settings.turn], settings.fahrenheit,
@@ -6350,18 +6367,12 @@ static int shownApp(int from, int step) {
 // open, the next or previous item; else the next or previous app.
 // ---------------------------------------------------------------- the OK menu and Turn off
 
-enum OkItem { OKM_OFF, OKM_SLEEP, OKM_VOICE, OKM_HOME, OKM_CLEAN, OKM_CANCEL };
-static const int OKM_COUNT = 5;                // four tiles, then Cancel
 static const uint32_t OKM_IDLE_MS = 10000;     // nothing done in the menu this long: it closes
 static const uint32_t OFF_WAKE_MS = 1700;      // turned off: OK held this long after the start (about 2 s in all)
-static int okMenuSel;                          // the ringed one, 0..OKM_COUNT - 1: UP / DOWN move it, OK chooses
+static BtnRef okMenuTiles[BTN_MENU_MAX];       // buttons.menu as it runs here (buttons.ino), when the menu opened
+static int okMenuN;                            // how many: 1..4, then Cancel
+static int okMenuSel;                          // the ringed one, 0..okMenuN (Cancel): UP / DOWN move it, OK chooses
 static uint32_t okMenuAt;                      // millis() of the last thing done in the menu
-
-// Voice note's tile with an AI key, Clean screen's without.
-static int okMenuItem(int i) {
-  static const int withAi[] = {OKM_OFF, OKM_SLEEP, OKM_VOICE, OKM_HOME}, without[] = {OKM_OFF, OKM_SLEEP, OKM_CLEAN, OKM_HOME};
-  return i >= 4 ? OKM_CANCEL : (notesAiConfigured() ? withAi : without)[i];
-}
 
 static void okMenuCard(int &cx, int &cy, int &cw, int &ch) {
   int tw = TALL ? 206 : 250, th = 96, gap = TALL ? 14 : 22, pad = TALL ? 18 : 26;
@@ -6373,13 +6384,11 @@ static void okMenuBox(int i, int &x, int &y, int &w, int &h) {
   int cx, cy, cw, ch;
   okMenuCard(cx, cy, cw, ch);
   int tw = TALL ? 206 : 250, th = 96, gap = TALL ? 14 : 22, pad = TALL ? 18 : 26;
-  if (i < 4) x = cx + pad + (i % 2) * (tw + gap), y = cy + 64 + (i / 2) * (th + gap), w = tw, h = th;
+  if (i < okMenuN) x = cx + pad + (i % 2) * (tw + gap), y = cy + 64 + (i / 2) * (th + gap), w = tw, h = th;
   else w = 170, h = 44, x = cx + (cw - w) / 2, y = cy + ch - 84;
 }
 
 static void drawOkMenu() {
-  static const StrId TITLES[] = {S_OKM_OFF, S_OKM_SLEEP, S_OKM_VOICE, S_OKM_HOME, S_Q_CLEAN};
-  static const StrId HINTS[] = {S_OKM_OFF_HINT, S_OKM_SLEEP_HINT, S_OKM_VOICE_HINT, S_OKM_HOME_HINT, S_Q_FULL_REFRESH};
   int cx, cy, cw, ch;
   okMenuCard(cx, cy, cw, ch);
   canvas->fillRoundRect(cx + 6, cy + 6, cw, ch, 22, INK);  // a shadow: the card is on top
@@ -6387,25 +6396,37 @@ static void drawOkMenu() {
   for (int k = 0; k < 3; k++) canvas->drawRoundRect(cx + k, cy + k, cw - 2 * k, ch - 2 * k, 22 - k, INK);
   canvas->setTextColor(INK);
   text(cx + (TALL ? 18 : 26), cy + 44, &FreeSansBold12pt7b, T(S_OKM_TITLE));
-  for (int i = 0; i < OKM_COUNT; i++) {
-    int x, y, w, h, item = okMenuItem(i), r = item == OKM_CANCEL ? 22 : 18;
+  for (int i = 0; i <= okMenuN; i++) {
+    bool cancel = i == okMenuN;
+    int x, y, w, h, r = cancel ? 22 : 18;
     okMenuBox(i, x, y, w, h);
     if (i == okMenuSel)  // the ring, as on the home screen
       for (int k = 0; k < 5; k++) canvas->drawRoundRect(x - 7 + k, y - 7 + k, w + 14 - 2 * k, h + 14 - 2 * k, r + 6 - k, INK);
     canvas->drawRoundRect(x, y, w, h, r, INK);
     canvas->drawRoundRect(x + 1, y + 1, w - 2, h - 2, r - 1, INK);
-    if (item == OKM_CANCEL) {
+    if (cancel) {
       textCentre(x + w / 2, y + 29, &FreeSansBold12pt7b, T(S_KB_CANCEL));
       continue;
     }
+    const BtnRef &t = okMenuTiles[i];
     int ix = x + 32, iy = y + h / 2 - 6;
-    if (item == OKM_OFF) powerGlyph(ix, iy, 13, 3);
-    else if (item == OKM_SLEEP) settingsIcon(SI_SLEEP, ix, iy);
-    else if (item == OKM_VOICE) micGlyph(ix, iy + 4, INK);
-    else if (item == OKM_HOME) houseIcon(ix - 11, iy - 10);
-    else settingsIcon(SI_CHECK, ix, iy);
-    text(x + 60, y + h / 2 - 6, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, T(TITLES[item]), w - 70).c_str());
-    text(x + 60, y + h / 2 + 24, &FreeSans9pt7b, fitted(&FreeSans9pt7b, T(HINTS[item]), w - 70).c_str());
+    switch (t.kind) {
+      case BTN_OFF: powerGlyph(ix, iy, 13, 3); break;
+      case BTN_SLEEP: settingsIcon(SI_SLEEP, ix, iy); break;
+      case BTN_VOICE: micGlyph(ix, iy + 4, INK); break;
+      case BTN_HOME: houseIcon(ix - 11, iy - 10); break;
+      case BTN_REFRESH: settingsIcon(SI_UPDATE, ix, iy); break;
+      case BTN_QUICK: settingsIcon(SI_APPS, ix, iy); break;
+      case BTN_LOCK: settingsIcon(SI_LOCK, ix, iy); break;
+      case BTN_APP: {
+        int a = appById(t.app);
+        if (a >= 0) appIcon(a, ix, iy, 34);
+        break;
+      }
+      default: settingsIcon(SI_CHECK, ix, iy); break;  // Clean screen
+    }
+    text(x + 60, y + h / 2 - 6, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, btnName(t), w - 70).c_str());
+    text(x + 60, y + h / 2 + 24, &FreeSans9pt7b, fitted(&FreeSans9pt7b, btnHint(t), w - 70).c_str());
   }
   textCentre(cx + cw / 2, cy + ch - 14, &FreeSans9pt7b, fitted(&FreeSans9pt7b, T(S_OKM_KEYS), cw - 24).c_str());
 }
@@ -6414,6 +6435,7 @@ static void okMenuShow() {
   if (setupMode) return;
   if (screen == SCREEN_QUICK) screen = quickFrom;
   if (screen == SCREEN_WELCOME) screen = SCREEN_HOME;
+  okMenuN = btnMenu(okMenuTiles, true);
   okMenuOpen = true;
   okMenuSel = 0;
   okMenuAt = millis();
@@ -6452,34 +6474,28 @@ static void drawOffScreen() {
   show(true);
 }
 
+// buttons.off_screen "screen": the screen stays as it was (drawn once more without the
+// menu, with the moon that says it isn't updating) instead of the logo or poweroff.jpg.
 static void turnOff() {
   if (timerKeepsAwake()) return;
   okMenuOpen = false;
-  Serial.println("power: turning off");
-  drawOffScreen();
+  bool keep = cfg::str("buttons.off_screen") == "screen";
+  Serial.printf("power: turning off%s\n", keep ? ", the screen as it was" : "");
   rtcOff = true;
+  if (keep) return deepSleep(true, true);
+  drawOffScreen();
   deepSleep(false, true);
 }
 
 static void okMenuChoose(int i) {
-  int item = okMenuItem(i);
   okMenuOpen = false;
-  Serial.printf("OK menu: item %d\n", item);
-  switch (item) {
-    case OKM_OFF: return turnOff();
-    case OKM_SLEEP:
-      if (!timerKeepsAwake()) deepSleep();
-      return;
-    case OKM_VOICE: return voiceNote(true, true);
-    case OKM_HOME: return goHome();
-    case OKM_CLEAN: return render(true);
-    default: return render(false);
-  }
+  if (i >= 0 && i < okMenuN) return btnRun(okMenuTiles[i], BTN_FROM_MENU);
+  render(false);  // Cancel
 }
 
 static void okMenuTap(int x, int y) {
   okMenuAt = millis();
-  for (int i = 0; i < OKM_COUNT; i++) {
+  for (int i = 0; i <= okMenuN; i++) {
     int bx, by, w, h;
     okMenuBox(i, bx, by, w, h);
     if (x >= bx && x < bx + w && y >= by && y < by + h) return okMenuChoose(i);
@@ -6492,7 +6508,8 @@ static void okMenuTap(int x, int y) {
 static void moveBy(int move) {
   if (setupMode) return;
   if (okMenuOpen) {
-    okMenuSel = ((okMenuSel + move) % OKM_COUNT + OKM_COUNT) % OKM_COUNT;
+    int n = okMenuN + 1;  // the tiles and Cancel
+    okMenuSel = ((okMenuSel + move) % n + n) % n;
     okMenuAt = millis();
     return render(false);
   }
@@ -7656,16 +7673,15 @@ void loop() {
     if (!bothWas) bothDownAt = millis();
     bothWas = true;
     if (millis() - bothDownAt > 2000 && !setupMode && !lockedNow && !lockPadUp) {
-      if (timerKeepsAwake()) {
-        while (digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);  // let go: not a Home press too
-        noInterrupts();
-        upPresses = downPresses = 0;
-        interrupts();
-        bothWas = false;
-      } else {
-        beep(1300, 120);
-        deepSleep();
-      }
+      // buttons.hold_updown, once both are let go (so that isn't a Home press too). Sleep and Turn off
+      // wait for the Timer (timerKeepsAwake()) and a note on the network (btnRun()).
+      beep(1300, 120);
+      while (digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);
+      noInterrupts();
+      upPresses = downPresses = 0;
+      interrupts();
+      bothWas = false;
+      btnRun(btnHoldUpDown(true), BTN_FROM_UPDOWN);
     }
   } else if (!up && !down) {
     noInterrupts();
@@ -7684,7 +7700,11 @@ void loop() {
     if (move) { beep(2600, 30); if (!lockStops()) moveBy(move); }
   }
 
-  // OK: held OK_HOLD_MS is a voice note (until it's let go); a short press is the app's action.
+  // OK: held OK_HOLD_MS is buttons.hold_ok (a voice note records until it's let go); a short press is the app's action.
+  // Down already on the first pass (held through a start, a turn-on or a quiet wake made a real one): not a hold, nor a press.
+  static bool firstPass = true;
+  if (firstPass && ok) okWas = okHeld = true, Serial.println("buttons: OK down at the start, not taken as held");
+  firstPass = false;
   if (ok && !okWas) { okDownAt = millis(); okHeld = false; }
   if (ok && !okHeld && millis() - okDownAt > OK_HOLD_MS && !setupMode) {
     okHeld = true;
@@ -7692,9 +7712,8 @@ void loop() {
     if (lockStops()) {}  // locked: nothing but the PIN pad
     else if (okMenuOpen) {}  // in the menu OK chooses, when it's let go
     else if (screen == SCREEN_APP && app == APP_RECIPES && recipeMode == RM_LIST) recipeVoice(false);  // hold OK and say a dish
-    else if ((screen == SCREEN_APP && app == APP_NOTES) || settings.holdOk == HOLD_VOICE) voiceNote();
-    else if (settings.holdOk == HOLD_OFF) turnOff();
-    else okMenuShow();
+    else if (screen == SCREEN_APP && app == APP_NOTES) voiceNote();  // in Notes holding OK always records
+    else btnRun(btnHoldOk(true), BTN_FROM_HOLD_OK);
     okPresses = 0;
     ok = digitalRead(PIN_BTN_OK) == LOW;
   }

@@ -121,6 +121,14 @@ then 1, 2, 4 and every 5 minutes.
 | `refresh.start_hour`, `refresh.end_hour` | Active window for background refresh (`0` to `23`, local time). Quiet hours outside `[start_hour, end_hour)` are skipped; equal values mean 24/7 with no quiet hours, and `start_hour > end_hour` wraps overnight. In `daily` mode, `start_hour` is the wake hour | `7`, `22` |
 | `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar) | `weather` |
 | `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
+| `buttons.hold_ok` | What holding OK does: one action, `menu` (the OK menu), `off`, `sleep`, `voice`, `refresh`, `clean`, `home`, `quick` (quick settings), `lock`, or `app:<id>` (a built-in app's id, such as `app:weather`, or an installed app's package id). In Notes and the Recipes list holding OK always records. Never set, a board with `openai.api_key` records (`voice`). Also in Settings → Buttons | `menu` |
+| `buttons.menu` | The OK menu's tiles: up to 4 actions, comma-separated, none twice, not `menu`. `off` goes first when it's missing; `voice` is `clean` on a board that can't record. Also in Settings → Buttons | `off,sleep,voice,home` |
+| `buttons.hold_updown` | What holding UP and DOWN for 2 seconds does: one action, as `buttons.hold_ok`. Also in Settings → Buttons | `sleep` |
+| `buttons.off_screen` | What Turn off leaves on the screen: `logo` (the logo, or `poweroff.jpg` from the card) or `screen` (the screen as it was) | `logo` |
+
+An action that can't run on the board (an app that isn't on Home, `voice`
+without an OpenAI key, `lock` without the screen lock) gives the key's
+default; the board's log says so.
 
 The board's own preferences (rotation, sound, temperature unit, sleep,
 the screen lock, hidden apps and games) stay in the board's Settings. *Erase settings* in the setup app
@@ -415,22 +423,43 @@ Controls inside an app:
   update installs or a voice note is being sorted. Boards updated from 1.16
   or earlier that were on *Never* move to 5 minutes once; choose *Never*
   again to keep it awake.
-- **Hold OK: the OK menu.** A card over the screen with *Turn off*, *Sleep*,
-  *Voice note* (*Clean screen* without an OpenAI key), *Home* and *Cancel*.
-  UP / DOWN move the ring, OK chooses; a tap chooses too, a tap outside the
-  card or 10 seconds left alone closes it. *Power* in quick settings opens it
-  as well. Settings → Hold OK chooses what holding OK does: *Menu* (the
-  default), *Turn off* straight away, or *Voice note* as before 1.18 (boards
-  updated with an OpenAI key set keep that). In Notes and the Recipes list,
-  holding OK always records.
+- **Hold OK: the OK menu.** A card over the screen with up to four tiles
+  (*Turn off*, *Sleep*, *Voice note* and *Home* to start with; *Clean screen*
+  instead of *Voice note* without an OpenAI key) and *Cancel*. UP / DOWN move
+  the ring, OK chooses; a tap chooses too, a tap outside the card or 10
+  seconds left alone closes it. *Power* in quick settings opens it as well.
+- **Settings → Buttons** chooses what the buttons do:
+  - *Hold OK*: the OK menu (the default), or any one action straight away.
+    Boards with an OpenAI key that never chose keep *Voice note*, as before
+    1.18; a choice made in the earlier Settings → Hold OK carries over. In Notes
+    and the Recipes list, holding OK always records.
+  - *OK menu*: its tiles, up to four. *Turn off* is always one of them.
+  - *Hold UP + DOWN*: *Sleep* (the default) or any other action. Not while
+    the board is locked.
+  - *Screen when off*: the logo (or `poweroff.jpg`, below), or the screen as
+    it was.
+
+  The actions: *OK menu*, *Turn off*, *Sleep*, *Voice note*, *Refresh* (what
+  OK does in Weather, Calendar, Claude and Bus: fetch now and a full
+  redraw; on Home, the weather and the calendar; elsewhere a full redraw),
+  *Clean screen*, *Home*, *Quick settings*, *Lock now*, and opening any app
+  that is on the home screen. One that can't run on this board is grey, with
+  the reason: *Voice note* needs an OpenAI key and Notes on Home, *Lock now*
+  the screen lock, an app being on Home. If a chosen action stops being
+  possible (the app hidden, the key removed), the button does its default
+  instead, and a menu tile is left out (*Voice note* becomes *Clean screen*).
+  Sleep and Turn off wait while a voice note is still being sorted. The same
+  four settings are the `buttons.*` keys below, for the setup app.
 - **Turn off:** the screen shows `poweroff.jpg` from the top of the microSD
   card if there is one (a baseline JPEG, filling the screen like a
   full-screen photo; 800 x 480, or 480 x 800 for a board held upright), or
-  the Sticky OS logo and *Off. Hold OK to turn on*. Turned off, the board
+  the Sticky OS logo and *Off. Hold OK to turn on* (with *Screen when off*
+  set to *As it was*, the screen stays as it was, with the moon). Turned off, the board
   doesn't refresh and UP and DOWN don't wake it: hold OK about 2 seconds
   (a tick says it's starting), and it comes back where it was. A shorter
   press lets it sleep on, the screen untouched. Not while the Timer runs.
-- **Hold UP and DOWN for 2 seconds:** deep sleep. Any button wakes it. The screen
+- **Hold UP and DOWN for 2 seconds:** deep sleep (unless Settings → Buttons
+  says otherwise; it acts once both are let go). Any button wakes it. The screen
   stays as it was (a quote, a photo, your list), with a small moon in the
   status bar, or in the top corner in full screen, to say the board is asleep
   and the screen isn't updating. The last forecast and located town stay in

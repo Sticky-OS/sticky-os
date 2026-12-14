@@ -4,6 +4,7 @@
 #include "config.h"
 #include "provjson.h"
 #include "qr.h"
+#include "buttons_core.h"
 
 void logf(const char *fmt, ...);
 
@@ -98,6 +99,12 @@ static String keysJson() {
       for (int j = 0; j < REFRESH_TARGET_COUNT; j++) s += String(j ? "," : "") + "\"" + REFRESH_TARGETS[j] + "\"";
       s += "]";
     }
+    if (k.check == CHK_BTN_OFFSCR) {
+      s += ",\"options\":[";
+      for (int j = 0; j < BTN_OFF_SCREEN_COUNT; j++) s += String(j ? "," : "") + "\"" + BTN_OFF_SCREENS[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_BTN_MENU) s += String(",\"max_items\":") + BTN_MENU_MAX;
     if (k.check == CHK_QRAUTH) {
       s += ",\"options\":[";
       for (int j = 0; j < QR_AUTH_COUNT; j++) s += String(j ? "," : "") + "\"" + QR_AUTH_CODES[j] + "\"";
