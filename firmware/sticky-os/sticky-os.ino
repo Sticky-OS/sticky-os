@@ -101,6 +101,7 @@
 #include "bookpage.h"
 #include "buttons_core.h"
 #include "card.h"
+#include "cardfiles.h"
 #include "config.h"
 #include "games.h"
 #include "tutor7_core.h"
@@ -7774,6 +7775,7 @@ void loop() {
   // The board's photos changed (the setup app sent or deleted one): show the
   // new one if Photos is on screen, once the upload is over.
   photoStoreTick();
+  filesTick();
   static uint32_t photoGenSeen;
   if (photoStoreGen() != photoGenSeen && !photoStoreBusy()) {
     photoGenSeen = photoStoreGen();
