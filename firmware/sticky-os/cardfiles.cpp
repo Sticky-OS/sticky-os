@@ -156,7 +156,7 @@ static std::string full(const std::string &root, const std::string &p) { return 
 
 // 0 nothing there, 1 a file, 2 a folder
 static int kind(const std::string &f, struct stat *st = nullptr) {
-  struct stat s;
+  struct stat s = {};
   if (::stat(f.c_str(), &s) != 0) return 0;
   if (st) *st = s;
   return S_ISDIR(s.st_mode) ? 2 : 1;
@@ -209,7 +209,7 @@ bool list(const std::string &root, const std::string &p, int offset, int max, st
   if (offset < 0) offset = 0;
   for (int i = offset; i < total && i < offset + max; i++) {
     Entry &en = all[i];
-    struct stat st;
+    struct stat st = {};
     if (kind(dirPath + "/" + en.name, &st)) {
       en.size = en.dir ? 0 : (uint64_t)st.st_size;
       en.mtime = (int64_t)st.st_mtime;
@@ -220,7 +220,7 @@ bool list(const std::string &root, const std::string &p, int offset, int max, st
 }
 
 bool info(const std::string &root, const std::string &p, Entry &e, bool &exists, std::string &why) {
-  struct stat st;
+  struct stat st = {};
   int k = kind(full(root, p), &st);
   exists = k != 0;
   e = Entry();
@@ -238,7 +238,7 @@ bool info(const std::string &root, const std::string &p, Entry &e, bool &exists,
 bool readAt(const std::string &root, const std::string &p, long offset, int len, uint8_t *buf, int &n, uint64_t &size,
             std::string &why) {
   n = 0;
-  struct stat st;
+  struct stat st = {};
   int k = kind(full(root, p), &st);
   if (k == 0) return why = "No such file on the card.", false;
   if (k == 2) return why = "That's a folder.", false;
@@ -406,7 +406,7 @@ bool Upload::begin(const std::string &root, const std::string &p, long size, con
 
   Record rec;
   bool had = readRecord(root, rec);
-  struct stat st;
+  struct stat st = {};
   long have = kind(part, &st) == 1 ? (long)st.st_size : -1;
   hash_.start();
   if (had && rec.path == p && rec.size == size && rec.sha == want64 && have >= 0 && have <= size && resume(part, have, why)) {
