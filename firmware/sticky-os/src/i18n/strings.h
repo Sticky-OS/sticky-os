@@ -390,8 +390,6 @@ S(S_Q_WIFI, "WiFi")
 S(S_Q_TAP_CONNECT, "Tap to connect")
 S(S_Q_CLEAN, "Clean screen")
 S(S_Q_FULL_REFRESH, "Full refresh")
-S(S_Q_SLEEP, "Sleep now")
-S(S_Q_OK_WAKES, "OK wakes it")
 S(S_Q_ALL_SETTINGS, "All settings")
 S(S_Q_OPEN_SETTINGS, "Open Settings")
 S(S_Q_CLOSE, "Swipe up, or press OK, to close")
@@ -401,6 +399,28 @@ S(S_TIMER_STOP, "Stop")
 S(S_TIMER_HOUR, "1 hour")
 S(S_TIMER_RINGS, "Rings at %H:%M")  // a time format
 S(S_TIMER_RUNNING, "Running")
+S(S_SET_HOLD_OK, "Hold OK")  // Settings row and page title: what holding the OK button does
+S(S_HOLD_MENU, "Menu")  // Hold OK choice: opens the OK menu
+S(S_HOLD_MENU_HINT, "Turn off, sleep, voice note, home")
+S(S_HOLD_OFF_HINT, "Turns off; hold OK again to turn on")
+S(S_HOLD_VOICE_HINT, "Records while held, as before")
+S(S_HOLD_OK_NOTE, "In Notes and Recipes, holding OK always records.")
+S(S_OKM_TITLE, "OK menu")  // the card that holding OK opens, bold 12pt
+S(S_OKM_OFF, "Turn off")  // menu tile, bold 12pt, about 150 px
+S(S_OKM_OFF_HINT, "Hold OK to turn on")  // under it, 9pt, about 150 px
+S(S_OKM_SLEEP, "Sleep")
+S(S_OKM_SLEEP_HINT, "Any button wakes it")
+S(S_OKM_VOICE, "Voice note")
+S(S_OKM_VOICE_HINT, "Speak, OK to stop")
+S(S_OKM_HOME, "Home")
+S(S_OKM_HOME_HINT, "The home screen")
+S(S_OKM_KEYS, "UP / DOWN choose, OK selects, tap outside to close")  // 9pt, under the menu
+S(S_OFF_HINT, "Off. Hold OK to turn on")  // the screen left when turned off, 12pt
+S(S_Q_POWER, "Power")  // quick settings tile: opens the OK menu
+S(S_Q_POWER_HINT, "Turn off or sleep")
+S(S_LISTEN_HINT_PRESS, "Speak now|tap or press OK to stop")  // the Listening card: two short parts
+S(S_NOTE_LISTEN_PRESS, "Listening... tap or press OK when you're done.")
+S(S_TIMER_NO_SLEEP, "Stop the timer to sleep")  // UP + DOWN or Sleep now while the timer runs
 S(S_TIMER_TAP, "Tap a length to start")
 S(S_TIMER_STOPPED, "Stopped")
 S(S_TIMER_UP_AT, "Time's up (%H:%M)")  // a time format
