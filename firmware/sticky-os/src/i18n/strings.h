@@ -401,6 +401,7 @@ S(S_TIMER_STOP, "Stop")
 S(S_TIMER_HOUR, "1 hour")
 S(S_TIMER_RINGS, "Rings at %H:%M")  // a time format
 S(S_TIMER_RUNNING, "Running")
+S(S_TIMER_NO_SLEEP, "Stop the timer to sleep")  // UP + DOWN or Sleep now while the timer runs
 S(S_TIMER_TAP, "Tap a length to start")
 S(S_TIMER_STOPPED, "Stopped")
 S(S_TIMER_UP_AT, "Time's up (%H:%M)")  // a time format

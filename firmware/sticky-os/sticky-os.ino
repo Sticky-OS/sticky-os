@@ -394,6 +394,7 @@ static uint32_t timerRingsAt;           // millis() when the running timer rings
 static bool timerRunning;
 static int timerMinutes = 5;        // the length last chosen
 static String timerSay;             // "Time's up at 14:32", or empty
+static uint32_t timerNoSleepAt;      // millis() when a sleep was refused for the running timer (timerKeepsAwake())
 static int quickFrom = SCREEN_HOME;
 static bool demoMode;               // screenshots: made-up events, notes, town and network (serial "demo on")  // where the quick settings go back to
 static int settingsPage;             // Settings' main list, or one of its option pages
@@ -4195,7 +4196,11 @@ static void quickTap(int x, int y) {
         break;
       case Q_WIFI: reconnectAsk = true; break;
       case Q_CLEAN: render(true); return;
-      case Q_SLEEP: screen = quickFrom; deepSleep(); return;
+      case Q_SLEEP:
+        if (timerKeepsAwake()) return;
+        screen = quickFrom;
+        deepSleep();
+        return;
       case Q_SETTINGS:
         settingsPage = SP_MAIN, listPage = 0;
         openApp(APP_SETTINGS);
@@ -4249,7 +4254,8 @@ static void drawTimer() {
     }
   }
   char line[64];
-  if (timerRunning) {
+  if (timerRunning && timerNoSleepAt && millis() - timerNoSleepAt < 8000) utf8Copy(line, T(S_TIMER_NO_SLEEP), sizeof line);
+  else if (timerRunning) {
     time_t end = time(nullptr) + left;
     tStrftime(line, sizeof line, T(timeKnown() ? S_TIMER_RINGS : S_TIMER_RUNNING), localtime(&end));
   } else if (timerSay.length()) utf8Copy(line, timerSay.c_str(), sizeof line);
@@ -4269,6 +4275,19 @@ static void drawTimer() {
     textCentre(bx + w / 2, by + h / 2 + 9, &FreeSansBold12pt7b, timerButtonLabel(i));
     canvas->setTextColor(INK);
   }
+}
+
+// The Timer counts in millis(), which a sleep loses: while it runs the board
+// stays awake (the battery's sleep timer already waits for it). Asked to sleep
+// anyway (UP + DOWN held, Sleep now), it shows the Timer and says why.
+static bool timerKeepsAwake() {
+  if (!timerRunning) return false;
+  Serial.println("power: no sleep, the timer is running");
+  beep(1300, 60);
+  timerNoSleepAt = millis();
+  screen = SCREEN_APP, app = APP_TIMER;
+  render(false);
+  return true;
 }
 
 static void timerTap(int x, int y) {
@@ -7415,7 +7434,18 @@ void loop() {
   if (up && down) {
     if (!bothWas) bothDownAt = millis();
     bothWas = true;
-    if (millis() - bothDownAt > 2000 && !setupMode && !lockedNow && !lockPadUp) { beep(1300, 120); deepSleep(); }
+    if (millis() - bothDownAt > 2000 && !setupMode && !lockedNow && !lockPadUp) {
+      if (timerKeepsAwake()) {
+        while (digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);  // let go: not a Home press too
+        noInterrupts();
+        upPresses = downPresses = 0;
+        interrupts();
+        bothWas = false;
+      } else {
+        beep(1300, 120);
+        deepSleep();
+      }
+    }
   } else if (!up && !down) {
     noInterrupts();
     int move = bothWas ? 0 : downPresses - upPresses;

@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 година"},
 {S_TIMER_RINGS, "Задзвонить о %H:%M"},
 {S_TIMER_RUNNING, "Іде"},
+{S_TIMER_NO_SLEEP, "Зупиніть таймер, щоб заснути"},
 {S_TIMER_TAP, "Виберіть час для старту"},
 {S_TIMER_STOPPED, "Зупинено"},
 {S_TIMER_UP_AT, "Час вийшов (%H:%M)"},

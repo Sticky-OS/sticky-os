@@ -346,6 +346,7 @@
 {S_TIMER_HOUR, "1 hora"},
 {S_TIMER_RINGS, "Toca às %H:%M"},
 {S_TIMER_RUNNING, "A contar"},
+{S_TIMER_NO_SLEEP, "Pare o temporizador para suspender"},
 {S_TIMER_TAP, "Toque numa duração"},
 {S_TIMER_STOPPED, "Parado"},
 {S_TIMER_UP_AT, "Terminou (%H:%M)"},

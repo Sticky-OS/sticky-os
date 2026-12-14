@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 час"},
 {S_TIMER_RINGS, "Зазвонит в %H:%M"},
 {S_TIMER_RUNNING, "Идёт"},
+{S_TIMER_NO_SLEEP, "Остановите таймер, чтобы уснуть"},
 {S_TIMER_TAP, "Выберите время для старта"},
 {S_TIMER_STOPPED, "Остановлен"},
 {S_TIMER_UP_AT, "Время вышло (%H:%M)"},

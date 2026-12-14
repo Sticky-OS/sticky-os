@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 oră"},
 {S_TIMER_RINGS, "Sună la %H:%M"},
 {S_TIMER_RUNNING, "Pornit"},
+{S_TIMER_NO_SLEEP, "Opriți cronometrul pentru repaus"},
 {S_TIMER_TAP, "Atingeți o durată ca să porniți"},
 {S_TIMER_STOPPED, "Oprit"},
 {S_TIMER_UP_AT, "Timpul a expirat (%H:%M)"},

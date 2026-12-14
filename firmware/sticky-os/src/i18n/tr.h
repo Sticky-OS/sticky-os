@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 saat"},
 {S_TIMER_RINGS, "Çalma: %H:%M"},
 {S_TIMER_RUNNING, "Çalışıyor"},
+{S_TIMER_NO_SLEEP, "Uyumak için zamanlayıcıyı durdurun"},
 {S_TIMER_TAP, "Başlatmak için süre seçin"},
 {S_TIMER_STOPPED, "Durdu"},
 {S_TIMER_UP_AT, "Süre doldu (%H:%M)"},

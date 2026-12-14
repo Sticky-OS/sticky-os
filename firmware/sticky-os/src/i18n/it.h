@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 ora"},
 {S_TIMER_RINGS, "Suona alle %H:%M"},
 {S_TIMER_RUNNING, "In corso"},
+{S_TIMER_NO_SLEEP, "Ferma il timer per il riposo"},
 {S_TIMER_TAP, "Tocca una durata per iniziare"},
 {S_TIMER_STOPPED, "Fermato"},
 {S_TIMER_UP_AT, "Tempo scaduto (%H:%M)"},

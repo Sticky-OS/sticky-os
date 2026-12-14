@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 heure"},
 {S_TIMER_RINGS, "Sonne à %H:%M"},
 {S_TIMER_RUNNING, "En cours"},
+{S_TIMER_NO_SLEEP, "Arrêtez le minuteur pour la veille"},
 {S_TIMER_TAP, "Touchez une durée pour démarrer"},
 {S_TIMER_STOPPED, "Arrêté"},
 {S_TIMER_UP_AT, "Temps écoulé (%H:%M)"},

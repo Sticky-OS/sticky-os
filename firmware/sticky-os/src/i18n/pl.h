@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 godz."},
 {S_TIMER_RINGS, "Zadzwoni o %H:%M"},
 {S_TIMER_RUNNING, "Odlicza"},
+{S_TIMER_NO_SLEEP, "Zatrzymaj minutnik, by uśpić"},
 {S_TIMER_TAP, "Wybierz czas, by zacząć"},
 {S_TIMER_STOPPED, "Zatrzymany"},
 {S_TIMER_UP_AT, "Koniec czasu (%H:%M)"},

@@ -345,6 +345,7 @@
 {S_TIMER_HOUR, "1 Stunde"},
 {S_TIMER_RINGS, "Klingelt um %H:%M"},
 {S_TIMER_RUNNING, "Läuft"},
+{S_TIMER_NO_SLEEP, "Zum Ruhemodus Timer stoppen"},
 {S_TIMER_TAP, "Dauer antippen zum Start"},
 {S_TIMER_STOPPED, "Gestoppt"},
 {S_TIMER_UP_AT, "Zeit um (%H:%M)"},
