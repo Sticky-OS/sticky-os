@@ -400,11 +400,24 @@ S(S_TIMER_HOUR, "1 hour")
 S(S_TIMER_RINGS, "Rings at %H:%M")  // a time format
 S(S_TIMER_RUNNING, "Running")
 S(S_SET_HOLD_OK, "Hold OK")  // Settings row and page title: what holding the OK button does
-S(S_HOLD_MENU, "Menu")  // Hold OK choice: opens the OK menu
-S(S_HOLD_MENU_HINT, "Turn off, sleep, voice note, home")
-S(S_HOLD_OFF_HINT, "Turns off; hold OK again to turn on")
-S(S_HOLD_VOICE_HINT, "Records while held, as before")
 S(S_HOLD_OK_NOTE, "In Notes and Recipes, holding OK always records.")
+S(S_SET_BUTTONS, "Buttons")  // Settings row and page title: what the buttons do
+S(S_BTN_SUMMARY, "Hold OK: %s")  // its summary: what holding OK does (an action's name)
+S(S_BTN_UPDOWN, "Hold UP + DOWN")  // Settings > Buttons: what holding both for 2 s does
+S(S_BTN_OFF_SCREEN, "Screen when off")  // Settings > Buttons: what Turn off leaves on the screen
+S(S_BTN_OFF_LOGO, "Logo")
+S(S_BTN_OFF_LOGO_HINT, "The logo, or poweroff.jpg from the card")
+S(S_BTN_OFF_KEEP, "As it was")
+S(S_BTN_OFF_KEEP_HINT, "What was on the screen stays")
+S(S_BTN_MENU_HINT, "Choose from its tiles")  // the OK menu as an action, under its name
+S(S_BTN_REFRESH_HINT, "Fetches the app's data again")  // Refresh as an action
+S(S_BTN_QUICK_HINT, "Rotation, sound, WiFi and more")  // Quick settings as an action
+S(S_BTN_APP_HINT, "Opens the app")  // an app as an action
+S(S_BTN_WHY_LOCK, "Turn on the screen lock first")  // why an action can't be chosen
+S(S_BTN_WHY_VOICE, "Needs an OpenAI key and Notes on Home")
+S(S_BTN_WHY_HIDDEN, "Not on the home screen")
+S(S_BTN_MENU_FIXED, "Always in the menu")  // Turn off, in the OK menu picker
+S(S_BTN_MENU_NOTE, "Up to 4 tiles. Turn off is always one of them.")
 S(S_OKM_TITLE, "OK menu")  // the card that holding OK opens, bold 12pt
 S(S_OKM_OFF, "Turn off")  // menu tile, bold 12pt, about 150 px
 S(S_OKM_OFF_HINT, "Hold OK to turn on")  // under it, 9pt, about 150 px
