@@ -785,8 +785,9 @@ html.lightbox-on { overflow: hidden; }
 .install-preview code { background: rgba(255,255,255,.12); padding: .1rem .35rem; border-radius: .3rem; color: var(--paper); }
 .button-mark { background: var(--mark); color: var(--mark-ink); border-color: var(--mark); }
 .button-mark:hover { opacity: .92; }
-.install-preview-links { margin: .9rem 0 0; font-size: .86rem; opacity: .8; }
-.install-preview-links a { color: var(--paper); }
+.install-preview-links { margin: .9rem 0 0; font-size: .88rem; }
+.install-preview-links a { color: var(--paper); text-decoration-thickness: .36em; text-underline-offset: .16em; }
+.install-preview-links a:hover { text-decoration-thickness: .5em; }
 
 .faq-split { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.4fr); gap: 1.5rem 2.5rem; align-items: start; }
 .faq-split .faq-acc { margin-top: 0; }
