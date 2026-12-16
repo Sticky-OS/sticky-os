@@ -229,7 +229,7 @@ export function redactRequest(req, isSecret = () => false) {
 export class BleTransport {
   static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
-  constructor() { this.kind = 'ble'; this.device = null; this._notify = () => {}; this._disc = () => {}; this.connected = false; }
+  constructor() { this.kind = 'ble'; this.device = null; this._notify = () => {}; this._disc = () => {}; this.connected = false; this._prefetchedInfo = null; }
   onNotify(cb) { this._notify = cb; }
   onDisconnect(cb) { this._disc = cb; }
   isGone() { return !this.connected; }
@@ -247,6 +247,7 @@ export class BleTransport {
   // Connects (no chooser: reuses the chosen device, e.g. after a restart).
   // The first access to an encrypted characteristic is what makes the OS pair.
   async connect() {
+    this._prefetchedInfo = null;
     const server = await this.device.gatt.connect();
     this.connected = true;
     const svc = await server.getPrimaryService(UUIDS.service);
@@ -256,31 +257,55 @@ export class BleTransport {
       const v = e.target.value;
       this._notify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)));
     });
-    // Nothing protected may be in flight while Android pairs (the user typing
-    // the code): a read sent then hung in Chrome for good, though the pairing
-    // succeeded. Notifications need no pairing, so turn them on and wait for
-    // the device's {"event":"paired"} before the first protected request. A
-    // phone already bonded gets it within a second or two.
+    // Subscribe to notifications first (unprotected), then read the
+    // authenticated `info` characteristic so the board replies
+    // ATT_ERR_INSUFFICIENT_AUTHEN and the OS opens its passkey prompt
+    // (Android often ignores unsolicited peripheral SMP Security Requests).
+    // Finish on whichever arrives first: the retried read once paired, or the
+    // board's {"event":"paired"} notice (if the browser rejected or stalled
+    // the read while the OS prompt was open).
     const paired = this.waitForPaired(PAIRING_WAIT_MS);
     await this.tx.startNotifications();
-    await paired;
+    const infoRead = this.info.readValue().then(
+      (v) => { this._prefetchedInfo = new TextDecoder().decode(v); },
+      () => new Promise(() => {}),
+    );
+    try {
+      await Promise.race([paired.promise, infoRead]);
+    } finally {
+      paired.cancel();
+    }
   }
 
   waitForPaired(ms) {
-    return new Promise((resolve, reject) => {
+    let cancel = () => {};
+    const promise = new Promise((resolve, reject) => {
       const onValue = (e) => {
         const v = e.target.value;
         const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
         if (b.length < 2 || !(b[0] & 0x80)) return;  // the notice is one whole frame
         if (new TextDecoder().decode(b.subarray(1)).includes('"event":"paired"')) { done(); resolve(); }
       };
+      const onDisc = () => { done(); reject(new Error('Pairing was cancelled or the code did not match. Try again.')); };
       const timer = setTimeout(() => { done(); reject(new Error('Pairing did not finish. Enter the code shown on the device, then try again.')); }, ms);
-      const done = () => { clearTimeout(timer); this.tx.removeEventListener('characteristicvaluechanged', onValue); };
+      const done = () => {
+        clearTimeout(timer);
+        this.tx.removeEventListener('characteristicvaluechanged', onValue);
+        this.device?.removeEventListener?.('gattserverdisconnected', onDisc);
+      };
+      cancel = done;
       this.tx.addEventListener('characteristicvaluechanged', onValue);
+      this.device?.addEventListener?.('gattserverdisconnected', onDisc);
     });
+    return { promise, cancel };
   }
 
   async readInfo() {
+    if (this._prefetchedInfo != null) {
+      const s = this._prefetchedInfo;
+      this._prefetchedInfo = null;
+      return s;
+    }
     const v = await this.info.readValue();
     return new TextDecoder().decode(v);
   }
@@ -1735,7 +1760,7 @@ class App {
         h('div.code-sample', { 'aria-hidden': 'true' }, '123 456'),
         h('div',
           h('p', h('b', 'Look at the board.'), ' When it shows a 6-digit code, type it where your computer or phone asks to pair.'),
-          h('p.muted', 'On a Mac the request is a system dialog, and it can open behind the browser window. Paired before? Then nothing is asked, and this takes a few seconds.')))));
+          h('p.muted', 'On Android, check the notification bar at the top if the code prompt does not pop up. On a Mac the request can open behind the browser window. Paired before? Then nothing is asked, and this takes a few seconds.')))));
   }
 
   async loadAll() {

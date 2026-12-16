@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {
   encodeFrames, Reassembler, Client, DeviceError, redactRequest, groupKeys, keyLabel, isAdvanced,
   FRAME_LARGE, FRAME_SMALL, UUIDS, NAME_PREFIX, PROTOCOL, TIMEZONES, zoneForPosix, looksLikePosixTz,
-  SerialTransport, SERIAL_FILTERS, WCH_VID, ESPRESSIF_VID, reconnectAfterRestart,
+  SerialTransport, BleTransport, SERIAL_FILTERS, WCH_VID, ESPRESSIF_VID, reconnectAfterRestart,
   wifiFromKey, wifiSetValue, normalizeKey, commitRestarts, GROUPS, KEY_INFO, icsSetValue, icsLabels, ICS_MAX, groupOf,
   qrCardsFromValue, qrCardsSetValue, QR_CARDS_MAX, QR_AUTH_LABELS,
   ESSENTIALS, LANGUAGES, languageName, browserLanguage,
@@ -124,6 +124,102 @@ test('pairing: right passkey bonds once, wrong passkey fails', async () => {
   ok.transport.close();
   await ok.transport.connect();
   assert.equal(ok.prompts.length, 1, 'bonded: no second prompt');
+});
+
+test('ble transport: info read triggers pairing and caches prefetched info', async () => {
+  let infoReads = 0;
+  const txTarget = new EventTarget();
+  const devTarget = new EventTarget();
+  const fakeDevice = Object.assign(devTarget, {
+    name: 'Sticky-1234',
+    gatt: {
+      connect: async () => ({
+        getPrimaryService: async () => ({
+          getCharacteristic: async (u) => {
+            if (u === UUIDS.info) return { readValue: async () => { infoReads++; return new DataView(te.encode('{"board":"reterminal-sticky"}').buffer); } };
+            if (u === UUIDS.rx) return { writeValueWithResponse: async () => {} };
+            if (u === UUIDS.tx) return Object.assign(txTarget, { startNotifications: async () => {} });
+          },
+        }),
+      }),
+      disconnect: () => {},
+    },
+  });
+  const t = new BleTransport();
+  t.device = fakeDevice;
+  await t.connect();
+  assert.equal(infoReads, 1, 'info read triggered pairing');
+  assert.equal(await t.readInfo(), '{"board":"reterminal-sticky"}');
+  assert.equal(infoReads, 1, 'readInfo reused prefetched value');
+});
+
+test('ble transport: paired notification resolves even if info read rejects during OS prompt', async () => {
+  let infoReads = 0;
+  const txTarget = new EventTarget();
+  const devTarget = new EventTarget();
+  const fakeDevice = Object.assign(devTarget, {
+    name: 'Sticky-1234',
+    gatt: {
+      connect: async () => ({
+        getPrimaryService: async () => ({
+          getCharacteristic: async (u) => {
+            if (u === UUIDS.info) return {
+              readValue: async () => {
+                infoReads++;
+                if (infoReads === 1) throw new Error('GATT Error: Insufficient authentication');
+                return new DataView(te.encode('{"board":"reterminal-sticky"}').buffer);
+              },
+            };
+            if (u === UUIDS.rx) return { writeValueWithResponse: async () => {} };
+            if (u === UUIDS.tx) return Object.assign(txTarget, {
+              startNotifications: async () => {
+                setTimeout(() => {
+                  const frame = encodeFrames('{"event":"paired"}', FRAME_LARGE)[0];
+                  const ev = new Event('characteristicvaluechanged');
+                  Object.defineProperty(ev, 'target', { value: { value: new DataView(frame.buffer) } });
+                  txTarget.dispatchEvent(ev);
+                }, 20);
+              },
+            });
+          },
+        }),
+      }),
+      disconnect: () => {},
+    },
+  });
+  const t = new BleTransport();
+  t.device = fakeDevice;
+  await t.connect();
+  assert.equal(infoReads, 1);
+  assert.equal(await t.readInfo(), '{"board":"reterminal-sticky"}');
+  assert.equal(infoReads, 2);
+});
+
+test('ble transport: disconnect during pairing rejects immediately', async () => {
+  const txTarget = new EventTarget();
+  const devTarget = new EventTarget();
+  const fakeDevice = Object.assign(devTarget, {
+    name: 'Sticky-1234',
+    gatt: {
+      connect: async () => ({
+        getPrimaryService: async () => ({
+          getCharacteristic: async (u) => {
+            if (u === UUIDS.info) return { readValue: () => new Promise(() => {}) };
+            if (u === UUIDS.rx) return { writeValueWithResponse: async () => {} };
+            if (u === UUIDS.tx) return Object.assign(txTarget, {
+              startNotifications: async () => {
+                setTimeout(() => devTarget.dispatchEvent(new Event('gattserverdisconnected')), 20);
+              },
+            });
+          },
+        }),
+      }),
+      disconnect: () => {},
+    },
+  });
+  const t = new BleTransport();
+  t.device = fakeDevice;
+  await assert.rejects(t.connect(), /cancelled|did not match/);
 });
 
 // ------------------------------------------------------------ requests
