@@ -25,6 +25,8 @@ static BLECharacteristic *infoChr = nullptr, *txChr = nullptr;
 static QueueHandle_t requests = nullptr;  // String*, owned by the receiver
 static volatile uint16_t connHandle = BLE_HS_CONN_HANDLE_NONE;
 static volatile bool paired = false, connChanged = false, passkeyChanged = false;
+static volatile bool subscribed = false, authStarted = false;
+static volatile uint32_t subscribedMs = 0;
 // "The link is secure, go ahead": the page waits for this before its first
 // protected request. A read sent while Android was still pairing (the code
 // being typed) hung in Chrome forever, though the pairing succeeded.
@@ -123,20 +125,23 @@ class ServerCb : public BLEServerCallbacks {
     }
     connHandle = d->conn_handle;
     spoken = false;
+    subscribed = false;
+    authStarted = false;
+    subscribedMs = 0;
     pairedNoticeMs = 0;
     logf("prov: connected (handle %u)\n", (unsigned)d->conn_handle);
     paired = false;
     connChanged = true;
     assembler.reset();
     lastActivityMs = millis();
-    // Room for the radio to do a WiFi scan or join in between: 30-50 ms
-    // interval, 6 s supervision timeout.
-    s->requestConnParams(d->conn_handle, 24, 40, 0, 600);
   }
   void onDisconnect(BLEServer *s, ble_gap_conn_desc *d) override {
     if (d->conn_handle != connHandle) return;
     connHandle = BLE_HS_CONN_HANDLE_NONE;
     paired = false;
+    subscribed = false;
+    authStarted = false;
+    subscribedMs = 0;
     connChanged = true;
     assembler.reset();
     if (active) BLEDevice::startAdvertising();
@@ -145,15 +150,23 @@ class ServerCb : public BLEServerCallbacks {
 
 class SecurityCb : public BLESecurityCallbacks {
   uint32_t onPassKeyRequest() override { return passkey; }
-  void onPassKeyNotify(uint32_t) override {}
+  void onPassKeyNotify(uint32_t) override {
+    authStarted = true;
+    logf("prov: passkey prompt active\n");
+  }
   bool onSecurityRequest() override { return true; }
   bool onConfirmPIN(uint32_t) override { return false; }  // no numeric comparison: passkey entry only
   void onAuthenticationComplete(ble_gap_conn_desc *d) override {
     logSec("pairing done", d);
     if (secureLink(d)) {
       paired = true;
+      authStarted = true;
       connChanged = true;
       lastActivityMs = millis();
+      // Room for the radio to do a WiFi scan or join in between: 30-50 ms
+      // interval, 6 s supervision timeout. Deferred until after pairing so
+      // L2CAP conn-param updates don't race GATT discovery or SMP on Android.
+      if (server && d) server->requestConnParams(d->conn_handle, 24, 40, 0, 600);
       return;
     }
     // Wrong passkey, cancelled, or a link without MITM (Just Works): a new
@@ -175,6 +188,12 @@ class InfoCb : public BLECharacteristicCallbacks {
 class TxCb : public BLECharacteristicCallbacks {
   void onSubscribe(BLECharacteristic *, ble_gap_conn_desc *d, uint16_t v) override {
     logf("prov: notifications %s\n", v ? "on" : "off");
+    if (v) {
+      subscribed = true;
+      subscribedMs = millis();
+    } else {
+      subscribed = false;
+    }
   }
 };
 
@@ -226,7 +245,10 @@ bool bleProvStart(const BleProvHooks &h) {
   BLESecurity::setAuthenticationMode(true, true, true);
   BLESecurity::setCapability(ESP_IO_CAP_OUT);             // display only: the board shows, the browser asks
   BLESecurity::setPassKey(true, passkey);
-  BLESecurity::setForceAuthentication(true);              // ask to pair as soon as a browser connects
+  // Defer security until the browser reads an authenticated characteristic
+  // (ATT_ERR_INSUFFICIENT_AUTHEN): forcing SMP at BLE_GAP_EVENT_CONNECT races
+  // GATT discovery on Android and causes Chrome to drop the passkey prompt.
+  BLESecurity::setForceAuthentication(false);
 
   server = BLEDevice::createServer();
   server->setCallbacks(&serverCb);
@@ -298,6 +320,16 @@ void bleProvTick() {
     }
     passkeyChanged = false;
     connChanged = true;
+  }
+
+  uint16_t conn = connHandle;
+  if (conn != BLE_HS_CONN_HANDLE_NONE && !paired && subscribed && !authStarted &&
+      (int32_t)(now - subscribedMs) >= 1500) {
+    // Fallback for older web clients that subscribe to tx and wait for
+    // {"event":"paired"} without probing an authenticated characteristic first.
+    authStarted = true;
+    int rc = ble_gap_security_initiate(conn);
+    logf("prov: security initiate fallback, rc %d\n", rc);
   }
 
   if (paired && !spoken && connHandle != BLE_HS_CONN_HANDLE_NONE && now - pairedNoticeMs > PAIRED_NOTICE_MS) {
