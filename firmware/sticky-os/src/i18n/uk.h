@@ -794,6 +794,9 @@
 {S_CHESS_OPP_RESIGNED, "Суперник здався. Перемога!"},
 {S_CHESS_SENDING, "Надсилання..."},
 {S_CHESS_ROOM_TYPE_HINT, "id-кімнати слово-слово-слово"},
+{S_CHESS_SOUND_ON, "Звук: увімк"},
+{S_CHESS_SOUND_OFF, "Звук: вимк"},
+{S_CHESS_OPP_MATE_LOSE, "Мат. Суперник переміг."},
 // Daily and Sudoku (strings_sudoku.h; S_G_DAILY_TILE: strings_games.h)
 {S_DAILY_FOOT, "Нові задачі щодня, однакові на всіх пристроях."},
 {S_DAILY_L_DONE, "Сьогодні: %d з %d"},

@@ -102,6 +102,7 @@ enum : int16_t {
   CH_ROOM_INVITE = 54,
   CH_ROOM_LEAVE = 55,
   CH_ROOM_CLOSE = 56,
+  CH_SOUND = 57,
   CH_SQ0 = 100,
 };
 
@@ -358,7 +359,9 @@ static String chessSay() {
   if (chessS->thinking) return T(S_CHESS_THINKING);
   bool amWhite = !chessS->online || chessS->roomGame.amWhite();
   switch (chessS->end) {
-    case END_MATE: return T(chessS->pos.whiteToMove == amWhite ? S_CHESS_MATE_LOSE : S_CHESS_MATE_WIN);
+    case END_MATE:
+      if (chessS->pos.whiteToMove != amWhite) return T(S_CHESS_MATE_WIN);
+      return T(chessS->online ? S_CHESS_OPP_MATE_LOSE : S_CHESS_MATE_LOSE);
     case END_STALEMATE: return T(S_CHESS_STALEMATE);
     case END_REPETITION: return T(S_CHESS_REPETITION);
     case END_FIFTY: return T(S_CHESS_FIFTY);
@@ -504,7 +507,8 @@ static void chessPanel(int x0, int y0, int s) {
     if (chessS->online) chessRoomBar(16, sy + 80, W - 32);
     else chessLevels(16, sy + 80, W - 32);
     chessTally(W / 2, sy + 164, W - 32);
-    if (!chessS->online) gButton(16, sy + 178, W - 32, 42, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
+    if (chessS->online) gButton(16, sy + 178, W - 32, 42, T(gameProgress().chessSound ? S_CHESS_SOUND_ON : S_CHESS_SOUND_OFF), gameProgress().chessSound, CH_SOUND);
+    else gButton(16, sy + 178, W - 32, 42, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(bx, H - 76, W - 16 - bx);
   } else {
     int px = x0 + 8 * s + 16, pw = W - 12 - px;
@@ -514,7 +518,8 @@ static void chessPanel(int x0, int y0, int s) {
     else chessLevels(px, top + 82, pw);
     chessTally(px + pw / 2, top + 166, pw);
     chessStatus(px + pw / 2, top + 200, pw, 3);
-    if (!chessS->online) gButton(px, H - 124, pw, 44, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
+    if (chessS->online) gButton(px, H - 124, pw, 44, T(gameProgress().chessSound ? S_CHESS_SOUND_ON : S_CHESS_SOUND_OFF), gameProgress().chessSound, CH_SOUND);
+    else gButton(px, H - 124, pw, 44, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(px, H - 68, pw);
   }
 }
@@ -679,6 +684,12 @@ static void actChess(int id) {
     chessNew();
     gs->gFocusId = -1;
     return render(true);
+  }
+  if (id == CH_SOUND) {
+    gameProgress().chessSound = !gameProgress().chessSound;
+    gamesChanged();
+    if (gameProgress().chessSound) beep(2200, 45);
+    return render(false);
   }
   if (id >= CH_LEVEL0 && id < CH_LEVEL0 + boards::kChessLevels) {
     gameProgress().chessLevel = id - CH_LEVEL0;
@@ -887,7 +898,11 @@ void chessRoomTick() {
         needRender = fullRefresh = true;
       }
     }
-    if (gotOppMove && !chessOver()) beep(2600, 15);
+    if (gotOppMove && !chessOver() && gameProgress().chessSound) {
+      beep(2000, 50);
+      delay(40);
+      beep(2600, 65);
+    }
     if (res.job == CR_SEND) needRender = true;  // clear "Sending..."
   }
 
