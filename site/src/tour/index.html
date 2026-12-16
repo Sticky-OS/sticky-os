@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual tour of {{NAME}}: screenshots, touch and buttons</title>
+<meta name="description" content="Screen-by-screen tour of {{NAME}} on the Seeed reTerminal Sticky: Home, Weather, Calendar, Photos, Books, Voice Notes, Recipes, 12 Games, SD Card Files, and button controls.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/tour/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Visual tour of {{NAME}}: screenshots, touch and buttons">
+<meta property="og:description" content="Screen-by-screen screenshots of {{NAME}} on the Seeed reTerminal Sticky e-paper board, plus touch and button controls.">
+<meta property="og:url" content="https://stickyos.org/tour/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <h1><span class="eyebrow">{{NAME}} {{VERSION}} · Every screen as drawn</span> <span class="h1-main">A tour of the board</span></h1>
+      <p class="lede">Every screenshot below is the board’s own picture, captured as drawn with demo data. Tap any screen to inspect it up close, or browse the <a href="../apps/">Apps Directory</a>.</p>
+    </div>
+  </section>
+
+  <section id="tour" aria-labelledby="tour-h">
+    <div class="wrap">
+      <h2 id="tour-h" class="sr-only">Screens</h2>
+
+      <article class="feature" id="home">
+        <div class="copy">
+          <h3>Home: the day at a glance</h3>
+          <p>The board starts on Home. A widget at the top shows the time and date, the weather outside and your next event; tap any part to open its app. Below it is an icon for every app.</p>
+          <ul>
+            <li>The icons are live. The clock’s hands show the time, the calendar shows today’s date, the weather icon shows the sky now, and Claude’s icon is a gauge of this week’s usage.</li>
+            <li>Badges count your open tasks and the minutes left on a timer.</li>
+            <li>When there are more apps than fit, swipe up for the next row. UP and DOWN move a ring from icon to icon, and OK opens it.</li>
+            <li>Games is a folder: it opens its own grid of twelve games.</li>
+            <li>Choose which apps appear in Settings or the setup app.</li>
+          </ul>
+        </div>
+        <div class="shots">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/home-portrait.png" width="480" height="800" alt="Home held upright: the time, the weather and the next event above a grid of app icons, three across, ending with Quote, Recipes and Games">
+            </div>
+            <figcaption>Upright: three icons across</figcaption>
+          </figure>
+          <figure class="device">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/home-landscape.png" width="800" height="480" alt="Home in landscape: the widget above two rows of four app icons">
+            </div>
+            <figcaption>Landscape: four across</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="quick">
+        <div class="copy">
+          <h3>Quick settings from the top edge</h3>
+          <p>Swipe down from the status bar on any screen. The tiles lock or free the rotation, turn sounds on or off, reconnect WiFi, clean the screen with a full refresh to clear ghosting, put the board to sleep, and open all settings. A filled tile is on.</p>
+          <p>The status bar itself shows the battery, WiFi strength, USB power, and the microSD card. A running timer adds its minutes when there is room.</p>
+        </div>
+        <div class="shots">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/quick.png" width="480" height="800" alt="Quick settings: a row of tiles for rotation, sound, WiFi, clean screen, sleep and all settings">
+            </div>
+            <figcaption>Swipe down from the status bar</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="weather">
+        <div class="copy">
+          <h3>Weather, hour by hour</h3>
+          <p>Weather shows now and the next five days. Tap a day, or now for today, to see its hours under the day’s high and low.</p>
+          <ul>
+            <li>Held sideways, the day is a chart: the temperature as a line, the chance of rain as bars beneath it, then the sky, the hour and the wind.</li>
+            <li>Held upright, it is a row for each hour, with the rain in millimetres when some is expected. Swipe up for later hours.</li>
+            <li>Swipe sideways, or use the arrows, for the next or the previous day.</li>
+          </ul>
+          <p>Forecasts come from Open-Meteo, which needs no account and no key.</p>
+        </div>
+        <div class="shots">
+          <figure class="device">
+            <div class="screen">
+              <img src="../shots/weather-hours.png" width="800" height="480" loading="lazy" decoding="async" alt="Today’s hours in landscape: a temperature line with a mark for now, rain chances as bars, and the sky, hour and wind every three hours">
+            </div>
+            <figcaption>A day as a chart</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/weather-hours-portrait.png" width="480" height="800" loading="lazy" decoding="async" alt="Today’s hours held upright: a row per hour with the sky, temperature, chance of rain and wind">
+            </div>
+            <figcaption>Or a row for each hour</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="calendar">
+        <div class="copy">
+          <h3>Calendar</h3>
+          <p>A calm agenda you can read from across the kitchen. A Now and Next card at the top counts down to what comes next. Below it, a strip of the week puts a dot on each busy day, and the coming events are listed under a heading for each day.</p>
+          <ul>
+            <li>Tap an event to see its details.</li>
+            <li>Add events from your phone as usual. Paste your calendar’s secret iCal link (Google, iCloud or Outlook, up to three) in the setup app, and the board reads it every 30 minutes, straight from your calendar service.</li>
+          </ul>
+        </div>
+        <div class="shots">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/calendar-day.png" width="480" height="800" alt="Calendar: a Now and Next card with a countdown, above the coming events">
+            </div>
+            <figcaption>Now and Next, with a countdown</figcaption>
+          </figure>
+          <figure class="device">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/calendar-week.png" width="800" height="480" alt="Calendar: a strip of the week with dots on busy days, and the events under a heading for each day">
+            </div>
+            <figcaption>The week at a glance</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="quote">
+        <div class="copy">
+          <h3>Quote of the Day</h3>
+          <p>A new quote every morning, as large as the screen allows, with the author beneath. Tap <em>New quote</em>, or press OK, for another whenever you like. Double-tap the quote to give it the whole screen, larger still; double-tap again to come back.</p>
+          <p>The day’s quote comes from ZenQuotes, which needs no key, and is kept on the board so it still shows without WiFi. Offline, or if you switch online quotes off, the board picks from its own public-domain list.</p>
+        </div>
+        <div class="shots">
+          <figure class="device">
+            <div class="screen">
+              <img src="../shots/quote.png" width="800" height="480" loading="lazy" decoding="async" alt="Quote of the Day in landscape: a John Tukey quote in large italic, with a New quote button">
+            </div>
+            <figcaption>Large italic type, sized to fit</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/quote-portrait.png" width="480" height="800" loading="lazy" alt="Quote of the Day held upright: a Mark Twain quote from the board’s own list">
+            </div>
+            <figcaption>From the board’s own list, offline</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="photos">
+        <div class="copy">
+          <h3>Photos, sent from your browser</h3>
+          <p>The board keeps its own album of up to 100 photos and shows a new one every ten minutes. Tap, swipe up or press OK for the next; double-tap for edge-to-edge full screen. JPEGs in a <code>photos</code> folder on a microSD card follow after.</p>
+          <p>Pick or drop a picture in the setup app’s Photos page, frame it, adjust brightness and contrast, and preview it in four greys before sending.</p>
+          <p class="credit">Photo: Ansel Adams, <cite>The Tetons and the Snake River</cite> (1942), public domain.</p>
+        </div>
+        <div class="shots">
+          <figure class="device">
+            <div class="screen">
+              <img src="../shots/photo.png" width="800" height="480" loading="lazy" decoding="async" alt="The Photos app in landscape: Ansel Adams’ photograph of the Teton Range above the Snake River, in four greys">
+            </div>
+            <figcaption>On the board, in four greys</figcaption>
+          </figure>
+          <figure class="browser">
+            <img src="../shots/setup-photos.webp" width="740" height="910" loading="lazy" decoding="async" alt="The setup app’s Photos page: the photograph with a yellow crop frame, a choice of landscape or portrait, and sliders for zoom, brightness and contrast">
+            <figcaption>Cropping it in the setup app</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="books">
+        <div class="copy">
+          <h3>Books &amp; SD Card Files</h3>
+          <p>Put your books in a <code>books</code> folder on a microSD card and the board becomes a pocket e-reader: justified serif pages, four-grey covers, and your place kept in every book.</p>
+          <ul>
+            <li>EPUB, MOBI and AZW3 without DRM, FB2, plain text, HTML, and PDF as reflowed text.</li>
+            <li>Seven text sizes, line spacing, margins, contents, bookmarks, and reading statistics.</li>
+            <li>No card reader needed: the setup app’s <strong>Files</strong> page browses the card and uploads books and photos over USB or Bluetooth with resumable SHA-256 verification.</li>
+          </ul>
+        </div>
+        <div class="shots">
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/books-page.png" width="480" height="800" loading="lazy" decoding="async" alt="A page of Siddhartha by Hermann Hesse in justified serif type, with the chapter and the time at the top">
+            </div>
+            <figcaption>A page of <cite>Siddhartha</cite></figcaption>
+          </figure>
+          <figure class="browser">
+            <img src="../shots/setup-files.webp" width="740" height="1417" loading="lazy" decoding="async" alt="The setup app’s Files page: free space on the microSD card, folders, locked system folders, and a drop zone for books and photos">
+            <figcaption>Sending files from the setup app</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="notes">
+        <div class="copy">
+          <h3>Notes and to-dos, spoken or typed</h3>
+          <p>In Notes, tap the microphone, say what you need, and tap it again. Or hold OK while you speak and let go. An optional AI model turns what you said into tasks and notes.</p>
+          <ul>
+            <li>Ask it to add, tick, untick or remove items, or ask a question about the list.</li>
+            <li>Prefer typing? Notes has an on-screen keyboard.</li>
+            <li>Tap a box to tick a task, or tap its words to open it full screen.</li>
+          </ul>
+          <figure class="video">
+            <a href="https://www.youtube.com/watch?v=5wARjguoKUk" target="_blank" rel="noopener noreferrer">
+              <img src="../shots/video-voice-notes.jpg" width="1280" height="720" loading="lazy" alt="Watch voice notes on {{NAME}} on YouTube (29 s)">
+              <span class="video-play" aria-hidden="true"></span>
+              <span class="video-time" aria-hidden="true">0:29</span>
+            </a>
+            <figcaption><strong>Voice notes in 29 seconds:</strong> speak a task and it lands on the list.</figcaption>
+          </figure>
+        </div>
+        <div class="shots two-portrait">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/notes.png" width="480" height="800" alt="Notes: a list of tasks with tick boxes and a microphone button">
+            </div>
+            <figcaption>Tasks with tick boxes</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/keyboard.png" width="480" height="800" alt="The on-screen keyboard, typing a new note">
+            </div>
+            <figcaption>Or type it</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="recipes">
+        <div class="copy">
+          <h3>Recipes, by asking</h3>
+          <p>Tap <em>Say a dish</em> and ask for what you’d like to cook, or type it. A recipe opens a moment later: time, servings, ingredients to tick off, steps and tips. Held sideways, it reads clearly from the hob.</p>
+          <figure class="video">
+            <a href="https://www.youtube.com/watch?v=XnVlZacf7nQ" target="_blank" rel="noopener noreferrer">
+              <img src="../shots/video-recipes.jpg" width="1280" height="720" loading="lazy" alt="Watch {{NAME}} make a recipe by voice on YouTube (37 s)">
+              <span class="video-play" aria-hidden="true"></span>
+              <span class="video-time" aria-hidden="true">0:37</span>
+            </a>
+            <figcaption><strong>Recipes by voice in 37 seconds.</strong> <a href="../blog/ai-recipes-voice-ask-fridge-door-dinner/">More about Recipes</a>.</figcaption>
+          </figure>
+        </div>
+        <div class="shots two-portrait">
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/recipes.png" width="480" height="800" loading="lazy" decoding="async" alt="The Recipes list: Say a dish and Type it buttons above four saved recipes">
+            </div>
+            <figcaption>Say a dish, or type it</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/recipe.png" width="480" height="800" loading="lazy" decoding="async" alt="A recipe for lemon, pea and basil pasta: 20 minutes, serves 2, with ingredients to tick">
+            </div>
+            <figcaption>Ingredients to tick as you go</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="games">
+        <div class="copy">
+          <h3>Games</h3>
+          <p>Games is a folder on Home with twelve games made for e-paper: 2048, Memory, Maths Quest, Daily (maths and Sudoku), Quiz, Adventure, X and O, Tutor (7th grade geometry in Romanian and English), Solitaire, Mines, Four in a Row, and Chess.</p>
+          <p><a href="../games/">How to play each game</a>: rules, tips and step-by-step interactive demos.</p>
+        </div>
+        <div class="shots two-portrait">
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/games-twelve.png" width="480" height="800" loading="lazy" decoding="async" alt="The Games folder, twelve tiles three across">
+            </div>
+            <figcaption>Each game shows how you’re doing</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="timer">
+        <div class="copy">
+          <h3>A kitchen timer that can’t be missed</h3>
+          <p>Tap a length: 1, 3, 5, 10 or 25 minutes, or an hour. While it runs, the digits show the time left and when it will ring, with +1 min, +5 min and Stop. It rings even when button sounds are off.</p>
+        </div>
+        <div class="shots">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/timer.png" width="480" height="800" alt="Timer held upright: 05:00 in large digits and preset buttons">
+            </div>
+            <figcaption>Pick a length</figcaption>
+          </figure>
+          <figure class="device">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/timer-landscape.png" width="800" height="480" alt="Timer in landscape: 10:00 left, rings at 20:30, with +1 min, +5 min and Stop">
+            </div>
+            <figcaption>Running, with the time it rings</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature flip" id="settings">
+        <div class="copy">
+          <h3>Rotation, settings &amp; WiFi updates</h3>
+          <p>Automatic four-way rotation via the motion sensor, plain phone-style settings, and over-the-air updates straight from GitHub Releases with automatic rollback if a build fails to start.</p>
+        </div>
+        <div class="shots two-portrait">
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/rotation.png" width="480" height="800" alt="The screen rotation page: Automatic is chosen, with four fixed orientations below">
+            </div>
+            <figcaption>Automatic, or fixed four ways</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img src="../shots/update.png" width="480" height="800" loading="lazy" decoding="async" alt="Software update: this version, a newer one available, and Install and Check now buttons">
+            </div>
+            <figcaption>Settings → Software update</figcaption>
+          </figure>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section id="around" aria-labelledby="around-h">
+    <div class="wrap">
+      <div class="split">
+        <h2 id="around-h">Getting around</h2>
+        <p class="intro">Everything works by touch, and almost everything works with the three buttons too: OK on its own, and UP and DOWN beside it.</p>
+      </div>
+      <table class="ways">
+        <caption>Touch and buttons, side by side</caption>
+        <thead><tr><th scope="col">To do this</th><th scope="col">With touch</th><th scope="col">With the buttons</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Open an app</th><td data-l="Touch">Tap its icon on Home</td><td data-l="Buttons"><kbd>UP</kbd> <kbd>DOWN</kbd> move the ring, <kbd>OK</kbd> opens</td></tr>
+          <tr><th scope="row">Go home</th><td data-l="Touch">Tap the status bar, or swipe up from the bottom edge</td><td data-l="Buttons">Press <kbd>UP</kbd> and <kbd>DOWN</kbd> together</td></tr>
+          <tr><th scope="row">Quick settings</th><td data-l="Touch">Swipe down from the status bar</td><td data-l="Buttons"><kbd>OK</kbd> closes them</td></tr>
+          <tr><th scope="row">Next or previous app</th><td data-l="Touch">Swipe left or right</td><td data-l="Buttons"><kbd>UP</kbd> or <kbd>DOWN</kbd></td></tr>
+          <tr><th scope="row">The app’s action: refresh, next page, next photo</th><td data-l="Touch">Tap the screen or swipe up</td><td data-l="Buttons"><kbd>OK</kbd></td></tr>
+          <tr><th scope="row">Scroll Home</th><td data-l="Touch">Swipe up for more apps, down to go back</td><td data-l="Buttons">The ring scrolls as it moves</td></tr>
+          <tr><th scope="row">Voice note</th><td data-l="Touch">In Notes, tap the microphone, speak, tap again</td><td data-l="Buttons">In Notes, hold <kbd>OK</kbd>, speak, let go; elsewhere, Voice note in the <kbd>OK</kbd> menu (or set Settings → Buttons → Hold OK)</td></tr>
+          <tr><th scope="row">Sleep or turn off</th><td data-l="Touch">Quick settings, then Power</td><td data-l="Buttons">Hold <kbd>OK</kbd> for the menu: Turn off, Sleep, Voice note, Home. Or hold <kbd>UP</kbd> + <kbd>DOWN</kbd> for 2 s to sleep</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made or endorsed by Seeed Studio.</p>
+      <p><a href="../">Home</a> · <a href="../apps/">Apps</a> · <a href="../specs/">Specs &amp; privacy</a> · <a href="../setup/">Setup app</a> · <a href="../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../site.js" defer></script>
+<script src="../lightbox.js" defer></script>
+<script type="module" src="../menu.js"></script>
+</body>
+</html>

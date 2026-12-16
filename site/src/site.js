@@ -1,3 +1,16 @@
+// Keep old homepage anchor links working after moving Tour & Specs to their own pages.
+if ((location.pathname === '/' || location.pathname.endsWith('/index.html')) && location.hash) {
+  const moved = {
+    '#tour': 'tour/#tour',
+    '#around': 'tour/#around',
+    '#hardware': 'specs/#hardware',
+    '#privacy': 'specs/#privacy',
+    '#contribute': 'specs/#contribute',
+  };
+  const dest = moved[location.hash];
+  if (dest && !document.getElementById(location.hash.slice(1))) location.replace(dest);
+}
+
 // Screenshot placeholders, without inline handlers (the site's CSP forbids them).
 // An image marked data-slot removes the "Screenshot coming" box before it once it
 // loads, or removes itself if it fails; data-fallback swaps in another image.
