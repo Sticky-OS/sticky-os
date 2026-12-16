@@ -11,6 +11,25 @@ if ((location.pathname === '/' || location.pathname.endsWith('/index.html')) && 
   if (dest && !document.getElementById(location.hash.slice(1))) location.replace(dest);
 }
 
+// Click-to-play YouTube videos inline via youtube-nocookie.com (zero YouTube requests until click).
+for (const link of document.querySelectorAll('.video a[href*="youtube.com/watch"]')) {
+  link.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    let id = null;
+    try { id = new URL(link.href).searchParams.get('v'); } catch {}
+    if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+    e.preventDefault();
+    const frame = document.createElement('iframe');
+    frame.className = 'video-frame';
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+    frame.title = link.querySelector('img')?.alt || 'Sticky OS video';
+    frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    link.replaceWith(frame);
+  });
+}
+
 // Screenshot placeholders, without inline handlers (the site's CSP forbids them).
 // An image marked data-slot removes the "Screenshot coming" box before it once it
 // loads, or removes itself if it fails; data-fallback swaps in another image.

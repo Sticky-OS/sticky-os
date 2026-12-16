@@ -871,4 +871,5 @@ html.lightbox-on { overflow: hidden; }
 }
 .kit-assets img { max-width: min(100%, 180px); width: auto; height: auto; margin: 0 auto; }
 .prose > .browser { margin: 1.5rem 0 3.2rem; }
+.video-frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: .65rem; background: #000; }
 [hidden] { display: none !important; }
