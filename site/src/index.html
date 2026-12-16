@@ -156,16 +156,16 @@
 <div class="hero">
   <div class="wrap">
     <div>
-      <h1><span class="eyebrow">Free, open-source firmware for the reTerminal Sticky</span> <span class="h1-main">A quiet home screen for the fridge door</span></h1>
-      <p class="lede">{{NAME}} is independent firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>, the 3.97-inch magnetic e-paper board. Weather, calendar, voice notes, photos, an e-reader, twelve games and installable apps—set up in your browser, with no account and no cloud.</p>
+      <p class="release-pill"><span class="pill-dot" aria-hidden="true"></span> v{{VERSION}} · Open-source firmware · 11 languages</p>
+      <h1><span class="eyebrow">For the Seeed reTerminal Sticky</span> <span class="h1-main">A quiet home screen for the fridge door</span></h1>
+      <p class="lede">{{NAME}} is independent e-paper firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Weather, calendar, voice notes, photos, an e-reader, twelve games and installable apps—set up in your browser, with no account and no cloud.</p>
       <div class="actions">
-        <a class="button" href="#install">Install {{NAME}}</a>
-        <a class="button outline" href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Buy with 5% off</a>
-        <a href="setup/?demo">Try setup demo</a>
-        <a href="apps/">Browse apps</a>
+        <a class="button" href="install/">Install in your browser →</a>
+        <a class="button outline" href="setup/?demo">Try setup demo</a>
       </div>
-      <p class="buy-note">5% off the board through the Buy button, taken off at checkout (affiliate link, code <strong>BI29MF2H</strong>).</p>
-      <p class="note"><span class="tag">v{{VERSION}}</span> Eleven languages, MIT-licensed. Recent: <a href="setup/">SD card Files</a>, <a href="blog/guest-wifi-qr-code-e-paper-airbnb-reterminal-sticky/">QR codes</a>, <a href="blog/sticky-os-1-18-ok-menu-turn-off-button-settings/">Button settings</a> and <a href="apps/">Optional Apps</a>.</p>
+      <p class="hero-sub">
+        <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Buy board with 5% off</a> (code <strong>BI29MF2H</strong>, affiliate) · <a href="apps/">Browse apps</a> · <a href="blog/">What’s new</a>
+      </p>
     </div>
     <figure class="device">
       <div class="screen">
@@ -182,22 +182,31 @@
     <h2 id="why-h" class="sr-only">Why {{NAME}}</h2>
     <div class="pillars">
       <div class="pillar">
+        <span class="pillar-num" aria-hidden="true">01</span>
         <h3>Built for a glance</h3>
         <p>E-paper reads like printed paper in daylight and holds its picture with zero power. Every app uses large type and updates calmly.</p>
       </div>
       <div class="pillar">
+        <span class="pillar-num" aria-hidden="true">02</span>
         <h3>Touch + three buttons</h3>
         <p>Tap and swipe like a phone, or use OK, UP and DOWN on the top edge when your hands are wet. <a href="tour/#around">See controls</a>.</p>
       </div>
       <div class="pillar">
+        <span class="pillar-num" aria-hidden="true">03</span>
         <h3>Yours, not a service’s</h3>
         <p>No account, no subscription, MIT-licensed. Direct Open-Meteo and iCal; optional BYO OpenAI key. <a href="specs/#privacy">Privacy details</a>.</p>
       </div>
     </div>
-    <div class="watch-compact" id="watch">
+    <div class="watch-card" id="watch">
       <div>
-        <h3>Watch the 80-second tour</h3>
-        <p>{{NAME}} on a real board: Home, apps and voice, filmed as it draws.</p>
+        <span class="eyebrow">80-second tour</span>
+        <h3>See {{NAME}} on a real board</h3>
+        <p>Home, weather, calendar, notes and voice—filmed live as the e-paper screen draws.</p>
+        <ul class="watch-chapters" aria-label="Video chapters">
+          <li><span>0:00</span> Home &amp; widgets</li>
+          <li><span>0:28</span> Weather &amp; apps</li>
+          <li><span>0:54</span> Voice notes</li>
+        </ul>
       </div>
       <figure class="video">
         <a href="https://www.youtube.com/watch?v=J3zIYAmNVTM" target="_blank" rel="noopener noreferrer">
@@ -291,25 +300,29 @@
 
 <section id="install" aria-labelledby="install-h">
   <div class="wrap">
-    <div class="split">
+    <div class="install-band">
       <div>
-        <h2 id="install-h">Install it on your reTerminal Sticky</h2>
-        <p class="intro">{{NAME}} is a free download (version {{VERSION}}). Plug in over USB and install straight from Chrome or Edge—even from Seeed’s stock firmware. After that it updates itself over WiFi.</p>
+        <span class="eyebrow">Works straight from Seeed’s stock firmware</span>
+        <h2 id="install-h">Install in 3 minutes from your browser</h2>
+        <p class="intro">Plug in over USB-C in Chrome or Edge. After the first flash, {{NAME}} updates itself over WiFi whenever you say so.</p>
+        <ol class="inst-num-steps">
+          <li><span class="step-badge">01</span><div><strong>Plug in over USB-C</strong><p>Connect your reTerminal Sticky with a USB-C data cable—no buttons to hold.</p></div></li>
+          <li><span class="step-badge">02</span><div><strong>Flash at 115200 baud</strong><p>SHA-256 verified automatically; reversible anytime via Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a>.</p></div></li>
+          <li><span class="step-badge">03</span><div><strong>Set up WiFi &amp; apps</strong><p>Open the <a href="setup/">Setup App</a> over USB or Bluetooth to add WiFi, calendars, photos and apps.</p></div></li>
+        </ol>
       </div>
-      <div class="actions">
-        <a class="button" href="install/">Install in your browser</a>
-        <a class="button outline" href="setup/?demo">Try setup demo</a>
+      <div class="install-preview">
+        <p class="install-preview-tag">BROWSER USB FLASHER · v{{VERSION}}</p>
+        <h3>One-click install</h3>
+        <p>Downloads <code>sticky-os-full.bin</code>, verifies its SHA-256, checks for ESP32-S3, and reboots straight into {{NAME}}.</p>
+        <div class="actions">
+          <a class="button button-mark" href="install/">Open browser installer →</a>
+        </div>
+        <p class="install-preview-links">
+          <a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">Manual download (GitHub)</a> · <a href="specs/">Specs &amp; privacy</a>
+        </p>
       </div>
     </div>
-    <ol class="stickies steps">
-      <li><h3>1. Plug in over USB</h3><p>Connect your reTerminal Sticky to a computer with a USB-C data cable and open the browser installer in Chrome or Edge.</p>
-        <p class="sticky-link"><a href="install/">Open browser installer</a></p></li>
-      <li><h3>2. Click Install (3–4 min)</h3><p>The page downloads <code>sticky-os-full.bin</code>, checks its SHA-256, and flashes at <strong>115200 baud</strong>. Reversible at any time via Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a>.</p>
-        <p class="sticky-link"><a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">Manual download (GitHub)</a></p></li>
-      <li><h3>3. Set up WiFi &amp; apps</h3><p>The board restarts into {{NAME}} and shows a QR code. Open the setup app in Chrome or Edge, connect over USB or Bluetooth, and add your WiFi.</p>
-        <p class="sticky-link"><a href="setup/">Open the setup app</a> · <a href="setup/?demo">try the demo</a></p></li>
-    </ol>
-    <p class="aside">Your WiFi and keys are stored on the board, never built into the firmware. <a href="specs/">Hardware specs &amp; privacy</a>.</p>
   </div>
 </section>
 
@@ -339,8 +352,8 @@
 </section>
 
 <section id="faq" aria-labelledby="faq-h">
-  <div class="wrap">
-    <div class="split">
+  <div class="wrap faq-split">
+    <div>
       <h2 id="faq-h">Questions</h2>
       <p class="intro">Quick answers. For full hardware details and network disclosure, see <a href="specs/">Specs &amp; privacy</a>.</p>
     </div>

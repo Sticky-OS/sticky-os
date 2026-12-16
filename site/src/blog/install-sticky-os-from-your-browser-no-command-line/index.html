@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install {{NAME}} from your browser: one click over USB, even from stock firmware</title>
+<meta name="description" content="Flash {{NAME}} onto a Seeed reTerminal Sticky straight from Chrome or Edge over USB—no command line, no hex offsets, and reversible at any time. Plus every fallback option if you use Safari or Firefox.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Install {{NAME}} from your browser: one click over USB, even from stock firmware">
+<meta property="og:description" content="Plug in your reTerminal Sticky over USB-C and install {{NAME}} straight from Chrome or Edge—even from Seeed’s stock firmware.">
+<meta property="og:url" content="https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="article:published_time" content="2026-12-16">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Install {{NAME}} from your browser: one click over USB">
+<meta name="twitter:description" content="One-click USB installer in Chrome or Edge for the Seeed reTerminal Sticky—works straight from stock firmware.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "Install Sticky OS from your browser: one click over USB, even from stock firmware",
+ "description": "Flash Sticky OS onto a Seeed reTerminal Sticky straight from Chrome or Edge over USB—no command line, no hex offsets, and reversible at any time.",
+ "datePublished": "2026-12-16",
+ "dateModified": "2026-12-16",
+ "image": "https://stickyos.org/shots/social-home.jpg",
+ "url": "https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/",
+ "mainEntityOfPage": "https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/",
+ "author": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" },
+ "publisher": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article>
+    <header class="post-head wrap narrow">
+      <p class="kicker"><time datetime="2026-12-16">16 December 2026</time></p>
+      <h1>Install {{NAME}} from your browser: one click over USB, even from stock firmware</h1>
+      <p class="lede">Installing custom firmware used to mean downloading a binary, typing a hex address, and remembering to set 115200 baud. Now you can plug a brand-new reTerminal Sticky into USB and flash {{NAME}} straight from <a href="../../install/">stickyos.org/install</a>.</p>
+    </header>
+
+    <div class="prose wrap narrow">
+      <figure class="browser">
+        <img src="../../shots/setup-install.webp" width="740" height="383" loading="lazy" decoding="async" alt="The Sticky OS browser USB installer showing the three-step stepper, SHA-256 verification and Install button">
+        <figcaption>The browser installer at <a href="../../install/">stickyos.org/install</a>.</figcaption>
+      </figure>
+
+      <h2>How it works—even from Seeed’s stock firmware</h2>
+      <p>The reTerminal Sticky’s USB-C port connects to an ESP32-S3 through a WCH CH343 serial bridge wired to the chip’s auto-reset pins. When you click <strong>Install</strong> in Chrome or Edge, the page uses Web Serial and a self-hosted copy of Espressif’s <code>esptool-js</code> to drop the board straight into its read-only ROM bootloader—so whatever firmware is currently on the board (Seeed’s stock Seeedash, an older version, or a half-finished flash) is bypassed cleanly without holding any buttons.</p>
+
+      <h2>What the installer checks for you</h2>
+      <ul>
+        <li><strong>Same-origin SHA-256 verification:</strong> before writing a single byte, your browser downloads <code>sticky-os-full.bin</code> from <code>stickyos.org</code> and checks its SHA-256 digest against the release manifest.</li>
+        <li><strong>Chip safety check:</strong> it verifies the connected device is an <code>ESP32-S3</code> and refuses to write to anything else.</li>
+        <li><strong>115200 baud for CH343 reliability:</strong> both ROM and stub run at 115200 baud without reopening the serial port, then pulse RTS/EN to reboot straight into {{NAME}} when done.</li>
+        <li><strong>Calm 3–4 minute wait:</strong> the page holds a Screen Wake Lock so your laptop doesn’t fall asleep mid-flash, plays a progress-reactive ambient soundtrack you can mute anytime (which pauses automatically if you switch tabs and resumes when you return), and hands you straight to the <a href="../../setup/">Setup App</a> once the board restarts.</li>
+      </ul>
+
+      <h2>Browser support &amp; alternative install methods</h2>
+      <p>Browser flashing relies on the Web Serial API, which works in desktop <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong>, <strong>Opera</strong> and <strong>Vivaldi</strong> on macOS, Windows, Linux and ChromeOS. Safari, Firefox and mobile browsers don’t support Web Serial yet.</p>
+      <p>If you’re on Safari or Firefox—or prefer the terminal—you have three straightforward alternatives:</p>
+      <ol>
+        <li><strong>One-line CLI:</strong> download <code>sticky-os-full.bin</code> from the <a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">latest GitHub release</a> and run <code>esptool --chip esp32s3 --baud 115200 write-flash 0x0 sticky-os-full.bin</code>.</li>
+        <li><strong>Espressif’s hosted ESP Tool:</strong> a second Chrome/Edge web flasher if you ever want to flash a custom build manually.</li>
+        <li><strong>Going back to stock:</strong> Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a> restores Seeedash at any time. See our <a href="../restore-seeedash-firmware-reterminal-sticky/">restore guide</a>.</li>
+      </ol>
+      <p>After your first USB flash, you won’t need a cable for updates: <strong>Settings → Software update</strong> fetches new releases over WiFi directly from GitHub.</p>
+
+      <p><a class="button" href="../../install/">Open the browser installer →</a></p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>{{NAME}} is an independent, open-source firmware for the Seeed reTerminal Sticky. Not made or endorsed by Seeed Studio.</p>
+      <p><a href="../../">Home</a> · <a href="../../install/">Install</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>

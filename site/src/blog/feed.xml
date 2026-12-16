@@ -5,8 +5,24 @@
   <link href="https://stickyos.org/blog/feed.xml" rel="self"/>
   <link href="https://stickyos.org/blog/"/>
   <id>https://stickyos.org/blog/</id>
-  <updated>2026-12-15T12:00:00Z</updated>
+  <updated>2026-12-16T10:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Install Sticky OS from your browser: one click over USB, even from stock firmware</title>
+    <link href="https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/"/>
+    <id>https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/</id>
+    <published>2026-12-16T10:00:00Z</published>
+    <updated>2026-12-16T10:00:00Z</updated>
+    <summary>Plug in your reTerminal Sticky over USB-C and install Sticky OS straight from Chrome or Edge—even from Seeed’s stock firmware, with SHA-256 verification and CLI fallbacks.</summary>
+  </entry>
+  <entry>
+    <title>Sticky OS 1.19: browse the microSD card and send books and photos from your browser</title>
+    <link href="https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/"/>
+    <id>https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/</id>
+    <published>2026-12-16T09:00:00Z</published>
+    <updated>2026-12-16T09:00:00Z</updated>
+    <summary>No card reader needed: browse folders, check free space, and upload resumable, CRC-32 and SHA-256 verified books and photos to the microSD card from your browser.</summary>
+  </entry>
   <entry>
     <title>Scan to join: a guest WiFi QR code on e-paper, for an Airbnb, a café or your own hallway</title>
     <link href="https://stickyos.org/blog/guest-wifi-qr-code-e-paper-airbnb-reterminal-sticky/"/>
