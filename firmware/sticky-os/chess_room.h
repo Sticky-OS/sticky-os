@@ -46,9 +46,15 @@ String chessRoomId();
 String chessRoomPassword();
 String chessRoomInviteUrl();
 bool chessRoomBusy();
+bool chessRoomSending();
 ChessRoomJob chessRoomDoing();
+uint32_t chessRoomCountedGame();
+void chessRoomMarkCounted(uint32_t gameId);
 
 bool chessRoomAsk(ChessRoomJob job, const String &a = "", const String &b = "");
+void chessRoomSend(const String &text, const String &cid);  // durable outbox, retried until 200
+void chessRoomLeave();                                      // queued leave, never dropped by poll
+void chessRoomResetReplay();                                // rewind lastSeen to 0 for full replay
 void chessRoomService(bool onScreen, bool waitingForOpponent);  // called on netTask
 bool chessRoomFinish(ChessRoomResult &out);                     // called on loop
 void chessRoomPollSoon();

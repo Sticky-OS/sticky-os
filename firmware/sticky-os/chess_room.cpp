@@ -17,11 +17,20 @@ static const char *CR_NVS = "chess_room";
 static const uint32_t CR_POLL_WAIT_MS = 3000;   // waiting for opponent's move on screen
 static const uint32_t CR_POLL_TURN_MS = 12000;  // our turn on screen (still catch resign/rematch)
 static const uint32_t CR_POLL_MAX_MS = 60000;
+static const uint32_t CR_RETRY_MIN_MS = 2000;
+static const uint32_t CR_RETRY_MAX_MS = 15000;
 
 static String crBoard;
 static String crRoom, crToken, crPw, crInvite;
 static bool crCreator = true;
-static uint32_t crLastSeen = 0, crEpoch = 0;
+static uint32_t crLastSeen = 0, crEpoch = 0, crCountedGame = 0;
+
+// Durable one-slot outbox for outbound chess events (moves, resigns, new games).
+// Kept separate from CR_POLL so an in-flight poll can never drop a player action,
+// and persisted to NVS so transient network errors or reboots retry with the same cid.
+static String crOutboxText, crOutboxCid;
+static uint32_t crOutboxRetryAt = 0, crOutboxGap = CR_RETRY_MIN_MS;
+static volatile bool crLeavePending = false;
 
 static SemaphoreHandle_t crLock = nullptr;
 static struct {
@@ -66,6 +75,9 @@ static void saveNvs() {
   p.putString("pw", crPw);
   p.putString("inv", crInvite);
   p.putBool("creator", crCreator);
+  p.putUInt("cg", crCountedGame);
+  p.putString("ob_txt", crOutboxText);
+  p.putString("ob_cid", crOutboxCid);
   p.end();
 }
 
@@ -93,6 +105,12 @@ void chessRoomBegin(const String &boardId) {
     crPw = p.getString("pw", "");
     crInvite = p.getString("inv", "");
     crCreator = p.getBool("creator", true);
+    crCountedGame = p.getUInt("cg", 0);
+    crOutboxText = p.getString("ob_txt", "");
+    crOutboxCid = p.getString("ob_cid", "");
+    crOutboxRetryAt = 0;
+    crOutboxGap = CR_RETRY_MIN_MS;
+    crLeavePending = false;
     crLastSeen = 0;  // replay full game from item 0 on boot so position stays exact
     crEpoch = 0;
     p.end();
@@ -120,7 +138,22 @@ String chessRoomInviteUrl() {
   return crInvite;
 }
 bool chessRoomBusy() { return crAskedSet || crRunning != CR_NONE; }
+bool chessRoomSending() {
+  CrGuard g;
+  return crOutboxText.length() > 0 || crRunning == CR_SEND || crLeavePending;
+}
 ChessRoomJob chessRoomDoing() { return (ChessRoomJob)(crRunning ? crRunning : (crAskedSet ? crAsked.job : CR_NONE)); }
+uint32_t chessRoomCountedGame() {
+  CrGuard g;
+  return crCountedGame;
+}
+void chessRoomMarkCounted(uint32_t gameId) {
+  CrGuard g;
+  if (gameId > crCountedGame) {
+    crCountedGame = gameId;
+    saveNvs();
+  }
+}
 
 bool chessRoomAsk(ChessRoomJob job, const String &a, const String &b) {
   CrGuard g;
@@ -132,13 +165,37 @@ bool chessRoomAsk(ChessRoomJob job, const String &a, const String &b) {
   return true;
 }
 
+void chessRoomSend(const String &text, const String &cid) {
+  CrGuard g;
+  crOutboxText = text;
+  crOutboxCid = cid;
+  crOutboxRetryAt = 0;
+  crOutboxGap = CR_RETRY_MIN_MS;
+  saveNvs();
+}
+
+void chessRoomLeave() {
+  CrGuard g;
+  crOutboxText = crOutboxCid = "";
+  crLeavePending = true;
+  saveNvs();
+}
+
+void chessRoomResetReplay() {
+  CrGuard g;
+  crLastSeen = 0;
+  crPollNow = true;
+}
+
 void chessRoomPollSoon() { crPollNow = true; }
 
 void chessRoomForget() {
   CrGuard g;
   crRoom = crToken = crPw = crInvite = "";
+  crOutboxText = crOutboxCid = "";
   crCreator = true;
-  crLastSeen = crEpoch = 0;
+  crLastSeen = crEpoch = crCountedGame = 0;
+  crLeavePending = false;
   clearNvs();
 }
 
@@ -159,6 +216,7 @@ static int httpCall(const char *method, const String &path, const String &bearer
 
   HTTPClient http;
   http.setReuse(false);
+  http.setConnectTimeout(8000);
   http.setTimeout(10000);
 
   WiFiClient plain;
@@ -186,29 +244,36 @@ static int httpCall(const char *method, const String &path, const String &bearer
 }
 
 // Parses `"items":[{...}, ...]` from a rooms service response.
+// Respects JSON string literals so a `]` or `}` inside a name/text never truncates parsing.
 static void parseItems(const String &body, std::vector<ChessRoomItem> &out, uint32_t &maxN) {
   int pos = body.indexOf("\"items\"");
   if (pos < 0) return;
   pos = body.indexOf('[', pos);
   if (pos < 0) return;
-  int endArr = body.indexOf(']', pos);
-  if (endArr < 0) endArr = body.length();
+  ++pos;
+  const int len = body.length();
 
-  while (pos < endArr) {
-    int obj = body.indexOf('{', pos);
-    if (obj < 0 || obj >= endArr) break;
-    // Find matching closing brace (respecting string literals).
+  while (pos < len) {
+    while (pos < len && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\r' || body[pos] == '\n' || body[pos] == ','))
+      ++pos;
+    if (pos >= len || body[pos] == ']') break;
+    if (body[pos] != '{') break;
+    int obj = pos;
     int close = obj + 1;
+    int depth = 1;
     bool inStr = false, esc = false;
-    while (close < endArr) {
+    while (close < len && depth > 0) {
       char c = body[close];
       if (esc) esc = false;
       else if (c == '\\' && inStr) esc = true;
       else if (c == '"') inStr = !inStr;
-      else if (c == '}' && !inStr) break;
-      ++close;
+      else if (!inStr) {
+        if (c == '{') ++depth;
+        else if (c == '}') --depth;
+      }
+      if (depth > 0) ++close;
     }
-    if (close >= endArr) break;
+    if (depth != 0) break;
     String slice = body.substring(obj, close + 1);
     ChessRoomItem item;
     item.n = (uint32_t)jsonInt(slice, "n");
@@ -235,13 +300,21 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
   {
     CrGuard g;
     if (crResultSet) return;  // wait until loop collects the previous result
-    if (crAskedSet) {
+    uint32_t now = millis();
+    if (crLeavePending) {
+      crLeavePending = false;
+      job = CR_LEAVE;
+    } else if (crAskedSet) {
       job = crAsked.job;
       a = crAsked.a;
       b = crAsked.b;
       crAskedSet = false;
+    } else if (crOutboxText.length() && crRoom.length() && crToken.length() &&
+               (crOutboxRetryAt == 0 || (int32_t)(now - crOutboxRetryAt) >= 0)) {
+      job = CR_SEND;
+      a = crOutboxText;
+      b = crOutboxCid;
     } else if (onScreen && crRoom.length() && crToken.length()) {
-      uint32_t now = millis();
       if (crPollNow || (int32_t)(now - crPollAt) >= 0) {
         crPollNow = false;
         job = CR_POLL;
@@ -261,7 +334,7 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
 
   if (job == CR_CREATE) {
     String req = "{\"board\":\"" + jsonEscape(crBoard) + "\",\"name\":\"" + jsonEscape(boardName()) +
-                 "\",\"room_name\":\"Chess\"}";
+                 "\",\"room_name\":\"Chess\",\"max_members\":2,\"keep_items\":1000}";
     res.status = httpCall("POST", "/v1/rooms", "", req, body);
     if (res.status == 201 || res.status == 200) {
       String nr = jsonString(body, "room");
@@ -280,6 +353,8 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
           crCreator = true;
           crLastSeen = 0;
           crEpoch = 0;
+          crCountedGame = 0;
+          crOutboxText = crOutboxCid = "";
           saveNvs();
         }
         res.room = nr;
@@ -314,6 +389,8 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
           crCreator = false;
           crLastSeen = 0;
           crEpoch = 0;
+          crCountedGame = 0;
+          crOutboxText = crOutboxCid = "";
           saveNvs();
         }
         res.room = r;
@@ -359,6 +436,8 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
           crCreator = false;
           crLastSeen = 0;
           crEpoch = 0;
+          crCountedGame = 0;
+          crOutboxText = crOutboxCid = "";
           saveNvs();
         }
         res.room = nr;
@@ -389,28 +468,50 @@ void chessRoomService(bool onScreen, bool waitingForOpponent) {
       res.status = httpCall("GET", path, tok, "", body);
     }
     if (res.status == 200 || res.status == 201) {
-      uint32_t newEpoch = (uint32_t)jsonInt(body, "epoch");
-      uint32_t maxN = lastSeen;
-      if (epoch != 0 && newEpoch != 0 && newEpoch != epoch) {
-        res.resetReplay = true;
-        maxN = 0;
-      }
-      parseItems(body, res.items, maxN);
-      bool more = jsonTrue(body, "more");
-      {
+      if (job == CR_SEND) {
         CrGuard g;
-        crLastSeen = maxN;
-        if (newEpoch) crEpoch = newEpoch;
+        if (crOutboxCid == b) {
+          crOutboxText = crOutboxCid = "";
+          crOutboxRetryAt = 0;
+          crOutboxGap = CR_RETRY_MIN_MS;
+          saveNvs();
+        }
       }
-      crPollGap = waitingForOpponent ? CR_POLL_WAIT_MS : CR_POLL_TURN_MS;
-      crPollAt = millis() + (more ? 200u : crPollGap);
-    } else if (res.status == 401 || res.status == 404) {
+      uint32_t newEpoch = (uint32_t)jsonInt(body, "epoch");
+      if (epoch != 0 && newEpoch != 0 && newEpoch != epoch) {
+        // Room epoch changed: discard this partial page and refetch from 0.
+        res.resetReplay = true;
+        CrGuard g;
+        crLastSeen = 0;
+        crEpoch = newEpoch;
+        crPollNow = true;
+      } else {
+        uint32_t maxN = lastSeen;
+        parseItems(body, res.items, maxN);
+        bool more = jsonTrue(body, "more");
+        {
+          CrGuard g;
+          crLastSeen = maxN;
+          if (newEpoch) crEpoch = newEpoch;
+        }
+        crPollGap = waitingForOpponent ? CR_POLL_WAIT_MS : CR_POLL_TURN_MS;
+        crPollAt = millis() + (more ? 200u : crPollGap);
+      }
+    } else if (res.status == 401) {
       res.error = "Room closed";
       chessRoomForget();
     } else {
-      crPollGap = min<uint32_t>(crPollGap * 2u, CR_POLL_MAX_MS);
-      crPollAt = millis() + crPollGap;
-      if (job == CR_SEND) res.error = "Send failed";
+      if (job == CR_SEND) {
+        CrGuard g;
+        if (crOutboxCid == b) {
+          crOutboxRetryAt = millis() + crOutboxGap;
+          crOutboxGap = min<uint32_t>(crOutboxGap * 2u, CR_RETRY_MAX_MS);
+        }
+        res.error = "Send failed";
+      } else {
+        crPollGap = min<uint32_t>(crPollGap * 2u, CR_POLL_MAX_MS);
+        crPollAt = millis() + crPollGap;
+      }
     }
   } else if (job == CR_LEAVE) {
     if (room.length() && tok.length()) {

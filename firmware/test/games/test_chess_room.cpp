@@ -63,12 +63,20 @@ static void testTwoBoardSyncAndSecurity() {
   CHECK(boardA.amWhite() && !boardB.amWhite());
   CHECK(boardA.isMyTurn(posA) && !boardB.isMyTurn(posB));
 
+  auto isPosOver = [&](const chess::Position &p, const RoomGame &rg) {
+    if (rg.resigned) return true;
+    chess::generateLegalMoves(p, scratch);
+    return scratch.count == 0;
+  };
+
   std::vector<SimItem> roomLog;
   auto deliver = [&](const SimItem &it, ApplyResult expectA, ApplyResult expectB) {
     roomLog.push_back(it);
     chess::Move mA{}, mB{};
-    ApplyResult rA = boardA.applyItem(it.text.c_str(), it.fromCreator, posA, scratch, &mA);
-    ApplyResult rB = boardB.applyItem(it.text.c_str(), !it.fromCreator, posB, scratch, &mB);
+    bool overA = isPosOver(posA, boardA);
+    bool overB = isPosOver(posB, boardB);
+    ApplyResult rA = boardA.applyItem(it.text.c_str(), it.fromCreator, posA, scratch, &mA, overA);
+    ApplyResult rB = boardB.applyItem(it.text.c_str(), !it.fromCreator, posB, scratch, &mB, overB);
     CHECK(rA == expectA && rB == expectB);
     if (rA == APPLY_MOVE) {
       chess::Undo u;
@@ -92,6 +100,8 @@ static void testTwoBoardSyncAndSecurity() {
 
   // Scholar's Mate played across the room:
   deliver({true, "chess1:m:1:0:e2e4"}, APPLY_MOVE, APPLY_MOVE);
+  // Mid-game EV_NEW attempt (opponent trying to wipe a game in progress) -> rejected!
+  deliver({false, "chess1:n:2:0"}, APPLY_IGNORED, APPLY_IGNORED);
   // Duplicate ply 0 -> ignored!
   deliver({true, "chess1:m:1:0:e2e4"}, APPLY_IGNORED, APPLY_IGNORED);
   deliver({false, "chess1:m:1:1:e7e5"}, APPLY_MOVE, APPLY_MOVE);
@@ -106,6 +116,12 @@ static void testTwoBoardSyncAndSecurity() {
   CHECK(scratch.count == 0 && chess::isInCheck(posA));
   chess::generateLegalMoves(posB, scratch);
   CHECK(scratch.count == 0 && chess::isInCheck(posB));
+
+  // Resign after checkmate -> ignored (prevents double counting)!
+  deliver({false, "chess1:r:1"}, APPLY_IGNORED, APPLY_IGNORED);
+
+  // Non-sequential gameId jump -> ignored!
+  deliver({false, "chess1:n:5:0"}, APPLY_IGNORED, APPLY_IGNORED);
 
   // Rematch: gameId 2, colors swapped (creator is now Black, joiner is White!).
   deliver({false, "chess1:n:2:0"}, APPLY_NEW_GAME, APPLY_NEW_GAME);
@@ -125,7 +141,7 @@ static void testTwoBoardSyncAndSecurity() {
   chess::setStartPosition(posReboot);
   for (const SimItem &it : roomLog) {
     chess::Move mv{};
-    ApplyResult r = rebootB.applyItem(it.text.c_str(), !it.fromCreator, posReboot, scratch, &mv);
+    ApplyResult r = rebootB.applyItem(it.text.c_str(), !it.fromCreator, posReboot, scratch, &mv, isPosOver(posReboot, rebootB));
     if (r == APPLY_MOVE) {
       chess::Undo u;
       chess::makeMove(posReboot, mv, u);

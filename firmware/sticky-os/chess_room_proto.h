@@ -140,13 +140,16 @@ struct RoomGame {
 
   // Processes one room item in order. Validates turn ownership (via `mine`) and
   // move legality (via ChessCore). Does NOT mutate `pos` when returning APPLY_IGNORED.
+  // `currentOver` is true when the current game has already ended on the board
+  // (mate/stalemate/draw/resign), preventing mid-game resets or post-mate resigns.
   ApplyResult applyItem(const char *text, bool mine, chess::Position &pos, chess::MoveList &legal,
-                        chess::Move *outMove = nullptr) {
+                        chess::Move *outMove = nullptr, bool currentOver = false) {
     Event ev;
     if (!parseEvent(text, ev)) return APPLY_IGNORED;
 
     if (ev.type == EV_NEW) {
-      if (ev.gameId <= gameId) return APPLY_IGNORED;
+      if (gameId == 0xFFFFFFFFu || ev.gameId != gameId + 1u) return APPLY_IGNORED;
+      if (!currentOver && !resigned && appliedPlies > 0) return APPLY_IGNORED;
       gameId = ev.gameId;
       creatorWhite = ev.creatorWhite;
       appliedPlies = 0;
@@ -159,14 +162,14 @@ struct RoomGame {
     if (ev.gameId != gameId) return APPLY_IGNORED;
 
     if (ev.type == EV_RESIGN) {
-      if (resigned) return APPLY_IGNORED;
+      if (resigned || currentOver) return APPLY_IGNORED;
       resigned = true;
       resignerWhite = mine ? amWhite() : !amWhite();
       return APPLY_RESIGN;
     }
 
     if (ev.type == EV_MOVE) {
-      if (resigned || ev.ply != appliedPlies) return APPLY_IGNORED;
+      if (resigned || currentOver || ev.ply != appliedPlies) return APPLY_IGNORED;
       const bool expectedMine = (pos.whiteToMove == amWhite());
       if (mine != expectedMine) return APPLY_IGNORED;  // reject spoofed opponent/self moves
 

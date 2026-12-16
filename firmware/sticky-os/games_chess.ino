@@ -167,7 +167,7 @@ static bool chessOver() { return chessS->end != boards::END_NONE; }
 static bool chessFlipped() { return chessS->online && !chessS->roomGame.amWhite(); }
 static bool chessYourTurn() {
   if (chessOver()) return false;
-  if (chessS->online) return !chessRoomBusy() && chessS->roomGame.isMyTurn(chessS->pos);
+  if (chessS->online) return !chessRoomSending() && chessS->roomGame.isMyTurn(chessS->pos);
   return !chessS->thinking && chessS->pos.whiteToMove;
 }
 
@@ -220,17 +220,30 @@ static void chessNew() {
   chessSettle();
 }
 
-static void chessFinish() {
-  GameProgress &p = gameProgress();
-  bool amWhite = !chessS->online || chessS->roomGame.amWhite();
-  bool won = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove != amWhite) ||
-             (chessS->end == boards::END_RESIGNED && chessS->online && chessS->roomGame.resignerWhite != amWhite);
-  bool lost = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove == amWhite) ||
-              (chessS->end == boards::END_RESIGNED && (!chessS->online || chessS->roomGame.resignerWhite == amWhite));
-  if (won) p.chessWins++, beep(2400, 120);
-  else if (lost) p.chessLosses++, beep(800, 200);
-  else p.chessDraws++;
-  gamesChanged();
+static void chessFinish(bool silent = false) {
+  bool countIt = true;
+  if (chessS->online) {
+    if (chessS->roomGame.gameId <= chessRoomCountedGame()) countIt = false;
+    else chessRoomMarkCounted(chessS->roomGame.gameId);
+  }
+  if (countIt) {
+    GameProgress &p = gameProgress();
+    bool amWhite = !chessS->online || chessS->roomGame.amWhite();
+    bool won = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove != amWhite) ||
+               (chessS->end == boards::END_RESIGNED && chessS->online && chessS->roomGame.resignerWhite != amWhite);
+    bool lost = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove == amWhite) ||
+                (chessS->end == boards::END_RESIGNED && (!chessS->online || chessS->roomGame.resignerWhite == amWhite));
+    if (won) {
+      p.chessWins++;
+      if (!silent) beep(2400, 120);
+    } else if (lost) {
+      p.chessLosses++;
+      if (!silent) beep(800, 200);
+    } else {
+      p.chessDraws++;
+    }
+    gamesChanged();
+  }
   chessS->sel = -1, chessS->promoting = chessS->resignArmed = chessS->panel = false;  // the result and New game show without it
   gs->gFocusId = -1;
 }
@@ -261,7 +274,7 @@ static void chessPlay(const chess::Move &m) {
     chessApply(m);
     chessS->roomGame.appliedPlies++;
     chessS->boardSan[0] = 0;
-    chessRoomAsk(CR_SEND, payload, cid);
+    chessRoomSend(payload, cid);
     if (chessOver()) return chessFinish(), render(true);
     return render(false);
   }
@@ -373,7 +386,7 @@ static String chessSay() {
   }
   if (chessS->resignArmed) return T(S_CHESS_RESIGN_SURE);
   if (chessS->online) {
-    if (chessRoomDoing() == CR_SEND) return T(S_CHESS_SENDING);
+    if (chessRoomSending()) return T(S_CHESS_SENDING);
     if (!chessS->roomGame.isMyTurn(chessS->pos)) return T(S_CHESS_WAIT_OPP);
   }
   if (chessS->sel >= 0) return T(S_CHESS_WHERE);
@@ -624,6 +637,8 @@ static void actChess(int id) {
   if (id == ID_BACK) return chessS->panel = false, gs->gGame = -1, gs->gFocusId = -1, render(false);
   if (id == ID_NEW) {
     if (chessS->online) {
+      if (!chessOver() && chessS->plies > 0) return;  // never wipe an in-progress online game
+      if (chessS->roomGame.gameId == 0xFFFFFFFFu) return;
       uint32_t nextId = chessS->roomGame.gameId + 1;
       bool nextCreatorWhite = !chessS->roomGame.creatorWhite;
       char payload[32], cid[24];
@@ -634,7 +649,7 @@ static void actChess(int id) {
       chessS->roomGame.appliedPlies = 0;
       chessS->roomGame.resigned = false;
       chessNew();
-      chessRoomAsk(CR_SEND, payload, cid);
+      chessRoomSend(payload, cid);
       return gs->gFocusId = -1, render(true);
     }
     return chessNew(), gs->gFocusId = -1, render(true);
@@ -677,7 +692,7 @@ static void actChess(int id) {
     return render(false);
   }
   if (id == CH_ROOM_LEAVE) {
-    chessRoomAsk(CR_LEAVE);
+    chessRoomLeave();
     chessS->online = false;
     chessS->roomUi = 0;
     chessS->panel = false;
@@ -720,7 +735,7 @@ static void actChess(int id) {
       chessroom::makeCid(chessS->roomGame.gameId, chessS->roomGame.appliedPlies, 'r', cid);
       chessS->roomGame.resigned = true;
       chessS->roomGame.resignerWhite = chessS->roomGame.amWhite();
-      chessRoomAsk(CR_SEND, payload, cid);
+      chessRoomSend(payload, cid);
     }
     chessS->end = boards::END_RESIGNED;
     chessFinish();
@@ -742,17 +757,25 @@ static void actChess(int id) {
 
 // Demo mode ended (crossplayDemoEnded): the next open deals afresh.
 static void chessForget() {
-  if (chessS) chessS->made = false;
+  if (chessS) {
+    chessS->made = false;
+    chessS->online = false;
+  }
 }
 
 static void chessOpen() {
   chessEnsure();
-  if (!demoMode && chessRoomInRoom() && !chessS->online) {
-    chessS->online = true;
-    chessS->roomGame.reset(chessRoomAmCreator());
-    chessNew();
-    chessRoomPollSoon();
+  if (!demoMode && chessRoomInRoom()) {
+    if (!chessS->online || !chessS->made) {
+      chessS->online = true;
+      chessS->roomGame.reset(chessRoomAmCreator());
+      chessRoomResetReplay();
+      chessNew();
+    } else {
+      chessRoomPollSoon();
+    }
   } else if (!chessS->made || chessOver() || demoMode) {
+    chessS->online = false;
     chessNew();
   }
   chessS->promoting = chessS->resignArmed = chessS->panel = false;
@@ -840,7 +863,7 @@ void chessRoomTick() {
   bool needRender = false, fullRefresh = false;
   if (res.error.length()) {
     snprintf(chessS->roomErr, sizeof(chessS->roomErr), "%s", res.error.c_str());
-    if (res.status == 401 || res.status == 404) {
+    if (res.status == 401 && (res.job == CR_POLL || res.job == CR_SEND)) {
       chessS->online = false;
       chessS->roomUi = 0;
       chessNew();
@@ -881,9 +904,11 @@ void chessRoomTick() {
       needRender = true;
     }
     bool gotOppMove = false;
+    bool replaying = res.resetReplay || res.items.size() > 1;
     for (const ChessRoomItem &item : res.items) {
       chess::Move mv{};
-      chessroom::ApplyResult ar = chessS->roomGame.applyItem(item.text.c_str(), item.mine, chessS->pos, chessS->rootScratch, &mv);
+      chessroom::ApplyResult ar =
+          chessS->roomGame.applyItem(item.text.c_str(), item.mine, chessS->pos, chessS->rootScratch, &mv, chessOver());
       if (ar == chessroom::APPLY_NEW_GAME) {
         chessNew();
         needRender = fullRefresh = true;
@@ -891,14 +916,14 @@ void chessRoomTick() {
         chessApply(mv);
         if (!item.mine) gotOppMove = true;
         needRender = true;
-        if (chessOver()) chessFinish(), fullRefresh = true;
+        if (chessOver()) chessFinish(replaying), fullRefresh = true;
       } else if (ar == chessroom::APPLY_RESIGN) {
         chessS->end = boards::END_RESIGNED;
-        chessFinish();
+        chessFinish(replaying);
         needRender = fullRefresh = true;
       }
     }
-    if (gotOppMove && !chessOver() && gameProgress().chessSound) {
+    if (gotOppMove && !replaying && !chessOver() && gameProgress().chessSound) {
       beep(2000, 50);
       delay(40);
       beep(2600, 65);

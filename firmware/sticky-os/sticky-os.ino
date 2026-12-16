@@ -7393,7 +7393,7 @@ bool cfgSeedFromBuild();  // config_seed.cpp
 
 // The namespaces a factory reset erases besides the settings: the UI's own
 // preferences (rotation, sound, hidden apps...) and the Bluetooth bonds.
-static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota"};
+static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota", "chess_room"};
 
 // The setup protocol runs on the loop: wait 2 s at most for the radio
 // (one join try holds it 10 s at most), then the app is told "busy, try again".
