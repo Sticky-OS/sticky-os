@@ -221,6 +221,12 @@ class BookLibrary {
   int lastRead();
   // Removes the book's file from the card, and what the library kept of it.
   bool deleteBook(int i);
+  // Forgets that book i was ever opened: its place, its bookmarks and its own
+  // reading figures go, and it is a new book again. The book stays on the
+  // card, with its converted copy (it opens at once), and the time and pages
+  // read stay in the card's statistics; a book that had counted as finished
+  // no longer does. Closes it if it's the open one. False: the card didn't take it.
+  bool forgetReading(int i);
 
   // ---- opening a book
   // Starts opening book i: ready at once if it was converted before, else the

@@ -1195,6 +1195,87 @@ static void testStats() {
   }
 }
 
+// "Stop reading": a book started is new again, its copy kept, the card's totals too.
+static void testForget() {
+  std::string root = fresh("forget"), cache = cacheOf(root);
+  put(root + "/books/a.txt", "T:Alpha|A:|");
+  put(root + "/books/b.txt", "T:Beta|A:|");
+  put(root + "/books/c.txt", "T:Gamma|A:|");
+  std::string kA, kB;
+  {
+    BookLibrary lib(root.c_str());
+    wire(lib);
+    scanAll(lib);
+    fake.reset();
+    fake.flowBytes = 20000;
+    CHECK(openTitle(lib, "Alpha", 1000) == BOOK_DONE);
+    kA = lib.openKey();
+    lib.setPosition(19000, 1100);
+    lib.addReading(600, 10, 19000, 1100, 5);
+    lib.setFinished(1200);
+    lib.closeBook();
+    CHECK(openTitle(lib, "Beta", 2000) == BOOK_DONE);
+    kB = lib.openKey();
+    lib.setPosition(5000, 2100);
+    lib.addReading(300, 4, 5000, 2100, 5);
+    CHECK(lib.addMark(4000, "here") && lib.saveState());
+    CHECK(lib.count(LB_READING) == 1 && lib.count(LB_FINISHED) == 1 && lib.count(LB_NEW) == 1 && lib.lastRead() == 0);
+    uint32_t gen = lib.generation();
+    int all = lib.count();
+    CHECK(!lib.forgetReading(-1) && !lib.forgetReading(all));
+
+    // The open book: closed, new again, and only its place is gone from the card.
+    CHECK(lib.forgetReading(lib.find(kB.c_str())));
+    CHECK(!lib.isOpen() && lib.generation() != gen && lib.count() == all);
+    CHECK(lib.count(LB_READING) == 0 && lib.count(LB_NEW) == 2 && lib.lastRead() == -1);
+    LibBook b;
+    CHECK(lib.book(lib.find(kB.c_str()), b) && b.status == LB_NEW && b.permille == 0 && b.lastRead == 0 && b.secsRead == 0);
+    CHECK(!exists(cache + kB + ".pos") && exists(cache + kB + ".flow") && exists(cache + kB + ".meta") && exists(root + "/books/b.txt"));
+    CHECK(exists(cache + kA + ".pos"));
+    LibInfo in;
+    CHECK(lib.bookInfo(lib.find(kB.c_str()), in) && in.status == LB_NEW && in.position == 0 && in.marks == 0 && in.stats.secs == 0 && in.converted);
+    LibStats ls = lib.libraryStats(5);
+    CHECK(ls.totalSecs == 900 && ls.totalPages == 14 && ls.booksFinished == 1 && ls.secsToday == 900);  // that reading happened
+    // Opened again: at once, from the top, with nothing of before.
+    int begins = fake.begins;
+    CHECK(openAll(lib, lib.find(kB.c_str()), 3000) == BOOK_DONE && fake.begins == begins);
+    CHECK(lib.position() == 0 && lib.markCount() == 0 && lib.bookStats().secs == 0 && lib.bookStats().started == 0);
+    lib.closeBook();
+    CHECK(lib.forgetReading(lib.find(kB.c_str())));  // one not open
+    CHECK(lib.book(lib.find(kB.c_str()), b) && b.status == LB_NEW && !exists(cache + kB + ".pos"));
+    CHECK(lib.forgetReading(lib.find(kB.c_str())));  // one never opened: nothing to do
+    CHECK(lib.forgetReading(byTitle(lib, "Gamma")));
+
+    // A finished book: it no longer counts as finished, until it is finished again.
+    CHECK(lib.forgetReading(lib.find(kA.c_str())));
+    CHECK(lib.count(LB_FINISHED) == 0 && lib.count(LB_NEW) == 3 && lib.libraryStats(5).booksFinished == 0);
+    CHECK(lib.libraryStats(5).totalSecs == 900);
+    CHECK(openAll(lib, lib.find(kA.c_str()), 4000) == BOOK_DONE && !lib.finished() && lib.position() == 0);
+    lib.setFinished(4100);
+    CHECK(lib.libraryStats(5).booksFinished == 1);
+    lib.closeBook();
+    CHECK(openTitle(lib, "Gamma", 5000) == BOOK_DONE);
+    lib.setPosition(100, 5100);
+    CHECK(lib.forgetReading(byTitle(lib, "Gamma")));
+  }
+  {  // after a restart, and with the list's file lost: still new
+    BookLibrary lib(root.c_str());
+    wire(lib);
+    scanAll(lib);
+    CHECK(lib.count(LB_NEW) == 2 && lib.count(LB_FINISHED) == 1 && lib.count(LB_READING) == 0);
+    CHECK(lib.libraryStats(5).booksFinished == 1 && lib.libraryStats(5).totalSecs == 900);
+  }
+  remove((cache + "library.idx").c_str());
+  {
+    BookLibrary lib(root.c_str());
+    wire(lib);
+    scanAll(lib);
+    LibBook b;
+    CHECK(lib.count(LB_NEW) == 2 && lib.count(LB_READING) == 0);
+    CHECK(lib.book(lib.find(kB.c_str()), b) && b.status == LB_NEW && b.secsRead == 0);
+  }
+}
+
 static void testDays() {
   std::string root = fresh("days"), cache = cacheOf(root);
   put(root + "/books/a.txt", "T:A|A:|");
@@ -1525,6 +1606,7 @@ int main(int argc, char **argv) {
   testOpen();
   testCardGone();
   testStats();
+  testForget();
   testDays();
   testOldFormats();
   testInfo();

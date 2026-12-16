@@ -70,6 +70,8 @@ struct BooksState {
   int dCurrent = -1;            // the chapter the reader is in
   int dHitN = 0;
   struct { int16_t y0, y1, what; } dHits[24];  // what: -1 the button, 0.. a chapter
+  bool stopAsk = false;         // the card that asks before "Stop reading" is up
+  int16_t stopX = 0, stopY = 0, stopW = 0, stopH = 0;  // "Stop reading" on the page (stopW 0: not shown), or on the card
   int statsFrom = BM_LIBRARY;   // where the statistics go back to
   // Reading time: counted between page turns, given to the library at each
   int toOpenToc = -1;           // a chapter tapped on a book's page: go there once the book is open
@@ -918,6 +920,7 @@ void booksShowDetails(int index) {
   if (!bs->lib || !bs->lib->bookInfo(index, bs->info)) return;
   bs->detail = index;
   bs->detailPage = 0;
+  bs->stopAsk = false;
   bs->mode = BM_DETAILS;
   if (bs->info.converted) booksLoadDetailToc(bs->info.flowPath.c_str());
   else bs->dOff.clear(), bs->dTitle.clear(), bs->dLevel.clear(), bs->dPool.clear(), bs->dCurrent = -1;
@@ -946,7 +949,9 @@ static void booksDetailItems() {
   int m = TALL ? 24 : 40;
   bool started = in.position > 0 || in.finished || in.stats.secs > 0;
   items.push_back({DI_HEAD, (int16_t)(TALL ? 214 : 190), 0});
-  items.push_back({DI_BUTTON, 86, 0});
+  // A book being read can be put back with the new ones: "Stop reading",
+  // beside the big button when wide, under it when tall.
+  items.push_back({DI_BUTTON, (int16_t)(TALL && in.status == LB_READING ? 144 : 86), 0});
   if (started) items.push_back({DI_PROGRESS, 64, 0});
   if (in.stats.secs > 0 || in.stats.pages > 0) items.push_back({DI_STATS, (int16_t)(TALL ? 150 : 84), 0});
   const BookFont *df = booksDescFont();
@@ -1007,7 +1012,7 @@ static void booksDrawDetailHead(int y) {
   text(x, ty + 6, &FreeSans9pt7b, size.c_str());
   String state = in.finished && in.stats.finishedAt ? TF(S_BOOKS_FINISHED_ON, booksDate(in.stats.finishedAt).c_str())
                  : in.finished                      ? String(T(S_BOOKS_FINISHED))
-                 : in.position > 0                  ? TF(S_BOOKS_PERCENT, in.permille / 10)
+                 : in.position > 0 || in.status == LB_READING ? TF(S_BOOKS_PERCENT, in.permille / 10)  // opened, if only at its cover: it's under Reading
                                                     : String(T(S_BOOKS_NEW));
   text(x, ty + 40, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, state, w).c_str());
 }
@@ -1034,6 +1039,7 @@ static void booksDrawDetails() {
   bs->detailPage = constrain(bs->detailPage, 0, bs->detailPages - 1);
   int first = starts[bs->detailPage], last = bs->detailPage + 1 < bs->detailPages ? starts[bs->detailPage + 1] : items.size();
   bs->dHitN = 0;
+  bs->stopW = 0;
   bkCoverW = 0;
   uint32_t flow = max<uint32_t>(1, in.flowSize);
   for (int i = first, y = top; i < last; i++) {
@@ -1041,8 +1047,19 @@ static void booksDrawDetails() {
     switch (it.kind) {
       case DI_HEAD: booksDrawDetailHead(y); break;
       case DI_BUTTON: {
-        StrId label = in.finished ? S_BOOKS_READ_AGAIN : in.position > 0 ? S_BOOKS_CONTINUE_BTN : S_BOOKS_START;
-        pillButton(m, y + 8, W - 2 * m, 64, T(label), true, &FreeSansBold12pt7b);
+        StrId label = in.finished ? S_BOOKS_READ_AGAIN : in.position > 0 || in.status == LB_READING ? S_BOOKS_CONTINUE_BTN : S_BOOKS_START;
+        int bw = W - 2 * m;
+        if (in.status == LB_READING) {
+          const char *stop = T(S_BOOKS_STOP);
+          if (TALL) bs->stopX = m, bs->stopY = y + 82, bs->stopW = bw, bs->stopH = 50;
+          else {
+            bs->stopW = constrain(textW(&FreeSansBold12pt7b, stop) + 56, 200, bw / 2 - 16), bs->stopH = 64;
+            bs->stopX = W - m - bs->stopW, bs->stopY = y + 8;
+            bw -= bs->stopW + 16;
+          }
+          pillButton(bs->stopX, bs->stopY, bs->stopW, bs->stopH, fitted(&FreeSansBold12pt7b, stop, bs->stopW - 24).c_str(), false, &FreeSansBold12pt7b);
+        }
+        pillButton(m, y + 8, bw, 64, T(label), true, &FreeSansBold12pt7b);
         if (bs->dHitN < 24) bs->dHits[bs->dHitN++] = {(int16_t)y, (int16_t)(y + it.h), -1};
         break;
       }
@@ -1113,6 +1130,45 @@ static void booksDrawDetails() {
   }
 }
 
+// The card that asks before a book's place is forgotten: what goes, then
+// "Stop reading" and Cancel. Over the book's page; a tap anywhere else, a
+// swipe or a button takes it away again.
+static void booksDrawStopCard() {
+  const GFXfont *big = &FreeSansBold12pt7b, *body = &FreeSans12pt7b;
+  int bw = min(W - 40, 480), inner = bw - 56;
+  std::vector<String> title = wrapped(big, T(S_BOOKS_STOP_ASK), inner), note = wrapped(body, T(S_BOOKS_STOP_NOTE), inner);
+  int bh = 30 + title.size() * 30 + 10 + note.size() * 28 + 18 + 54 + 10 + 50 + 24;
+  int bx = (W - bw) / 2, by = max(BODY_Y + 4, BODY_Y + (H - BODY_Y - bh) / 2);
+  canvas->fillRoundRect(bx - 6, by - 6, bw + 12, bh + 12, 22, PAPER);
+  for (int k = 0; k < 3; k++) canvas->drawRoundRect(bx + k, by + k, bw - 2 * k, bh - 2 * k, 18 - k, INK);
+  int y = by + 30 + 22;
+  for (const String &l : title) textCentre(W / 2, y, big, l.c_str()), y += 30;
+  y += 10;
+  for (const String &l : note) textCentre(W / 2, y, body, l.c_str()), y += 28;
+  y += 18 - 22;
+  bs->stopX = bx + 28, bs->stopY = y, bs->stopW = inner, bs->stopH = 54;
+  pillButton(bs->stopX, y, inner, 54, fitted(big, T(S_BOOKS_STOP), inner - 24).c_str(), true, big);
+  pillButton(bx + 28, y + 64, inner, 50, T(S_G_CANCEL), false, big);
+}
+
+// "Stop reading", confirmed: the book is new again, and the library shows it there.
+static void booksStopReading() {
+  bs->stopAsk = false;
+  if (!bs->lib) return;
+  if (bs->lib->isOpen() && !strcmp(bs->lib->openKey(), bs->info.key)) {  // it's the one in the reader
+    if (bs->pager) bs->pager->close();
+    prefs.remove("bopen");
+  }
+  int i = bs->lib->find(bs->info.key);  // the list may have moved since the page was made
+  bool ok = i >= 0 && bs->lib->forgetReading(i);
+  Serial.printf("books: stop reading \"%s\": %s\n", bs->info.title.c_str(), ok ? "its place is cleared" : "FAILED");
+  if (!ok && bs->lib->state() == LS_OK && i >= 0) return booksShowDetails(i);  // the card didn't take it: as it was
+  bs->mode = BM_LIBRARY;
+  bs->focus = -2;
+  bs->libPage = 0;
+  render(false);
+}
+
 // The cover in its box on the book's page. In black and white (the greys
 // the decoder makes, as a halftone), so the page goes up with a quick partial
 // refresh rather than the panel's slow four-grey one; the last cover decoded
@@ -1155,6 +1211,16 @@ static void booksDetailsRead(int chapter) {
 }
 
 void booksDetailsTap(int x, int y) {
+  bool onStop = bs->stopW && x >= bs->stopX && x < bs->stopX + bs->stopW && y >= bs->stopY - 4 && y < bs->stopY + bs->stopH + 4;
+  if (bs->stopAsk) {  // the card: its button, or away with it
+    if (onStop) return booksStopReading();
+    bs->stopAsk = false;
+    return render(false);
+  }
+  if (onStop) {
+    bs->stopAsk = true;
+    return render(false);
+  }
   if (y > H - 70 && x < 200) {  // Back
     bs->mode = BM_LIBRARY;
     return render(false);
@@ -1225,7 +1291,11 @@ bool booksDraw(bool fs) {
     case BM_TEXT: return booksDrawReader(fs);
     case BM_TOC:
     case BM_MARKS: booksDrawList(); return false;
-    case BM_DETAILS: booksDrawDetails(); booksDetailsCover(); return false;
+    case BM_DETAILS:
+      booksDrawDetails();
+      booksDetailsCover();
+      if (bs->stopAsk) booksDrawStopCard();  // over the page and its cover
+      return false;
     case BM_STATS: booksDrawStats(); return false;
     default: booksDrawLibrary(); return false;
   }
@@ -1449,6 +1519,11 @@ bool booksSwipe(int x0, int y0, int dx, int dy) {
       }
       return true;
     case BM_DETAILS:
+      if (bs->stopAsk) {
+        bs->stopAsk = false;
+        render(false);
+        return true;
+      }
       if (!vertical) return false;
       bs->detailPage = constrain(bs->detailPage + (dy < 0 ? 1 : -1), 0, bs->detailPages - 1);
       render(false);
@@ -1485,7 +1560,8 @@ void booksMove(int move) {
       bs->listPage = max(0, bs->listPage + move);
       return render(false);
     case BM_DETAILS:
-      bs->detailPage = constrain(bs->detailPage + move, 0, bs->detailPages - 1);
+      if (bs->stopAsk) bs->stopAsk = false;
+      else bs->detailPage = constrain(bs->detailPage + move, 0, bs->detailPages - 1);
       return render(false);
     case BM_LIBRARY: {
       if (!bs->lib || bs->lib->state() != LS_OK) return;
@@ -1513,7 +1589,10 @@ void booksOk() {
       if (bs->focus == -1 || (bs->focus == -2 && bs->lib && bs->lib->lastRead() >= 0)) booksOpen(bs->lib->lastRead());
       else if (bs->focus >= 0) return booksShowDetails(bs->focus);
       break;
-    case BM_DETAILS: return booksDetailsRead(-1);  // the big button
+    case BM_DETAILS:
+      if (!bs->stopAsk) return booksDetailsRead(-1);  // the big button
+      bs->stopAsk = false;  // OK never clears a book's place: the card goes
+      break;
     case BM_STATS: bs->mode = bs->statsFrom; break;
     default: return;
   }
@@ -1632,6 +1711,10 @@ void booksCommand(String cmd) {
       bs->detailPage = min(bs->detailPage + 1, bs->detailPages - 1);
       render(false);
     } else booksShowDetails(arg.toInt());
+  } else if (verb == "stop") {  // on a book's page: the card that asks (book stop), or its "Stop reading" (book stop yes)
+    if (bs->mode != BM_DETAILS || bs->info.status != LB_READING) Serial.println("book: stop: not on the page of a book being read (book details <n>)");
+    else if (arg == "yes") booksStopReading();
+    else bs->stopAsk = true, render(false);
   } else if (verb == "stats") {  // the reading statistics
     screen = SCREEN_APP, app = APP_BOOKS;
     if (!bs->lib || bs->lib->state() == LS_IDLE) booksScan();

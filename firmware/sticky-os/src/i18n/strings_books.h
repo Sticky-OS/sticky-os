@@ -58,6 +58,9 @@ S(S_BOOKS_HINT, "Tap the right side for the next page, the left for the one befo
 S(S_BOOKS_START, "Start reading")  // the book page's big button, ~400 px
 S(S_BOOKS_CONTINUE_BTN, "Continue reading")
 S(S_BOOKS_READ_AGAIN, "Read again")
+S(S_BOOKS_STOP, "Stop reading")  // a smaller button by it, for a book being read (~220 px), and the card's own button
+S(S_BOOKS_STOP_ASK, "Stop reading this book?")  // the card that asks first: its title
+S(S_BOOKS_STOP_NOTE, "Its place, bookmarks and reading time are cleared, and it goes back to New. The book stays on the card.")  // "New": S_BOOKS_NEW
 S(S_BOOKS_ABOUT, "About this book")  // a heading
 S(S_BOOKS_CHAPTERS, "Chapters")  // a heading
 S(S_BOOKS_CHAPTERS_LATER, "The chapters show here once the book has been opened.")
