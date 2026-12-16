@@ -52,8 +52,8 @@ struct EngineState {
   uint8_t age = 0;
 
   void clear() {
-    std::memset(tt, 0, sizeof(tt));
-    std::memset(killers, 0, sizeof(killers));
+    for (int i = 0; i < kTTSize; ++i) tt[i] = TTEntry{};
+    for (int p = 0; p < kMaxPly; ++p) killers[p][0] = chess::Move{}, killers[p][1] = chess::Move{};
     std::memset(history, 0, sizeof(history));
     age = 0;
   }
@@ -587,7 +587,7 @@ inline SearchResult search(chess::Position &pos, int maxDepth, EngineState &st, 
   for (int c = 0; c < 2; ++c)
     for (int f = 0; f < 64; ++f)
       for (int t = 0; t < 64; ++t) st.history[c][f][t] >>= 2;
-  std::memset(st.killers, 0, sizeof(st.killers));
+  for (int p = 0; p < kMaxPly; ++p) st.killers[p][0] = chess::Move{}, st.killers[p][1] = chess::Move{};
 
   detail::Context ctx{&st, gameKeys, nGameKeys, 0, nodeBudget, false};
   const uint64_t rootKey = chess::positionKey(pos);
