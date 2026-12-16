@@ -167,7 +167,11 @@ void gamesBegin() {
       sscanf(v.c_str(), "%d %d %d %d %d %d %d %d", &p.minesWon[0], &p.minesWon[1], &p.minesWon[2], &p.minesLost, &p.minesLevel,
              &p.minesBest[0], &p.minesBest[1], &p.minesBest[2]);
     else if (k == "four") sscanf(v.c_str(), "%d %d %d %d", &p.fourWins, &p.fourDraws, &p.fourLosses, &p.fourLevel);
-    else if (k == "chess") sscanf(v.c_str(), "%d %d %d %d", &p.chessWins, &p.chessDraws, &p.chessLosses, &p.chessLevel);
+    else if (k == "chess") {
+      int ver = 0;
+      int got = sscanf(v.c_str(), "%d %d %d %d %d", &p.chessWins, &p.chessDraws, &p.chessLosses, &p.chessLevel, &ver);
+      if (got == 4) p.chessLevel += 2;  // migrate legacy 3-level (0..2 = Easy/Med/Hard) to 7-level scale
+    }
     else if (k == "bimaru")
       // won x3, size, hard's bests x3 (the first puzzles were all hard), difficulty, easy's x3, medium's x3
       sscanf(v.c_str(), "%d %d %d %d %d %d %d %d %d %d %d %d %d %d", &p.bimaruWon[0], &p.bimaruWon[1], &p.bimaruWon[2], &p.bimaruLevel,
@@ -270,7 +274,7 @@ void gamesSave() {
   f.print("tutor7");
   for (int i = 0; i < 32; i++) f.printf(" %d", p.tutor7Best[i]);
   f.print("\n");
-  f.printf("sol %d %d %d\nmines %d %d %d %d %d %d %d %d\nfour %d %d %d %d\nchess %d %d %d %d\n", p.solPlayed, p.solWon, p.solBest,
+  f.printf("sol %d %d %d\nmines %d %d %d %d %d %d %d %d\nfour %d %d %d %d\nchess %d %d %d %d 2\n", p.solPlayed, p.solWon, p.solBest,
            p.minesWon[0], p.minesWon[1], p.minesWon[2], p.minesLost, p.minesLevel, p.minesBest[0], p.minesBest[1], p.minesBest[2],
            p.fourWins, p.fourDraws, p.fourLosses, p.fourLevel, p.chessWins, p.chessDraws, p.chessLosses, p.chessLevel);
   f.printf("sudoku %ld %d %d %d %d %d\n", p.sdkDay, p.sdkStreak, p.sdkBest[0], p.sdkBest[1], p.sdkBest[2], p.sdkLevel);
