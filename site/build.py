@@ -70,10 +70,10 @@ NAME = "Sticky OS"   # working name: change it here only
 # in the same order everywhere. (label, path from the site's root; "#x" is a
 # section of the home page; http… opens in a new tab.) Change it here only.
 MENU = [
-    ("Tour", "#tour"),
-    ("Apps", "#apps"),
+    ("Apps", "apps/"),
+    ("Tour", "tour/"),
     ("Install", "#install"),
-    ("Privacy", "#privacy"),
+    ("Specs", "specs/"),
     ("Setup app", "setup/"),
     ("Blog", "blog/"),
     ("GitHub", "https://github.com/Sticky-OS/sticky-os"),
@@ -146,6 +146,190 @@ def header(rel):
 
 
 LATEST = 3   # how many posts the home page's "Latest from the blog" shows
+
+
+def site_version():
+    """Latest release tag (e.g. '1.19.1') for {{VERSION}} placeholders, else '1.19'."""
+    try:
+        out = subprocess.check_output(
+            ["git", "tag", "-l", "v*", "--sort=-v:refname"],
+            cwd=HERE.parent, text=True, stderr=subprocess.DEVNULL,
+        )
+        for line in out.splitlines():
+            m = re.match(r"^v(\d+\.\d+(?:\.\d+)?)$", line.strip())
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    return "1.19"
+
+
+OPT_SHOTS = {
+    "clujbus": ("shots/clujbus-home-landscape.png", 800, 480),
+    "sysmon": ("shots/sysmon-cpu-24h.png", 800, 480),
+    "hello": ("shots/apps-home.png", 480, 800),
+    "calc": ("shots/setup-apps-store.webp", 514, 950),
+}
+
+
+def merged_apps():
+    """Merge built-in core apps (src/apps/core.json) and optional store apps (src/apps/catalog.json)."""
+    core_data = json.loads((SRC / "apps" / "core.json").read_text())
+    cat_data = json.loads((SRC / "apps" / "catalog.json").read_text())
+    cats = cat_data.get("categories", [])
+    apps = []
+    for a in core_data.get("apps", []):
+        apps.append(dict(a, kind="core"))
+    for a in cat_data.get("apps", []):
+        shot, w, h = OPT_SHOTS.get(a["id"], ("shots/setup-apps-store.webp", 514, 950))
+        needs = []
+        n = a.get("needs") or {}
+        if n.get("host"):
+            needs.append("Host app")
+        if n.get("wifi"):
+            needs.append("WiFi")
+        if n.get("card"):
+            needs.append("microSD")
+        if not needs:
+            needs.append("Offline")
+        size_kb = max(1, round(int(a.get("size", 0)) / 1024))
+        apps.append({
+            "id": a["id"],
+            "name": a["name"],
+            "kind": "optional",
+            "category": a.get("category", "home"),
+            "version": a.get("version", ""),
+            "author": a.get("author", ""),
+            "size_kb": size_kb,
+            "region": a.get("place") or (", ".join(a.get("regions") or [])),
+            "summary": a.get("description", ""),
+            "tags": a.get("tags", []),
+            "needs": needs,
+            "shot": shot,
+            "w": w,
+            "h": h,
+            "homepage": a.get("homepage", ""),
+        })
+    return apps, cats
+
+
+def apps_directory():
+    """Render static, crawlable HTML for /apps/index.html ({{APPS_DIRECTORY}})."""
+    apps, cats = merged_apps()
+    esc = lambda s: html.escape(str(s), quote=True)
+    n_core = sum(1 for a in apps if a["kind"] == "core")
+    n_opt = sum(1 for a in apps if a["kind"] == "optional")
+    cat_btns = ['<button type="button" class="chip" data-filter-cat="all" aria-pressed="true">All categories</button>']
+    for c in cats:
+        cat_btns.append(f'<button type="button" class="chip" data-filter-cat="{esc(c["id"])}" aria-pressed="false">{esc(c["name"])}</button>')
+    cards = []
+    for a in apps:
+        is_opt = a["kind"] == "optional"
+        badge = (f'<span class="app-badge opt">Optional · {a["size_kb"]} KB</span>'
+                 if is_opt else '<span class="app-badge core">Built-in</span>')
+        pills = []
+        if a.get("region"):
+            pills.append(f'<span class="app-pill">{esc(a["region"])}</span>')
+        for need in a.get("needs", []):
+            pills.append(f'<span class="app-pill">{esc(need)}</span>')
+        if is_opt:
+            foot_left = f'v{esc(a["version"])} · {esc(a["author"])}' if a.get("author") else f'v{esc(a["version"])}'
+            if a.get("homepage"):
+                hp = a["homepage"]
+                if hp.startswith("https://stickyos.org/"):
+                    rel_hp = "../" + hp.removeprefix("https://stickyos.org/").lstrip("/")
+                    if not rel_hp.endswith("/"):
+                        rel_hp += "/"
+                    foot_right = f'<a href="{esc(rel_hp)}">Details</a> · <a href="../setup/">Install</a>'
+                else:
+                    foot_right = f'<a href="{esc(hp)}" target="_blank" rel="noopener noreferrer">Website</a> · <a href="../setup/">Install</a>'
+            else:
+                foot_right = '<a href="../setup/">Install in setup app</a>'
+        else:
+            foot_left = "Included in Sticky OS"
+            links = []
+            if a.get("guide"):
+                links.append(f'<a href="../{esc(a["guide"])}">Guide</a>')
+            if a.get("tour"):
+                links.append(f'<a href="../{esc(a["tour"])}">Tour</a>')
+            foot_right = " · ".join(links) if links else '<a href="../tour/">Tour</a>'
+        hay = " ".join([a["name"], a["summary"], " ".join(a.get("tags", [])), a.get("region", ""), a.get("author", "")]).lower()
+        cards.append(f'''    <article class="app-card" data-app-card data-kind="{esc(a["kind"])}" data-category="{esc(a["category"])}" data-search="{esc(hay)}">
+      <div class="app-thumb">
+        <img src="../{esc(a["shot"])}" width="{int(a["w"])}" height="{int(a["h"])}" loading="lazy" decoding="async" alt="{esc(a["name"])} on {NAME}">
+      </div>
+      <div class="app-body">
+        <div class="app-card-head">
+          <h3>{esc(a["name"])}</h3>
+          {badge}
+        </div>
+        <p>{esc(a["summary"])}</p>
+        <div class="app-meta">{"".join(pills)}</div>
+      </div>
+      <div class="app-foot">
+        <span class="app-foot-meta">{foot_left}</span>
+        <span class="app-foot-act">{foot_right}</span>
+      </div>
+    </article>''')
+    return f'''<div class="apps-dir" data-apps-dir>
+  <div class="dir-bar">
+    <div class="dir-row">
+      <div class="chip-group" role="group" aria-label="Filter by source">
+        <button type="button" class="chip" data-filter-kind="all" aria-pressed="true">All ({len(apps)})</button>
+        <button type="button" class="chip" data-filter-kind="core" aria-pressed="false">Built-in ({n_core})</button>
+        <button type="button" class="chip" data-filter-kind="optional" aria-pressed="false">Optional ({n_opt})</button>
+      </div>
+      <label class="dir-search-wrap"><span class="sr-only">Search apps</span><input type="search" class="dir-search" data-app-search placeholder="Search apps, tags, regions…"></label>
+    </div>
+    <div class="dir-row">
+      <div class="chip-group" role="group" aria-label="Filter by category">
+        {"".join(cat_btns)}
+      </div>
+      <p class="dir-count" data-dir-count aria-live="polite">Showing {len(apps)} of {len(apps)} apps</p>
+    </div>
+  </div>
+  <div class="apps-dir-grid">
+{chr(10).join(cards)}
+  </div>
+  <p class="dir-empty" data-dir-empty hidden>No apps match that filter.</p>
+</div>'''
+
+
+def apps_preview():
+    """Compact pill strip of all Core + Optional apps for the homepage ({{APPS_PREVIEW}})."""
+    apps, _ = merged_apps()
+    esc = lambda s: html.escape(str(s), quote=True)
+    items = []
+    for a in apps:
+        tag = ' <span class="tag">Store</span>' if a["kind"] == "optional" else ""
+        items.append(f'      <li><a class="app-pill-link" href="apps/">{esc(a["name"])}{tag}</a></li>')
+    return '    <ul class="app-strip">\n' + "\n".join(items) + '\n    </ul>'
+
+
+def apps_counts():
+    apps, _ = merged_apps()
+    n_core = sum(1 for a in apps if a["kind"] == "core")
+    n_opt = sum(1 for a in apps if a["kind"] == "optional")
+    return f"{n_core} built-in apps, plus {n_opt} optional apps"
+
+
+def apps_jsonld():
+    apps, _ = merged_apps()
+    data = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": f"Apps for {NAME}",
+        "url": "https://stickyos.org/apps/",
+        "mainEntity": {
+            "@type": "ItemList",
+            "numberOfItems": len(apps),
+            "itemListElement": [
+                {"@type": "ListItem", "position": i + 1, "name": a["name"], "description": a["summary"]}
+                for i, a in enumerate(apps)
+            ],
+        },
+    }
+    return '<script type="application/ld+json">\n' + json.dumps(data, indent=1) + '\n</script>'
 
 
 def latest_posts():
@@ -347,6 +531,7 @@ def main():
         shutil.rmtree(old) if old.is_dir() else old.unlink()
     # the demos' manifests are read by the build, not published
     shutil.copytree(SRC, DIST, dirs_exist_ok=True, ignore=shutil.ignore_patterns("manifest.json"))
+    ver = site_version()
     for page in DIST.rglob("*.html"):
         text = page.read_text()
         rel = page.relative_to(DIST).as_posix()
@@ -354,9 +539,17 @@ def main():
             text = text.replace("{{HEADER}}", header(rel))
         if "{{LATEST}}" in text:
             text = text.replace("{{LATEST}}", latest_posts())
+        if "{{APPS_DIRECTORY}}" in text:
+            text = text.replace("{{APPS_DIRECTORY}}", apps_directory())
+        if "{{APPS_PREVIEW}}" in text:
+            text = text.replace("{{APPS_PREVIEW}}", apps_preview())
+        if "{{APPS_COUNTS}}" in text:
+            text = text.replace("{{APPS_COUNTS}}", apps_counts())
+        if "{{APPS_JSONLD}}" in text:
+            text = text.replace("{{APPS_JSONLD}}", apps_jsonld())
         if "<!-- demo:" in text:
             text = demos(text, rel)
-        page.write_text(touch_icon(text).replace("{{NAME}}", NAME))
+        page.write_text(touch_icon(text).replace("{{NAME}}", NAME).replace("{{VERSION}}", ver))
     brand_kit()
     smooth = smooth_shots()
     shots = sorted(p.name for p in (DIST / "shots").glob("*.png"))
