@@ -66,6 +66,7 @@ struct Session {
 static chess::SearchBuffers buffers;
 static chess::MoveList legal;
 static chess::MoveList rootScratch;
+static chessai::EngineState aiState;
 
 static void sessionStart(Session &s, const char *fen = nullptr) {
   if (fen) CHECK(chess::parseFen(fen, s.p));
@@ -88,23 +89,6 @@ static bool sessionMove(Session &s, const char *uci) {
   }
   printf("  %s isn't legal here\n", uci);
   return false;
-}
-// What the tab does: your move, then (unless it's over) the board's at `level`.
-static boards::ChessEnd chessScript(int level, std::initializer_list<const char *> moves, bool *whiteToMove, uint32_t seed = 42) {
-  Session s;
-  sessionStart(s);
-  uint32_t rng = seed;
-  for (const char *uci : moves) {
-    if (s.end) break;
-    if (!sessionMove(s, uci)) return boards::END_NONE;
-    if (s.end) break;
-    chess::Position copy = s.p;
-    chess::SearchResult r = boards::chessChooseMove(copy, level, buffers, rootScratch, rng);
-    CHECK(r.hasMove);
-    sessionApply(s, r.best);
-  }
-  *whiteToMove = s.p.whiteToMove;
-  return s.end;
 }
 
 static void testChessEnds() {
@@ -146,9 +130,23 @@ static void testCaptured() {
 }
 
 static void testChessScripts() {
-  bool whiteToMove = false;
-  // A fool's mate for the board on hard (level 4), against a careless White.
-  CHECK(chessScript(4, {"f2f3", "g2g4", "h2h3"}, &whiteToMove) == boards::END_MATE && whiteToMove);
+  // Fool's mate (Black to move, Qh4#): Hard (4), Club (5), and Expert (6) must all find it immediately.
+  {
+    chess::Position p;
+    CHECK(chess::parseFen("rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2", p));
+    for (int lv = 4; lv < boards::kChessLevels; lv++) {
+      chess::Position copy = p;
+      uint32_t rng = 42;
+      aiState.clear();
+      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng, &aiState);
+      CHECK(r.hasMove);
+      chess::Undo u;
+      chess::makeMove(copy, r.best, u);
+      chess::MoveList opp;
+      chess::generateLegalMoves(copy, opp);
+      CHECK(opp.count == 0 && chess::isInCheck(copy));
+    }
+  }
   // Mate-in-1: Easy (level 2), Medium (3), and Hard (4) must always deliver it.
   {
     chess::Position p;
@@ -156,7 +154,7 @@ static void testChessScripts() {
     for (int lv = 2; lv < boards::kChessLevels; lv++) {
       chess::Position copy = p;
       uint32_t rng = 12345 + lv;
-      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng);
+      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng, &aiState);
       CHECK(r.hasMove);
       chess::Undo u;
       chess::makeMove(copy, r.best, u);
@@ -192,15 +190,17 @@ static void testChessScripts() {
     }
     CHECK(sawDifferent);
   }
-  // Determinism at Medium (3) and Hard (4): matches chess::search() identically.
+  // Determinism at Medium..Expert (3..6): same position + fresh TT yields identical move.
   {
     chess::Position p;
     CHECK(chess::parseFen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", p));
-    for (int lv : {3, 4}) {
+    for (int lv = 3; lv < boards::kChessLevels; lv++) {
       chess::Position c1 = p, c2 = p;
-      uint32_t rng = 777;
-      chess::SearchResult a = boards::chessChooseMove(c1, lv, buffers, rootScratch, rng);
-      chess::SearchResult b = chess::search(c2, boards::kChessDepth[lv], buffers, boards::kChessBudget[lv]);
+      uint32_t rng1 = 111, rng2 = 999;
+      aiState.clear();
+      chess::SearchResult a = boards::chessChooseMove(c1, lv, buffers, rootScratch, rng1, &aiState);
+      aiState.clear();
+      chess::SearchResult b = boards::chessChooseMove(c2, lv, buffers, rootScratch, rng2, &aiState);
       CHECK(a.hasMove && b.hasMove && a.best == b.best && a.nodes == b.nodes);
     }
   }
@@ -236,7 +236,7 @@ static void testLevels() {
     if (l) CHECK(boards::kFourDepth[l] > boards::kFourDepth[l - 1]);
   }
   for (int l = 0; l < boards::kChessLevels; l++) {
-    CHECK(boards::kChessDepth[l] >= 1 && boards::kChessDepth[l] <= chess::kMaxSearchDepth);
+    CHECK(boards::kChessDepth[l] >= 1 && boards::kChessDepth[l] <= chessai::kMaxDepth);
     CHECK(boards::kChessBudget[l] > 0);
     CHECK(boards::kChessConfig[l].depth == boards::kChessDepth[l]);
     if (l) {

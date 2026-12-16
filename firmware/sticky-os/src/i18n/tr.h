@@ -766,6 +766,8 @@
 {S_CHESS_EASY, "Kolay"},
 {S_CHESS_MEDIUM, "Orta"},
 {S_CHESS_HARD, "Zor"},
+{S_CHESS_CLUB, "Kulüp"},
+{S_CHESS_EXPERT, "Uzman"},
 {S_CHESS_TALLY, "Kazanç %d   Beraber %d   Kayıp %d"},
 {S_CHESS_UNDO, "Geri al"},
 {S_CHESS_RESIGN, "Terk et"},
