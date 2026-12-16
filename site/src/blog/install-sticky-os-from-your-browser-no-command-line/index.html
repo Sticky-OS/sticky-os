@@ -59,10 +59,12 @@
     </header>
 
     <div class="prose wrap narrow">
-      <figure class="browser">
-        <img src="../../shots/setup-install.webp" width="740" height="383" loading="lazy" decoding="async" alt="The Sticky OS browser USB installer showing the three-step stepper, SHA-256 verification and Install button">
-        <figcaption>The browser installer at <a href="../../install/">stickyos.org/install</a>.</figcaption>
-      </figure>
+      <div class="shots">
+        <figure class="browser">
+          <img src="../../shots/setup-install.webp" width="740" height="347" loading="lazy" decoding="async" alt="The Sticky OS browser USB installer showing the three-step stepper, SHA-256 verification, live board preview and Install button">
+          <figcaption>The browser installer at <a href="../../install/">stickyos.org/install</a>.</figcaption>
+        </figure>
+      </div>
 
       <h2>How it works—even from Seeed’s stock firmware</h2>
       <p>The reTerminal Sticky’s USB-C port connects to an ESP32-S3 through a WCH CH343 serial bridge wired to the chip’s auto-reset pins. When you click <strong>Install</strong> in Chrome or Edge, the page uses Web Serial and a self-hosted copy of Espressif’s <code>esptool-js</code> to drop the board straight into its read-only ROM bootloader—so whatever firmware is currently on the board (Seeed’s stock Seeedash, an older version, or a half-finished flash) is bypassed cleanly without holding any buttons.</p>

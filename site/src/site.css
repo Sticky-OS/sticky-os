@@ -868,3 +868,5 @@ html.lightbox-on { overflow: hidden; }
   .inst-stepper, .alt-grid, .trust-strip { grid-template-columns: 1fr; }
 }
 .kit-assets img { max-width: min(100%, 180px); width: auto; height: auto; margin: 0 auto; }
+.prose > .browser { margin: 1.5rem 0 3.2rem; }
+[hidden] { display: none !important; }
