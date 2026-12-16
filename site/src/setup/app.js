@@ -1764,11 +1764,19 @@ class App {
   }
 
   async loadAll() {
-    // info characteristic first (cheap, and the read that triggers pairing),
-    // then the key list, which is the source of truth for what to show.
-    try { this.info = JSON.parse(await this.transport.readInfo()); }
-    catch (e) { this.log('warn', `info read: ${e.message}; asking with the info op`); this.info = null; }
-    if (!this.info) this.info = stripResponse(await this.client.request('info'));
+    // Over Bluetooth, the GATT info characteristic is capped at 512 bytes so the
+    // firmware omits extraInfo (photos, apps, home, files). Always fetch the full
+    // `info` op over the framed channel on Bluetooth so "Get more apps", Photos
+    // and Files appear in the menu; fall back to readInfo() if needed.
+    if (this.transport.kind === 'ble') {
+      try { this.info = stripResponse(await this.client.request('info')); }
+      catch (e) { this.log('warn', `info op: ${e.message}; reading info characteristic`); this.info = null; }
+      if (!this.info) this.info = JSON.parse(await this.transport.readInfo());
+    } else {
+      try { this.info = JSON.parse(await this.transport.readInfo()); }
+      catch (e) { this.log('warn', `info read: ${e.message}; asking with the info op`); this.info = null; }
+      if (!this.info) this.info = stripResponse(await this.client.request('info'));
+    }
     if (this.info?.proto != null && Number(this.info.proto) > PROTOCOL) {
       this.log('warn', `the board speaks setup protocol ${this.info.proto}; this page speaks ${PROTOCOL}`);
       this.toast(`The board’s firmware is newer than this page (setup protocol ${this.info.proto}). Reload the page; some settings may not work until it is updated.`, 'error');
@@ -1927,7 +1935,7 @@ class App {
   }
 
   async refreshInfo() {
-    try { this.info = stripResponse(await this.client.request('info')); this.show('overview'); this.toast('Refreshed.', 'ok'); }
+    try { this.info = stripResponse(await this.client.request('info')); this.renderNav(); this.show('overview'); this.toast('Refreshed.', 'ok'); }
     catch (e) { this.toast(friendlyError(e, this.transport?.kind), 'error'); }
   }
 
