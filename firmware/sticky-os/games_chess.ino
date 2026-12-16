@@ -784,6 +784,8 @@ static void chessPeek(String &s) {
   if (chessS->sel >= 0) squareName(chessS->sel, u), s += u;
   else s += "-";
   s += chessS->panel ? " | panel open" : " | panel closed";
+  if (chessS->online) s += " | room " + chessRoomId() + (chessS->roomGame.amWhite() ? " (white)" : " (black)");
+  else if (chessS->roomUi) s += " | roomUi " + String(chessS->roomUi);
 }
 
 // sticky-os.ino's fullScreenOn(): Chess on screen hides the status bar, its board taking that room too.

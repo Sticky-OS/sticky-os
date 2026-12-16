@@ -1995,7 +1995,7 @@ static void gamesCommand(const String &arg) {
   }
   if (arg.startsWith("slide ")) return move2048(constrain(arg.substring(6).toInt(), 0, 3));
   if (arg.startsWith("pick ")) return gamesActivate(arg.substring(5).toInt());
-  if (arg.startsWith("type ") && (gs->gGame == GAME_QUIZ || gs->gGame == GAME_ADVENTURE)) {
+  if (arg.startsWith("type ") && (gs->gGame == GAME_QUIZ || gs->gGame == GAME_ADVENTURE || gs->gGame == GAME_CHESS)) {
     keyboardBegin(noteKb, arg.substring(5), "", "", 80);
     gs->gTyping = true, gs->gTypingFor = gs->gGame;
     return gamesTypeResult(KB_DONE);
