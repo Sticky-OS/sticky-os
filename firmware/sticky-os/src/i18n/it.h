@@ -763,6 +763,8 @@
 {S_CHESS_MATERIAL, "Patta: nessuno può dare scacco matto."},
 {S_CHESS_RESIGNED, "Hai abbandonato. Vince il dispositivo."},
 {S_CHESS_RESIGN_SURE, "Tocca di nuovo Abbandona per arrenderti."},
+{S_CHESS_NOVICE, "Novizio"},
+{S_CHESS_BEGINNER, "Principiante"},
 {S_CHESS_EASY, "Facile"},
 {S_CHESS_MEDIUM, "Medio"},
 {S_CHESS_HARD, "Difficile"},

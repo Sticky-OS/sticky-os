@@ -65,6 +65,7 @@ struct Session {
 };
 static chess::SearchBuffers buffers;
 static chess::MoveList legal;
+static chess::MoveList rootScratch;
 
 static void sessionStart(Session &s, const char *fen = nullptr) {
   if (fen) CHECK(chess::parseFen(fen, s.p));
@@ -89,15 +90,16 @@ static bool sessionMove(Session &s, const char *uci) {
   return false;
 }
 // What the tab does: your move, then (unless it's over) the board's at `level`.
-static boards::ChessEnd chessScript(int level, std::initializer_list<const char *> moves, bool *whiteToMove) {
+static boards::ChessEnd chessScript(int level, std::initializer_list<const char *> moves, bool *whiteToMove, uint32_t seed = 42) {
   Session s;
   sessionStart(s);
+  uint32_t rng = seed;
   for (const char *uci : moves) {
     if (s.end) break;
     if (!sessionMove(s, uci)) return boards::END_NONE;
     if (s.end) break;
     chess::Position copy = s.p;
-    chess::SearchResult r = chess::search(copy, boards::kChessDepth[level], buffers, boards::kChessBudget[level]);
+    chess::SearchResult r = boards::chessChooseMove(copy, level, buffers, rootScratch, rng);
     CHECK(r.hasMove);
     sessionApply(s, r.best);
   }
@@ -145,24 +147,106 @@ static void testCaptured() {
 
 static void testChessScripts() {
   bool whiteToMove = false;
-  // The scholar's mate, for you on easy (White mates: Black to move, mated).
-  CHECK(chessScript(0, {"e2e4", "f1c4", "d1f3", "f3f7"}, &whiteToMove) == boards::END_MATE && !whiteToMove);
-  // A fool's mate for the board on hard, against a careless White.
-  CHECK(chessScript(2, {"f2f3", "g2g4", "h2h3"}, &whiteToMove) == boards::END_MATE && whiteToMove);
-  // A stalemate on easy: the board takes everything and leaves White's king no move.
-  CHECK(chessScript(0, {"a2a4", "g2g4", "d2d4", "f1g2", "c1g5", "b2b4", "g5c1", "e1d2", "a4a5", "d2e1", "g1h3", "g2c6", "b1a3", "h1g1",
-                        "a3b5", "a5a6"},
-                    &whiteToMove) == boards::END_STALEMATE);
+  // A fool's mate for the board on hard (level 4), against a careless White.
+  CHECK(chessScript(4, {"f2f3", "g2g4", "h2h3"}, &whiteToMove) == boards::END_MATE && whiteToMove);
+  // Mate-in-1: Easy (level 2), Medium (3), and Hard (4) must always deliver it.
+  {
+    chess::Position p;
+    CHECK(chess::parseFen("6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", p));  // Re8#
+    for (int lv = 2; lv < boards::kChessLevels; lv++) {
+      chess::Position copy = p;
+      uint32_t rng = 12345 + lv;
+      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng);
+      CHECK(r.hasMove);
+      chess::Undo u;
+      chess::makeMove(copy, r.best, u);
+      chess::MoveList opp;
+      chess::generateLegalMoves(copy, opp);
+      CHECK(opp.count == 0 && chess::isInCheck(copy));
+    }
+  }
+  // No legal moves: returns hasMove == false at every level.
+  {
+    chess::Position p;
+    CHECK(chess::parseFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", p));  // stalemate
+    for (int lv = 0; lv < boards::kChessLevels; lv++) {
+      chess::Position copy = p;
+      uint32_t rng = 99;
+      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng);
+      CHECK(!r.hasMove);
+    }
+  }
+  // Variety at lower levels: Novice (0) and Beginner (1) pick >1 distinct opening replies across seeds.
+  for (int lv : {0, 1}) {
+    chess::Position p;
+    chess::setStartPosition(p);
+    chess::Move first{};
+    bool sawDifferent = false;
+    for (uint32_t seed = 1; seed <= 30; seed++) {
+      chess::Position copy = p;
+      uint32_t rng = seed * 2654435761u;
+      chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng);
+      CHECK(r.hasMove);
+      if (seed == 1) first = r.best;
+      else if (!(r.best == first)) sawDifferent = true;
+    }
+    CHECK(sawDifferent);
+  }
+  // Determinism at Medium (3) and Hard (4): matches chess::search() identically.
+  {
+    chess::Position p;
+    CHECK(chess::parseFen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", p));
+    for (int lv : {3, 4}) {
+      chess::Position c1 = p, c2 = p;
+      uint32_t rng = 777;
+      chess::SearchResult a = boards::chessChooseMove(c1, lv, buffers, rootScratch, rng);
+      chess::SearchResult b = chess::search(c2, boards::kChessDepth[lv], buffers, boards::kChessBudget[lv]);
+      CHECK(a.hasMove && b.hasMove && a.best == b.best && a.nodes == b.nodes);
+    }
+  }
+  // Strength progression: Hard (4) beats Novice (0) in a short match.
+  {
+    int hardWins = 0, noviceWins = 0;
+    for (int g = 0; g < 6; g++) {
+      Session s;
+      sessionStart(s);
+      bool hardIsWhite = (g % 2 == 0);
+      uint32_t rng = 1000u + g * 97u;
+      for (int ply = 0; ply < 160 && s.end == boards::END_NONE; ply++) {
+        int lv = (s.p.whiteToMove == hardIsWhite) ? 4 : 0;
+        chess::Position copy = s.p;
+        chess::SearchResult r = boards::chessChooseMove(copy, lv, buffers, rootScratch, rng);
+        CHECK(r.hasMove);
+        sessionApply(s, r.best);
+      }
+      if (s.end == boards::END_MATE) {
+        bool whiteWon = !s.p.whiteToMove;
+        if (whiteWon == hardIsWhite) hardWins++;
+        else noviceWins++;
+      }
+    }
+    printf("  chess Hard vs Novice (6 games): hard %d, novice %d\n", hardWins, noviceWins);
+    CHECK(hardWins >= 4 && noviceWins == 0);
+  }
 }
 
 static void testLevels() {
   for (int l = 0; l < 3; l++) {
+    CHECK(boards::kFourDepth[l] >= 1);
+    if (l) CHECK(boards::kFourDepth[l] > boards::kFourDepth[l - 1]);
+  }
+  for (int l = 0; l < boards::kChessLevels; l++) {
     CHECK(boards::kChessDepth[l] >= 1 && boards::kChessDepth[l] <= chess::kMaxSearchDepth);
     CHECK(boards::kChessBudget[l] > 0);
-    CHECK(boards::kFourDepth[l] >= 1);
-    if (l) CHECK(boards::kChessDepth[l] >= boards::kChessDepth[l - 1] && boards::kFourDepth[l] > boards::kFourDepth[l - 1]);
+    CHECK(boards::kChessConfig[l].depth == boards::kChessDepth[l]);
+    if (l) {
+      CHECK(boards::kChessDepth[l] >= boards::kChessDepth[l - 1]);
+      CHECK(boards::kChessConfig[l].randomPct <= boards::kChessConfig[l - 1].randomPct);
+      CHECK(boards::kChessConfig[l].noiseCp <= boards::kChessConfig[l - 1].noiseCp);
+    }
   }
   CHECK(boards::clampLevel(-1) == 0 && boards::clampLevel(7) == 2);
+  CHECK(boards::clampChessLevel(-1) == 0 && boards::clampChessLevel(99) == boards::kChessLevels - 1);
   CHECK(boards::moveId(12, 28) == 1796);  // e2e4
   char n[3];
   boards::squareName(12, n);

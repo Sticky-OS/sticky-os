@@ -763,6 +763,8 @@
 {S_CHESS_MATERIAL, "Ничья: никто не может поставить мат."},
 {S_CHESS_RESIGNED, "Вы сдались. Устройство победило."},
 {S_CHESS_RESIGN_SURE, "Нажмите «Сдаться» ещё раз, чтобы сдать партию."},
+{S_CHESS_NOVICE, "Новичок"},
+{S_CHESS_BEGINNER, "Начинающий"},
 {S_CHESS_EASY, "Легко"},
 {S_CHESS_MEDIUM, "Средне"},
 {S_CHESS_HARD, "Сложно"},

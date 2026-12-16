@@ -762,6 +762,8 @@
 {S_CHESS_MATERIAL, "Remis: keiner kann mehr mattsetzen."},
 {S_CHESS_RESIGNED, "Du hast aufgegeben. Das Gerät gewinnt."},
 {S_CHESS_RESIGN_SURE, "Tippe nochmal auf Aufgeben, um die Partie aufzugeben."},
+{S_CHESS_NOVICE, "Neuling"},
+{S_CHESS_BEGINNER, "Anfänger"},
 {S_CHESS_EASY, "Leicht"},
 {S_CHESS_MEDIUM, "Mittel"},
 {S_CHESS_HARD, "Schwer"},

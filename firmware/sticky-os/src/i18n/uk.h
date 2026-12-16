@@ -768,6 +768,8 @@
 {S_CHESS_MATERIAL, "Нічия: ніхто не може поставити мат."},
 {S_CHESS_RESIGNED, "Ви здалися. Пристрій переміг."},
 {S_CHESS_RESIGN_SURE, "Торкніться «Здатися» ще раз, щоб здати партію."},
+{S_CHESS_NOVICE, "Новачок"},
+{S_CHESS_BEGINNER, "Початківець"},
 {S_CHESS_EASY, "Легкий"},
 {S_CHESS_MEDIUM, "Середній"},
 {S_CHESS_HARD, "Складний"},

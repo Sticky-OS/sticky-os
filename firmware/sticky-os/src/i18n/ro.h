@@ -762,6 +762,8 @@
 {S_CHESS_MATERIAL, "Remiză: nimeni nu poate da mat."},
 {S_CHESS_RESIGNED, "Ați abandonat. Dispozitivul câștigă."},
 {S_CHESS_RESIGN_SURE, "Atingeți din nou Abandon ca să renunțați la joc."},
+{S_CHESS_NOVICE, "Novice"},
+{S_CHESS_BEGINNER, "Începător"},
 {S_CHESS_EASY, "Ușor"},
 {S_CHESS_MEDIUM, "Mediu"},
 {S_CHESS_HARD, "Greu"},

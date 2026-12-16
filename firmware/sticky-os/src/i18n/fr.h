@@ -763,6 +763,8 @@
 {S_CHESS_MATERIAL, "Nulle : aucun camp ne peut mater."},
 {S_CHESS_RESIGNED, "Vous avez abandonné. L'appareil gagne."},
 {S_CHESS_RESIGN_SURE, "Touchez encore Abandonner pour quitter la partie."},
+{S_CHESS_NOVICE, "Novice"},
+{S_CHESS_BEGINNER, "Débutant"},
 {S_CHESS_EASY, "Facile"},
 {S_CHESS_MEDIUM, "Moyen"},
 {S_CHESS_HARD, "Difficile"},

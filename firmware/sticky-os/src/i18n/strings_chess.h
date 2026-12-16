@@ -15,7 +15,9 @@ S(S_CHESS_FIFTY, "A draw: fifty moves with no capture or pawn move.")
 S(S_CHESS_MATERIAL, "A draw: neither side can checkmate.")  // too few pieces left
 S(S_CHESS_RESIGNED, "You resigned. The board wins.")
 S(S_CHESS_RESIGN_SURE, "Tap Resign again to give up this game.")
-S(S_CHESS_EASY, "Easy")  // the levels: three pill buttons in a row, ~100 px each (bold 9pt)
+S(S_CHESS_NOVICE, "Novice")  // the levels: stepper in the panel (bold 12pt/9pt)
+S(S_CHESS_BEGINNER, "Beginner")
+S(S_CHESS_EASY, "Easy")
 S(S_CHESS_MEDIUM, "Medium")
 S(S_CHESS_HARD, "Hard")
 S(S_CHESS_TALLY, "Won %d   Drawn %d   Lost %d")  // one line, 12pt, ~320 px
