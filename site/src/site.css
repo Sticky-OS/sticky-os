@@ -742,9 +742,9 @@ html.lightbox-on { overflow: hidden; }
 .inst-log-box { margin-top: 1.25rem; border-top: 1px solid var(--rule); padding-top: .85rem; }
 .inst-log-box summary { cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--graphite); }
 .inst-log-box pre { margin: .6rem 0 0; padding: .75rem; border-radius: .6rem; background: var(--paper-2);
-  font-size: .8rem; line-height: 1.4; max-height: 15rem; overflow: auto; white-space: pre-wrap; }
+  font-size: .8rem; line-height: 1.4; max-height: 15rem; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inst-alt { margin-top: 2.5rem; max-width: 48rem; }
-.inst-cmd { padding: .65rem .85rem; border-radius: .6rem; background: var(--paper-2); overflow-x: auto; font-size: .88rem; }
+.inst-cmd { padding: .65rem .85rem; border-radius: .6rem; background: var(--paper-2); max-width: 100%; overflow-x: auto; font-size: .88rem; }
 
 /* ---- editorial polish across /, /install/, /apps/, /tour/, /specs/, /brand/ */
 .release-pill { display: inline-flex; align-items: center; gap: .5rem; margin: 0 0 .9rem; padding: .3rem .75rem;
@@ -857,18 +857,18 @@ html.lightbox-on { overflow: hidden; }
 
 .inst-alt { max-width: none; margin-top: 2.5rem; }
 .alt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.15rem; margin-top: 1rem; }
-.alt-card { border: 1.5px solid var(--rule); border-radius: .9rem; padding: 1.2rem 1.3rem; background: var(--paper); }
+.alt-card { min-width: 0; border: 1.5px solid var(--rule); border-radius: .9rem; padding: 1.2rem 1.3rem; background: var(--paper); }
 .alt-card h3 { margin: 0 0 .45rem; font-size: 1.08rem; }
 .alt-card p { margin: 0 0 .6rem; font-size: .93rem; color: var(--graphite); }
 .alt-card p:last-child { margin-bottom: 0; }
 
 @media (max-width: 900px) {
-  .watch-card, .install-band, .faq-split, .inst-workspace { grid-template-columns: 1fr; }
+  .watch-card, .install-band, .faq-split, .inst-workspace { grid-template-columns: minmax(0, 1fr); }
   .watch-card .video { justify-self: start; }
   .trust-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .inst-stepper, .alt-grid, .trust-strip { grid-template-columns: 1fr; }
+  .inst-stepper, .alt-grid, .trust-strip { grid-template-columns: minmax(0, 1fr); }
 }
 .kit-assets img { max-width: min(100%, 180px); width: auto; height: auto; margin: 0 auto; }
 .prose > .browser { margin: 1.5rem 0 3.2rem; }
