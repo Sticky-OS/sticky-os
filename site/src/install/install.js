@@ -33,7 +33,7 @@ const music = (() => {
     [174.61, 220.00, 261.63, 329.63], // Fmaj7
     [196.00, 246.94, 293.66, 392.00], // G6
   ];
-  let ctx = null, master = null, timer = null, step = 0, playing = false;
+  let ctx = null, master = null, timer = null, step = 0, playing = false, pausedByTab = false;
 
   const syncBtn = () => {
     if (!muteBtn) return;
@@ -98,10 +98,11 @@ const music = (() => {
     } catch {}
   };
 
-  const stop = (chime = false) => {
+  const stop = (chime = false, fromTab = false) => {
     if (timer) { clearInterval(timer); timer = null; }
     const wasPlaying = playing;
     playing = false;
+    if (!fromTab) pausedByTab = false;
     syncBtn();
     if (!ctx || !master) return;
     const now = ctx.currentTime;
@@ -117,11 +118,19 @@ const music = (() => {
   };
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && playing) stop(false);
+    if (document.hidden) {
+      if (playing) { pausedByTab = true; stop(false, true); }
+    } else if (pausedByTab && flashing) {
+      pausedByTab = false;
+      start();
+    } else {
+      pausedByTab = false;
+    }
   });
 
   if (muteBtn) {
     muteBtn.addEventListener('click', () => {
+      pausedByTab = false;
       if (playing) stop(false);
       else start();
     });
