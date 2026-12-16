@@ -627,10 +627,10 @@ html.lightbox-on { overflow: hidden; }
 .page-head .lede { max-width: 64ch; }
 
 /* Never upscale screenshots past their natural pixel dimensions */
-.device { max-width: min(100%, 800px); }
-.device.portrait { max-width: min(100%, 480px); }
+.device { width: 100%; max-width: min(100%, 800px); }
+.device.portrait { width: 100%; max-width: min(100%, 480px); }
 .browser img { max-width: min(100%, 740px); width: auto; height: auto; display: block; }
-.device .screen img { max-width: 100%; height: auto; }
+.device .screen img { max-width: 100%; height: 100%; }
 
 .pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
 .pillar { border: 1.5px solid var(--rule); border-radius: .9rem; padding: 1.2rem 1.3rem; background: var(--paper); }
@@ -652,8 +652,8 @@ html.lightbox-on { overflow: hidden; }
 .hl-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 1.75rem; align-items: center;
   border: 1.5px solid var(--ink); border-radius: 1rem; padding: 1.5rem; background: var(--paper); }
 .hl-panel[hidden] { display: none; }
-.hl-panel .device { max-width: min(100%, 480px); margin: 0 auto; }
-.hl-panel .device.portrait { max-width: min(100%, 270px); }
+.hl-panel .device { width: 100%; max-width: min(100%, 480px); margin: 0 auto; }
+.hl-panel .device.portrait { width: 100%; max-width: min(100%, 270px); }
 
 .app-strip { list-style: none; padding: 0; margin: 1.4rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 .app-pill-link { display: inline-flex; align-items: center; gap: .4rem; padding: .38rem .75rem;
