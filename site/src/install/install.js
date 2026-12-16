@@ -142,7 +142,13 @@ btn.addEventListener('click', async () => {
     });
 
     setStatus('4/4 · Restarting board into Sticky OS…', 99);
-    await esploader.after('hard_reset');
+    // esptool-js HardReset only calls setRTS(false) without asserting RTS first,
+    // leaving CH343 boards stuck in the stub bootloader. Pulse EN/RTS explicitly:
+    await transport.setDTR(false);
+    await transport.setRTS(true);
+    await new Promise((r) => setTimeout(r, 120));
+    await transport.setRTS(false);
+    await new Promise((r) => setTimeout(r, 100));
     await transport.disconnect();
     transport = null;
 
