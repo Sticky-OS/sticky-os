@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install {{NAME}} in your browser — Seeed reTerminal Sticky</title>
+<meta name="description" content="Install {{NAME}} onto your Seeed reTerminal Sticky straight from Chrome or Edge over USB—even from Seeed’s stock firmware. No command line needed.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/install/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Install {{NAME}} in your browser">
+<meta property="og:description" content="One-click USB installer for the Seeed reTerminal Sticky in Chrome or Edge—works straight from stock firmware.">
+<meta property="og:url" content="https://stickyos.org/install/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <h1><span class="eyebrow">One-click USB installer · {{NAME}} v{{VERSION}}</span> <span class="h1-main">Install {{NAME}} from your browser</span></h1>
+      <p class="lede">Plug your Seeed reTerminal Sticky into your computer with a USB-C data cable and click Install. Works straight from Seeed’s stock firmware—no command line, no file downloads, and reversible at any time.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="flash-h">
+    <div class="wrap">
+      <h2 id="flash-h" class="sr-only">Browser installer</h2>
+
+      <div class="inst-card" id="inst-card">
+        <div class="inst-head">
+          <div>
+            <h3 id="inst-title">{{NAME}} v{{VERSION}}</h3>
+            <p class="inst-sub" id="inst-meta">Checking available firmware image…</p>
+          </div>
+          <span class="tag">115200 baud · ~3–4 min</span>
+        </div>
+
+        <div class="inst-warn" id="inst-unsupported" hidden>
+          <p><strong>This browser doesn’t support USB flashing (Web Serial).</strong></p>
+          <p>Open this page in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong> or <strong>Opera</strong> on a Mac, Windows PC or Linux computer—or use one of the alternative methods below.</p>
+        </div>
+
+        <ol class="inst-steps">
+          <li>Connect your reTerminal Sticky to this computer with a <strong>USB-C data cable</strong>.</li>
+          <li>Click <strong>Install {{NAME}}</strong> below and choose the board in your browser’s popup (usually <em>USB Single Serial</em> or <em>USB JTAG/serial</em>).</li>
+          <li>Keep the tab open and the cable plugged in for 3 to 4 minutes until the board restarts.</li>
+        </ol>
+
+        <div class="actions">
+          <button type="button" class="button" id="inst-btn">Install {{NAME}} v{{VERSION}}</button>
+          <a class="button outline" href="../setup/" id="inst-setup" hidden>Open Setup App →</a>
+        </div>
+
+        <div class="inst-prog" id="inst-prog" hidden>
+          <p class="inst-status" id="inst-status" aria-live="polite">Preparing…</p>
+          <progress id="inst-bar" value="0" max="100"></progress>
+          <p class="inst-hint" id="inst-hint">Do not unplug the board or close this tab while flashing.</p>
+        </div>
+
+        <div class="inst-done" id="inst-done" hidden>
+          <p><strong>{{NAME}} is installed!</strong> Your board is restarting and will show a QR code. Open the <a href="../setup/">Setup App</a> to connect WiFi, calendars, photos and apps.</p>
+        </div>
+
+        <div class="inst-err" id="inst-err" role="alert" hidden></div>
+
+        <details class="inst-log-box">
+          <summary>Technical log</summary>
+          <pre id="inst-log"></pre>
+        </details>
+      </div>
+
+      <div class="inst-alt">
+        <h2>Troubleshooting &amp; alternative methods</h2>
+        <div class="faq-acc">
+          <details>
+            <summary>Nothing appears in the USB popup?</summary>
+            <p>Many USB-C cables are <strong>charge-only</strong> and have no data wires—try a different cable. On older Windows 10 PCs, you may need WCH’s CH343 serial driver. Also close any other program using the serial port (Arduino IDE, PlatformIO, or another browser tab).</p>
+          </details>
+          <details>
+            <summary>Flashing failed to connect or stopped part way?</summary>
+            <p>Unplug the cable, plug it back in, and click <strong>Install</strong> again. The ESP32-S3 ROM bootloader cannot be bricked by a failed flash—retrying from the start always recovers it.</p>
+          </details>
+          <details>
+            <summary>Using Safari, Firefox, or prefer the command line?</summary>
+            <p>Download <code>sticky-os-full.bin</code> from the <a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">latest GitHub release</a> and flash it at offset <code>0x0</code> and <code>115200</code> baud with <code>esptool</code>:</p>
+            <pre class="inst-cmd">esptool --chip esp32s3 --baud 115200 write-flash 0x0 sticky-os-full.bin</pre>
+            <p>Or use <a href="https://espressif.github.io/esptool-js/" target="_blank" rel="noopener noreferrer">Espressif’s web tool</a> in Chrome/Edge. Full step-by-step instructions are in the <a href="../blog/install-custom-firmware-reterminal-sticky/">Install guide</a>.</p>
+          </details>
+          <details>
+            <summary>Want to go back to Seeed’s stock firmware later?</summary>
+            <p>You can restore the original Seeedash firmware at any time with Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a>. See our <a href="../blog/restore-seeedash-firmware-reterminal-sticky/">restore guide</a> for details.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made or endorsed by Seeed Studio. Uses <code>esptool-js</code> (Apache-2.0).</p>
+      <p><a href="../">Home</a> · <a href="../apps/">Apps</a> · <a href="../tour/">Tour</a> · <a href="../specs/">Specs &amp; privacy</a> · <a href="../setup/">Setup app</a> · <a href="../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script type="module" src="install.js"></script>
+<script type="module" src="../menu.js"></script>
+</body>
+</html>

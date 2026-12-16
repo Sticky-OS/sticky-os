@@ -523,7 +523,7 @@ def demos(text, rel):
 
 
 def main():
-    keep = {".spacefast", ".gitignore"}   # sf's link to the Space survives a rebuild
+    keep = {".spacefast", ".gitignore", "firmware"}   # sf's link & staged firmware survive a rebuild
     DIST.mkdir(exist_ok=True)
     for old in DIST.iterdir():
         if old.name in keep:
@@ -575,12 +575,43 @@ def publish_settings():
     return found["STICKY_SITE_SPACE"], found["STICKY_SITE_PROFILE"]
 
 
+def sync_firmware():
+    """Fetch latest release sticky-os-full.bin + sha256 into dist/firmware/ for /install/."""
+    ver = site_version()
+    fw_dir = DIST / "firmware"
+    fw_dir.mkdir(parents=True, exist_ok=True)
+    mf = fw_dir / "manifest.json"
+    if mf.exists():
+        try:
+            cur = json.loads(mf.read_text())
+            if cur.get("version") == ver and (fw_dir / cur.get("file", "")).exists():
+                return
+        except Exception:
+            pass
+    subprocess.run(
+        ["gh", "release", "download", f"v{ver}", "--repo", "Sticky-OS/sticky-os",
+         "--pattern", "sticky-os-full.bin*", "--dir", str(fw_dir), "--clobber"],
+        check=True,
+    )
+    sha = (fw_dir / "sticky-os-full.bin.sha256").read_text().split()[0]
+    size = (fw_dir / "sticky-os-full.bin").stat().st_size
+    mf.write_text(json.dumps({
+        "version": ver,
+        "file": "sticky-os-full.bin",
+        "offset": 0,
+        "size": size,
+        "sha256": sha,
+        "baud": 115200,
+    }, indent=2) + "\n")
+
+
 if __name__ == "__main__":
     if "--publish" in sys.argv[1:]:
         space, profile = publish_settings()   # checked before building: a clear error first
         if Image is None:
             sys.exit("build: --publish needs Pillow (pip install pillow): without it the screenshots go out unsmoothed")
         main()
+        sync_firmware()
         subprocess.run(["sf", "publish", str(DIST), "--profile", profile, "--space", space,
                         "--mode", "website", "-y", "--wait"], check=True)
     else:
