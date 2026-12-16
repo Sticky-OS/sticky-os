@@ -292,15 +292,21 @@
 <section id="install" aria-labelledby="install-h">
   <div class="wrap">
     <div class="split">
-      <h2 id="install-h">Install it on your reTerminal Sticky</h2>
-      <p class="intro">{{NAME}} is a free download (version {{VERSION}} now). Flash it once over USB; after that it updates itself over WiFi when you say so.</p>
+      <div>
+        <h2 id="install-h">Install it on your reTerminal Sticky</h2>
+        <p class="intro">{{NAME}} is a free download (version {{VERSION}}). Plug in over USB and install straight from Chrome or Edge—even from Seeed’s stock firmware. After that it updates itself over WiFi.</p>
+      </div>
+      <div class="actions">
+        <a class="button" href="install/">Install in your browser</a>
+        <a class="button outline" href="setup/?demo">Try setup demo</a>
+      </div>
     </div>
     <ol class="stickies steps">
-      <li><h3>1. Download</h3><p>Get <code>sticky-os-full.bin</code> from the latest release on GitHub.</p>
-        <p class="sticky-link"><a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">Latest release</a></p></li>
-      <li><h3>2. Flash</h3><p>Plug the board into a computer and write the file with esptool or Espressif’s ESP Tool at <strong>115200 baud</strong> (3 to 4 minutes). Reversible at any time via Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a>.</p>
-        <p class="sticky-link"><a href="https://github.com/Sticky-OS/sticky-os#install" target="_blank" rel="noopener noreferrer">How to flash</a></p></li>
-      <li><h3>3. Set up</h3><p>The board restarts into {{NAME}} and shows a QR code. Open the setup app in Chrome or Edge, connect over USB or Bluetooth, and add your WiFi.</p>
+      <li><h3>1. Plug in over USB</h3><p>Connect your reTerminal Sticky to a computer with a USB-C data cable and open the browser installer in Chrome or Edge.</p>
+        <p class="sticky-link"><a href="install/">Open browser installer</a></p></li>
+      <li><h3>2. Click Install (3–4 min)</h3><p>The page downloads <code>sticky-os-full.bin</code>, checks its SHA-256, and flashes at <strong>115200 baud</strong>. Reversible at any time via Seeed’s <a href="https://www.seeedstudio.com/sticky/playground/official-firmware/" target="_blank" rel="noopener noreferrer">official web flasher</a>.</p>
+        <p class="sticky-link"><a href="https://github.com/Sticky-OS/sticky-os/releases/latest" target="_blank" rel="noopener noreferrer">Manual download (GitHub)</a></p></li>
+      <li><h3>3. Set up WiFi &amp; apps</h3><p>The board restarts into {{NAME}} and shows a QR code. Open the setup app in Chrome or Edge, connect over USB or Bluetooth, and add your WiFi.</p>
         <p class="sticky-link"><a href="setup/">Open the setup app</a> · <a href="setup/?demo">try the demo</a></p></li>
     </ol>
     <p class="aside">Your WiFi and keys are stored on the board, never built into the firmware. <a href="specs/">Hardware specs &amp; privacy</a>.</p>
