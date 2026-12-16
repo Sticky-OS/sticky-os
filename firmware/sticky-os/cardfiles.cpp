@@ -352,6 +352,7 @@ static bool makeParents(const std::string &root, const std::string &p, std::stri
 void Upload::release() {
   if (f_) fclose(f_);
   f_ = nullptr;
+  unsynced_ = 0;
 }
 
 void Upload::forget() {
@@ -377,7 +378,7 @@ void Upload::tick(uint32_t now) {
   if (f_ && now - at_ > IDLE_MS) release();
 }
 
-bool Upload::touches(const std::string &p) const { return path_.size() && p == path_ + ".part"; }
+bool Upload::touches(const std::string &p) const { return path_.size() && sameFold(p, (path_ + ".part").c_str()); }
 
 bool Upload::resume(const std::string &part, long have, std::string &why) {
   FILE *f = fopen(part.c_str(), "rb");
@@ -424,10 +425,17 @@ bool Upload::begin(const std::string &root, const std::string &p, long size, con
     got_ = have;
   } else {
     hash_.start();
-    if (had && rec.path != p) ::remove((root + rec.path + ".part").c_str());  // another file's, never finished
-    if (have >= 0) ::remove(part.c_str());
-    if ((uint64_t)size + RESERVE > freeBytes)
-      return why = "Not enough room on the card: " + std::to_string((unsigned long long)(freeBytes / 1024)) +
+    uint64_t reclaimed = 0;
+    if (had && rec.path != p) {
+      std::string oldPart = root + rec.path + ".part";
+      struct stat ost = {};
+      if (kind(oldPart, &ost) == 1 && ::remove(oldPart.c_str()) == 0) reclaimed += (uint64_t)ost.st_size;
+      ::remove((root + RECORD).c_str());
+    }
+    if (have >= 0 && ::remove(part.c_str()) == 0) reclaimed += (uint64_t)have;
+    uint64_t avail = freeBytes + reclaimed;
+    if ((uint64_t)size + RESERVE > avail)
+      return why = "Not enough room on the card: " + std::to_string((unsigned long long)(avail / 1024)) +
                    " KB free, this file needs " + std::to_string((unsigned long long)((size + RESERVE) / 1024)) + " KB.",
              false;
     rec.path = p, rec.size = size, rec.sha = want64;
@@ -436,7 +444,7 @@ bool Upload::begin(const std::string &root, const std::string &p, long size, con
     if (!f_) return why = "Can't make the file on the card.", false;
     got_ = 0;
   }
-  path_ = p, sha_ = want64, size_ = size, replace_ = replace, at_ = now;
+  path_ = p, sha_ = want64, size_ = size, replace_ = replace, at_ = now, unsynced_ = 0;
   next = got_;
   return true;
 }
@@ -447,10 +455,19 @@ bool Upload::chunk(long offset, const uint8_t *data, size_t n, uint32_t now, lon
   if (offset != got_) return why = "expected offset " + std::to_string(got_), false;
   if (n < 1 || (long)n > size_ - got_) return why = "more data than the size given", false;
   // fsync: FAT writes the file's size into its folder only when told, and a part whose size the card
-  // doesn't know is lost to a restart or a pulled card. A chunk at a time keeps the part good to go on from.
-  if (fwrite(data, 1, n, f_) != n || fflush(f_) != 0 || fsync(fileno(f_)) != 0) {
+  // doesn't know is lost to a restart or a pulled card. Batching every SYNC_BYTES (and at the final
+  // chunk) avoids rewriting the FAT directory entry on every 3 KB chunk while bounding loss on power pull.
+  if (fwrite(data, 1, n, f_) != n) {
     release();
     return why = "Couldn't write to the card: is it full?", false;
+  }
+  unsynced_ += n;
+  if (unsynced_ >= SYNC_BYTES || got_ + (long)n == size_) {
+    if (fflush(f_) != 0 || fsync(fileno(f_)) != 0) {
+      release();
+      return why = "Couldn't write to the card: is it full?", false;
+    }
+    unsynced_ = 0;
   }
   hash_.update(data, n);
   got_ += n, at_ = now;
@@ -473,6 +490,7 @@ bool Upload::end(std::string &why) {
   }
   int k = kind(target);
   if (k == 2) return why = "There is a folder of that name.", false;
+  if (k == 1 && !replace_) return why = "There is a file of that name already.", false;
   if (k == 1 && ::remove(target.c_str()) != 0) return why = "Couldn't replace the file that was there.", false;
   if (::rename(part.c_str(), target.c_str()) != 0) return why = "Couldn't put the file in place.", false;
   ::remove((root_ + RECORD).c_str());

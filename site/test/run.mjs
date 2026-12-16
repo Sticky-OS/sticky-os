@@ -937,6 +937,11 @@ test('files: paths, the locked folders, names the card can hold, where a dropped
   assert.equal(fileDestination('song.mp3', '/Music', dirs), '/Music');
   assert.equal(fileDestination('notes.md', '/Music', dirs), '/Music');
   assert.equal(fileDestination('picture.png', '/Music', dirs), '/Music');
+  // Case-insensitive matching for FAT folders (e.g. /Books or /Photos on the card).
+  assert.equal(fileDestination('Demian.fb2', '/Books/Hesse', dirs), '/Books/Hesse');
+  assert.equal(fileDestination('Demian.fb2', '/BOOKS/a/b', dirs), '/BOOKS/a/b');
+  assert.equal(fileDestination('Demian.fb2', '/Books/a/b/c', dirs), '/books');
+  assert.equal(fileDestination('Lake Bled.jpg', '/Photos', dirs), '/Photos');
   // "ebooks" is the books' folder when there's no "books"; with neither, the apps read the card's top.
   assert.equal(fileDestination('a.epub', '/Music', { books: '/ebooks' }), '/ebooks');
   assert.equal(fileDestination('a.epub', '/Music', {}), '/');
@@ -1074,6 +1079,11 @@ test('files: a chunk garbled on the way (another program writing to the port) is
   await uploadCardFile(c, '/short.bin', bytes);
   assert.equal(n, 4); assert.deepEqual(device.card.get('/short.bin').bytes, bytes);
   assert.equal(crc32Hex(te.encode('123456789')), 'cbf43926');
+  // Malformed CRC-32 (trailing garbage or truncated) is also refused and retried.
+  n = 0;
+  device.handle = (r) => orig(r.op === 'file_chunk' && ++n === 2 ? { ...r, crc: r.crc + 'zz' } : r);
+  await uploadCardFile(c, '/badcrc.bin', bytes);
+  assert.equal(n, 4); assert.deepEqual(device.card.get('/badcrc.bin').bytes, bytes);
 });
 
 test('files: the board let go of the upload (it went quiet): the page begins again and goes on', async () => {

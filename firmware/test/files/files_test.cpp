@@ -374,12 +374,53 @@ static void testUpload() {
     CHECK(!u.begin(root, "/x.bin", -1, shaOf(""), false, FREE, 0, next, exists, why));
     CHECK(!u.on());
   }
-  // touches(): the part of the upload on.
+  // touches(): the part of the upload on (case-insensitive, as FAT is).
   {
     Upload u;
     CHECK(u.begin(root, "/t.bin", 5, shaOf("hello"), false, FREE, 0, next, exists, why));
-    CHECK(u.touches("/t.bin.part") && !u.touches("/t.bin") && !u.touches("/other.part"));
+    CHECK(u.touches("/t.bin.part") && u.touches("/T.BIN.PART") && !u.touches("/t.bin") && !u.touches("/other.part"));
     CHECK(u.abort(root));
+  }
+  // Reclaiming space from an abandoned .part file before checking freeBytes.
+  {
+    std::string oldData(100000, 'x');
+    Upload u;
+    CHECK(u.begin(root, "/old.bin", oldData.size(), shaOf(oldData), false, FREE, 0, next, exists, why));
+    CHECK(send(u, oldData, 0));  // 100 KB in /old.bin.part
+    u.release();
+    std::string nextData(50000, 'y');
+    // freeBytes alone (RESERVE + 1000) wouldn't fit 50 KB, but deleting old.bin.part frees 100 KB.
+    CHECK(u.begin(root, "/new.bin", nextData.size(), shaOf(nextData), false, RESERVE + 1000, 0, next, exists, why));
+    CHECK(!there("/old.bin.part") && next == 0);
+    CHECK(send(u, nextData, 0) && u.end(why));
+    CHECK(get("/new.bin") == nextData);
+  }
+  // end() refuses to overwrite a file that appeared after begin() when replace=false.
+  {
+    Upload u;
+    CHECK(u.begin(root, "/race.bin", 4, shaOf("new!"), false, FREE, 0, next, exists, why));
+    CHECK(send(u, "new!", 0));
+    put("/race.bin", "orig");
+    CHECK(!u.end(why));
+    CHECK_STR(why, "There is a file of that name already.");
+    CHECK_STR(get("/race.bin"), "orig");
+    CHECK(u.abort(root));
+  }
+  // Larger than SYNC_BYTES (> 64 KB): crosses multiple fsync batches and resumes cleanly.
+  {
+    std::string large(SYNC_BYTES * 2 + 5000, 'z');
+    for (size_t i = 0; i < large.size(); i++) large[i] = (char)((i * 131 + 17) & 0xFF);
+    std::string largeSha = shaOf(large);
+    Upload u;
+    CHECK(u.begin(root, "/large.bin", large.size(), largeSha, false, FREE, 0, next, exists, why));
+    long cut = 23 * CHUNK;  // > SYNC_BYTES (64 KB), multiple of CHUNK
+    CHECK(send(u, large, 0, cut));
+    u.release();
+    Upload u2;
+    CHECK(u2.begin(root, "/large.bin", large.size(), largeSha, false, FREE, 0, next, exists, why));
+    CHECK(next == cut);
+    CHECK(send(u2, large, next) && u2.end(why));
+    CHECK(get("/large.bin") == large);
   }
 }
 

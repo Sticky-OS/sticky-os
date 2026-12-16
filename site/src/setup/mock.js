@@ -290,7 +290,7 @@ export class MockDevice {
         let bytes;
         try { bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)); } catch { bytes = null; }
         if (!bytes || !bytes.length || bytes.length > 3072) throw fail('data: base64 of 1 to 3072 bytes', { next: got });
-        if (typeof r.crc === 'string' && parseInt(r.crc, 16) !== crc32(bytes)) throw fail('data: damaged on the way (CRC-32)', { next: got });
+        if (r.crc !== undefined && (typeof r.crc !== 'string' || !/^[0-9a-f]{8}$/i.test(r.crc) || parseInt(r.crc, 16) !== crc32(bytes))) throw fail('data: damaged on the way (CRC-32)', { next: got });
         if (r.offset !== got) throw fail(`expected offset ${got}`, { next: got });
         if (bytes.length > u.size - got) throw fail('more data than the size given', { next: got });
         const grown = new Uint8Array(got + bytes.length); grown.set(part.bytes); grown.set(bytes, got);
@@ -307,6 +307,7 @@ export class MockDevice {
           throw fail('The file arrived damaged (its SHA-256 differs). Try again.');
         }
         if (get(u.path)?.dir) throw fail('There is a folder of that name.');
+        if (get(u.path) && !u.replace) throw fail('There is a file of that name already.');
         this.card.delete((u.path + '.part').toLowerCase());
         put(u.path, part.bytes);
         this.fileRecord = null;
