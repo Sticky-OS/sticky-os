@@ -1539,7 +1539,10 @@ static void drawWeather() {
     text(30, y += 34, &FreeSans12pt7b, line);
     y += 22;
   } else {
-    if (textX + textW(&FreeSans12pt7b, line) + 24 + textW(&FreeSans12pt7b, indoors) < W - 30) textRight(W - 30, y, &FreeSans12pt7b, indoors);
+    // Indoors has a place of its own on the right, in the band between the
+    // temperature and the sky's name: beside the humidity and wind it only
+    // fitted when that line happened to be short, and was left out otherwise.
+    textRight(W - 30, BODY_Y + 138, &FreeSans12pt7b, indoors);
     textRight(W - 30, BODY_Y + 40, &FreeSansBold12pt7b, weatherPlace());
     textRight(W - 30, BODY_Y + 70, stale ? &FreeSansBold12pt7b : &FreeSans12pt7b, updated);
     y += 26;
