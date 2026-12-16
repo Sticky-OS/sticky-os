@@ -24,20 +24,34 @@ namespace boards {
 // worst. 2 sees your next move (blocks a three, misses a double threat).
 constexpr int kFourDepth[3] = {2, 4, connectfour::kDepth};
 
-// Chess: depth in plies (chess::kMaxSearchDepth caps it at 4) and a node
-// budget, the search's safety net: it stops there and plays the best move
-// found so far. CrossPlay plays {1, 3, 4} with 60000 nodes. Host, Apple M3,
-// 700 positions from random games: depth 3 never passed 6100 nodes (~2 ms),
-// depth 4 reached 167000 nodes unbudgeted, and its slowest search was ~50 ms
-// for ~49000 nodes (~1 us a node). At 15-30x slower, 40000 nodes is about
-// 0.6-1.3 s on the board.
-constexpr int kChessDepth[3] = {1, 3, 4};
-// Measured on the board (ESP32-S3, 240 MHz): about 50-75 us a node at depth 4, so
-// 18000 nodes keep the board's worst move to about 1.3 s. A move the budget cuts
-// short is still legal, the best found so far.
-constexpr uint32_t kChessBudget[3] = {18000, 18000, 18000};
+// Chess: five difficulty levels from Novice (~400) to Hard (~1300).
+// Depth is in plies (chess::kMaxSearchDepth caps it at 4) and nodeBudget is the
+// search's safety net: measured on the board (ESP32-S3, 240 MHz) at ~50-75 us a
+// node at depth 4, so 18000 nodes keep the worst move to about 1.3 s.
+// Lower levels add controlled randomness (a chance of a random legal move, or
+// choosing among root moves within noiseCp centipawns of the best) so kids and
+// beginners have approachable opponents; Medium and Hard stay deterministic.
+constexpr int kChessLevels = 5;
+
+struct ChessLevelConfig {
+  int depth;
+  uint32_t nodeBudget;
+  uint8_t randomPct;  // 0..100: probability of picking a uniform random legal move
+  int noiseCp;        // centipawns within best score eligible for random selection (0 = deterministic)
+};
+
+constexpr ChessLevelConfig kChessConfig[kChessLevels] = {
+    {1, 18000, 55, 250},  // 0 Novice (~400): frequent blunders
+    {1, 18000, 20, 120},  // 1 Beginner (~700): occasional blunders, 1-ply tactics
+    {2, 18000, 0, 40},    // 2 Easy (~950): 2-ply search with slight variety
+    {3, 18000, 0, 0},     // 3 Medium (~1150): deterministic 3-ply search
+    {4, 18000, 0, 0},     // 4 Hard (~1300): deterministic 4-ply search
+};
+constexpr int kChessDepth[kChessLevels] = {1, 1, 2, 3, 4};
+constexpr uint32_t kChessBudget[kChessLevels] = {18000, 18000, 18000, 18000, 18000};
 
 inline int clampLevel(int level) { return level < 0 ? 0 : level > 2 ? 2 : level; }
+inline int clampChessLevel(int level) { return level < 0 ? 0 : level >= kChessLevels ? kChessLevels - 1 : level; }
 
 // ======================================================================== Four in a Row
 
@@ -116,6 +130,101 @@ constexpr int moveId(int from, int to) { return kMoveIdBase + from * 64 + to; }
 // "e2" for square 12.
 inline void squareName(int sq, char out[3]) {
   out[0] = (char)('a' + (sq & 7)), out[1] = (char)('1' + (sq >> 3)), out[2] = 0;
+}
+
+// Deterministic xorshift32 for host-testable randomness in chessChooseMove().
+inline uint32_t chessNextRand(uint32_t &state) {
+  if (state == 0) state = 0x6D2B79F5u;
+  state ^= state << 13;
+  state ^= state >> 17;
+  state ^= state << 5;
+  return state;
+}
+
+// Chooses a move for `pos` at `level` (0..kChessLevels-1).
+// Deterministic levels delegate straight to chess::search(); lower levels use
+// `rootMoves` as scratch (caller-owned, ~1 KB, never on the stack) and `rngState`
+// for controlled randomness / blunder simulation.
+inline chess::SearchResult chessChooseMove(chess::Position &pos, int level, chess::SearchBuffers &buf,
+                                           chess::MoveList &rootMoves, uint32_t &rngState) {
+  const ChessLevelConfig &cfg = kChessConfig[clampChessLevel(level)];
+  if (cfg.randomPct == 0 && cfg.noiseCp == 0) {
+    return chess::search(pos, cfg.depth, buf, cfg.nodeBudget);
+  }
+
+  chess::SearchResult result{};
+  rootMoves.clear();
+  chess::generateLegalMoves(pos, rootMoves);
+  if (rootMoves.count == 0) return result;
+  if (rootMoves.count == 1) {
+    result.best = rootMoves.moves[0];
+    result.nodes = 1;
+    result.hasMove = true;
+    return result;
+  }
+
+  if (cfg.randomPct > 0 && (chessNextRand(rngState) % 100u) < cfg.randomPct) {
+    result.best = rootMoves.moves[chessNextRand(rngState) % static_cast<uint32_t>(rootMoves.count)];
+    result.nodes = 1;
+    result.hasMove = true;
+    return result;
+  }
+
+  int16_t scores[chess::kMaxMoves];
+  int bestScore = -chess::kMateScore * 2;
+  uint32_t totalNodes = 0;
+  bool budgetExhausted = false;
+  const int count = rootMoves.count;
+
+  for (int i = 0; i < count; ++i) {
+    const chess::Move m = rootMoves.moves[i];
+    chess::Undo undo;
+    chess::makeMove(pos, m, undo);
+    int sc = 0;
+    if (cfg.depth <= 1) {
+      buf.plies[0].clear();
+      chess::generateLegalMoves(pos, buf.plies[0]);
+      if (buf.plies[0].count == 0) sc = chess::isInCheck(pos) ? (chess::kMateScore - 1) : 0;
+      else sc = -chess::evaluate(pos);
+      ++totalNodes;
+    } else {
+      uint32_t rem = (cfg.nodeBudget > totalNodes) ? (cfg.nodeBudget - totalNodes) : 1u;
+      uint32_t share = rem / static_cast<uint32_t>(count - i);
+      if (share < 32u) share = 32u;
+      chess::SearchResult sub = chess::search(pos, cfg.depth - 1, buf, share);
+      totalNodes += sub.nodes + 1u;
+      if (sub.budgetExhausted) budgetExhausted = true;
+      if (!sub.hasMove) sc = chess::isInCheck(pos) ? (chess::kMateScore - 1) : 0;
+      else sc = -sub.score;
+    }
+    chess::unmakeMove(pos, m, undo);
+
+    if (sc > chess::kMateScore) sc = chess::kMateScore;
+    if (sc < -chess::kMateScore) sc = -chess::kMateScore;
+    scores[i] = static_cast<int16_t>(sc);
+    if (sc > bestScore) bestScore = sc;
+  }
+
+  int threshold = bestScore - cfg.noiseCp;
+  int eligible = 0;
+  for (int i = 0; i < count; ++i)
+    if (scores[i] >= threshold) ++eligible;
+
+  uint32_t pick = chessNextRand(rngState) % static_cast<uint32_t>(eligible);
+  for (int i = 0; i < count; ++i) {
+    if (scores[i] >= threshold) {
+      if (pick == 0) {
+        result.best = rootMoves.moves[i];
+        result.score = scores[i];
+        result.nodes = totalNodes;
+        result.budgetExhausted = budgetExhausted;
+        result.hasMove = true;
+        return result;
+      }
+      --pick;
+    }
+  }
+  return result;
 }
 
 }  // namespace boards

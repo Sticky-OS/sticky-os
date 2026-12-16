@@ -761,6 +761,8 @@
 {S_CHESS_MATERIAL, "Berabere: iki taraf da mat edemez."},
 {S_CHESS_RESIGNED, "Terk ettiniz. Cihaz kazandı."},
 {S_CHESS_RESIGN_SURE, "Oyunu bırakmak için Terk et'e tekrar dokunun."},
+{S_CHESS_NOVICE, "Acemi"},
+{S_CHESS_BEGINNER, "Başlangıç"},
 {S_CHESS_EASY, "Kolay"},
 {S_CHESS_MEDIUM, "Orta"},
 {S_CHESS_HARD, "Zor"},

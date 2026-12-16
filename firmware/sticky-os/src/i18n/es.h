@@ -763,6 +763,8 @@
 {S_CHESS_MATERIAL, "Tablas: nadie puede dar jaque mate."},
 {S_CHESS_RESIGNED, "Te has rendido. Gana la máquina."},
 {S_CHESS_RESIGN_SURE, "Toca Rendirse otra vez para abandonar la partida."},
+{S_CHESS_NOVICE, "Novato"},
+{S_CHESS_BEGINNER, "Principiante"},
 {S_CHESS_EASY, "Fácil"},
 {S_CHESS_MEDIUM, "Medio"},
 {S_CHESS_HARD, "Difícil"},

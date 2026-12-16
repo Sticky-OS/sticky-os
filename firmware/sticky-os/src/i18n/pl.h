@@ -763,6 +763,8 @@
 {S_CHESS_MATERIAL, "Remis: nikt nie może dać mata."},
 {S_CHESS_RESIGNED, "Poddajesz się. Maszyna wygrywa."},
 {S_CHESS_RESIGN_SURE, "Dotknij Poddaj się jeszcze raz, by oddać partię."},
+{S_CHESS_NOVICE, "Nowicjusz"},
+{S_CHESS_BEGINNER, "Początkujący"},
 {S_CHESS_EASY, "Łatwy"},
 {S_CHESS_MEDIUM, "Średni"},
 {S_CHESS_HARD, "Trudny"},

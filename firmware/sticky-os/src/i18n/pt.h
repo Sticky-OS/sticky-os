@@ -764,6 +764,8 @@
 {S_CHESS_MATERIAL, "Empate: ninguém pode dar xeque-mate."},
 {S_CHESS_RESIGNED, "Desistiu. O aparelho ganha."},
 {S_CHESS_RESIGN_SURE, "Toque em Desistir outra vez para abandonar o jogo."},
+{S_CHESS_NOVICE, "Novato"},
+{S_CHESS_BEGINNER, "Iniciante"},
 {S_CHESS_EASY, "Fácil"},
 {S_CHESS_MEDIUM, "Médio"},
 {S_CHESS_HARD, "Difícil"},

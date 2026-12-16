@@ -201,7 +201,7 @@ void gamesBegin() {
   store->progress.xoLevel = constrain(store->progress.xoLevel, 0, XO_LEVELS - 1);
   store->progress.minesLevel = constrain(store->progress.minesLevel, 0, 2);
   store->progress.fourLevel = constrain(store->progress.fourLevel, 0, 2);
-  store->progress.chessLevel = constrain(store->progress.chessLevel, 0, 2);
+  store->progress.chessLevel = constrain(store->progress.chessLevel, 0, 4);
   store->progress.bimaruLevel = constrain(store->progress.bimaruLevel, 0, 2);
   store->progress.bimaruDiff = constrain(store->progress.bimaruDiff, 0, 2);
   store->progress.sdkLevel = constrain(store->progress.sdkLevel, 0, 2);
@@ -312,7 +312,7 @@ void gamesDemo(bool on) {
   p.solPlayed = 12, p.solWon = 4, p.solBest = 118;
   p.minesWon[0] = 7, p.minesWon[1] = 2, p.minesLost = 5, p.minesLevel = 1, p.minesBest[0] = 64, p.minesBest[1] = 241;
   p.fourWins = 6, p.fourDraws = 1, p.fourLosses = 4, p.fourLevel = 1;
-  p.chessWins = 2, p.chessDraws = 1, p.chessLosses = 5, p.chessLevel = 0;
+  p.chessWins = 2, p.chessDraws = 1, p.chessLosses = 5, p.chessLevel = 2;
   p.bimaruWon[0] = 5, p.bimaruWon[1] = 3, p.bimaruWon[2] = 1, p.bimaruLevel = 1, p.bimaruDiff = 1;
   p.bimaruBest[0][0] = 41, p.bimaruBest[1][0] = 95, p.bimaruBest[1][1] = 318, p.bimaruBest[1][2] = 742, p.bimaruBest[2][1] = 655;
   time_t t = time(nullptr) - 86400;  // done yesterday: today's still to do, the streak alive

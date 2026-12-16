@@ -35,7 +35,8 @@
 //   100 + square  a square, 0 = a1 .. 63 = h8 (e2 = 112, e4 = 128): your pieces that can move;
 //                 once one is picked, it (again: put it back) and where it can go
 //   30..33        promotion: queen, rook, bishop, knight (while it asks)
-//   10..12        the level: easy, medium, hard
+//   10..14        the level: novice, beginner, easy, medium, hard (pick directly)
+//   17 / 18       level stepper: previous / next level
 //   20            Undo (your last move and the board's reply)
 //   21            Resign (tap twice) while a game is on; else 901 New game (ID_NEW)
 //   900           Back (ID_BACK)
@@ -68,13 +69,15 @@ struct ChessState {
   char boardSan[10] = "";            // the board's last move, as it's written ("Nf6")
   uint32_t thinkMs = 0, thinkNodes = 0;
   chess::MoveList legal;             // the side to move's legal moves
+  chess::MoveList rootScratch;       // scratch root list for chessChooseMove(), ~1 KB
   chess::SearchBuffers buf;          // the search's lists, ~5 KB
+  uint32_t rng = 0;                  // xorshift32 state for lower-level move variety
   uint8_t mask[7][chessart::kPieceSize * chessart::kPieceSize / 8];  // each piece's silhouette, a pixel wider
   uint8_t fill[chessart::kPieceSize * chessart::kPieceSize];        // scratch for making them
 };
 static ChessState *chessS = nullptr;
 
-enum : int16_t { CH_LEVEL0 = 10, CH_UNDO = 20, CH_RESIGN = 21, CH_PROMO0 = 30, CH_PANEL = 40, CH_SQ0 = 100 };
+enum : int16_t { CH_LEVEL0 = 10, CH_LEVEL_PREV = 17, CH_LEVEL_NEXT = 18, CH_UNDO = 20, CH_RESIGN = 21, CH_PROMO0 = 30, CH_PANEL = 40, CH_SQ0 = 100 };
 
 static const uint8_t *chessArt(int type, bool solid, bool small) {
   using namespace chessart;
@@ -197,13 +200,14 @@ static void chessFinish() {
 
 // The board's reply: searched on a copy (the search makes and unmakes moves on what it's given).
 static void chessReply() {
-  int lv = boards::clampLevel(gameProgress().chessLevel);
+  int lv = boards::clampChessLevel(gameProgress().chessLevel);
+  if (chessS->rng == 0) chessS->rng = (uint32_t)esp_random() ^ (uint32_t)millis() ^ 0x9E3779B9u;
   chess::Position copy = chessS->pos;
   uint32_t t = millis();
-  chess::SearchResult r = chess::search(copy, boards::kChessDepth[lv], chessS->buf, boards::kChessBudget[lv]);
+  chess::SearchResult r = boards::chessChooseMove(copy, lv, chessS->buf, chessS->rootScratch, chessS->rng);
   chessS->thinkMs = millis() - t, chessS->thinkNodes = r.nodes;
-  Serial.printf("chess: the board thought %lu ms, %lu nodes at depth %d%s\n", (unsigned long)chessS->thinkMs, (unsigned long)r.nodes,
-                boards::kChessDepth[lv], r.budgetExhausted ? " (budget reached)" : "");
+  Serial.printf("chess: the board thought %lu ms, %lu nodes at level %d (depth %d)%s\n", (unsigned long)chessS->thinkMs,
+                (unsigned long)r.nodes, lv, boards::kChessConfig[lv].depth, r.budgetExhausted ? " (budget reached)" : "");
   if (r.hasMove) chessApply(r.best);
 }
 
@@ -326,12 +330,26 @@ static void chessToggle(int x, int y, int w, int h) {
 }
 
 static void chessLevels(int x, int y, int w) {
-  static const StrId LEVELS[3] = {S_CHESS_EASY, S_CHESS_MEDIUM, S_CHESS_HARD};
-  int lw = (w - 20) / 3;
-  for (int l = 0; l < 3; l++) {
-    int lx = x + l * (lw + 10);
-    pillButton(lx, y, lw, 48, fitted(&FreeSansBold9pt7b, T(LEVELS[l]), lw - 12).c_str(), l == gameProgress().chessLevel, &FreeSansBold9pt7b);
-    gTarget(lx, y, lw, 48, CH_LEVEL0 + l);
+  static const StrId LEVELS[boards::kChessLevels] = {S_CHESS_NOVICE, S_CHESS_BEGINNER, S_CHESS_EASY, S_CHESS_MEDIUM, S_CHESS_HARD};
+  int lv = boards::clampChessLevel(gameProgress().chessLevel);
+  const int bw = 54, gap = 8, cw = w - 2 * (bw + gap);
+  // Left stepper button (<): outline when at minimum, targetable when > 0.
+  if (lv > 0) gButton(x, y, bw, 48, "<", false, CH_LEVEL_PREV);
+  else pillButton(x, y, bw, 48, "", false, &FreeSansBold12pt7b), textCentre(x + bw / 2, y + 32, &FreeSans12pt7b, "<");
+  // Center pill: filled, shows the active difficulty name.
+  const char *label = T(LEVELS[lv]);
+  const GFXfont *f = textW(&FreeSansBold12pt7b, label) <= cw - 16 ? &FreeSansBold12pt7b : &FreeSansBold9pt7b;
+  pillButton(x + bw + gap, y, cw, 48, fitted(f, label, cw - 16).c_str(), true, f);
+  // Right stepper button (>): outline when at maximum, targetable when < max.
+  int rx = x + w - bw;
+  if (lv < boards::kChessLevels - 1) gButton(rx, y, bw, 48, ">", false, CH_LEVEL_NEXT);
+  else pillButton(rx, y, bw, 48, "", false, &FreeSansBold12pt7b), textCentre(rx + bw / 2, y + 32, &FreeSans12pt7b, ">");
+  // Progress pips underneath the stepper: filled up to the current level.
+  const int step = 14, total = (boards::kChessLevels - 1) * step;
+  int dx0 = x + w / 2 - total / 2, dy = y + 54;
+  for (int i = 0; i < boards::kChessLevels; i++) {
+    if (i <= lv) canvas->fillCircle(dx0 + i * step, dy, 3, INK);
+    else canvas->drawCircle(dx0 + i * step, dy, 3, INK);
   }
 }
 
@@ -369,14 +387,14 @@ static void chessPanel(int x0, int y0, int s) {
     int tx = 16 + 104 + 16, tw = W - 16 - tx, n = min<int>(2, wrapped(&FreeSansBold12pt7b, chessSay(), tw).size());
     chessStatus(tx + tw / 2, n > 1 ? sy + 34 : sy + 46, tw, 2);
     chessLevels(16, sy + 80, W - 32);
-    chessTally(W / 2, sy + 160, W - 32);
+    chessTally(W / 2, sy + 164, W - 32);
     chessUndoResign(bx, H - 76, W - 16 - bx);
   } else {
     int px = x0 + 8 * s + 16, pw = W - 12 - px;
     chessToggle(px, top + 8, 140, 56);
     gButton(px + 150, top + 8, pw - 150, 56, T(S_G_BACK), false, ID_BACK);
     chessLevels(px, top + 82, pw);
-    chessTally(px + pw / 2, top + 162, pw);
+    chessTally(px + pw / 2, top + 166, pw);
     chessStatus(px + pw / 2, top + 200, pw, 3);
     chessUndoResign(px, H - 68, pw);
   }
@@ -480,10 +498,18 @@ static void actChess(int id) {
   if (id == ID_BACK) return chessS->panel = false, gs->gGame = -1, gs->gFocusId = -1, render(false);
   if (id == ID_NEW) return chessNew(), gs->gFocusId = -1, render(true);
   if (id == CH_PANEL) return chessS->panel = !chessS->panel, gs->gFocusId = -1, render(false);
-  if (id >= CH_LEVEL0 && id < CH_LEVEL0 + 3) {
+  if (id >= CH_LEVEL0 && id < CH_LEVEL0 + boards::kChessLevels) {
     gameProgress().chessLevel = id - CH_LEVEL0;
     gamesChanged();
     return render(false);  // the board's next move plays at it
+  }
+  if (id == CH_LEVEL_PREV || id == CH_LEVEL_NEXT) {
+    int lv = boards::clampChessLevel(gameProgress().chessLevel + (id == CH_LEVEL_NEXT ? 1 : -1));
+    gameProgress().chessLevel = lv;
+    if (gs->gFocusId == CH_LEVEL_PREV && lv == 0) gs->gFocusId = CH_LEVEL_NEXT;
+    else if (gs->gFocusId == CH_LEVEL_NEXT && lv == boards::kChessLevels - 1) gs->gFocusId = CH_LEVEL_PREV;
+    gamesChanged();
+    return render(false);
   }
   if (id == CH_UNDO) {
     if (!chessCanUndo()) return;
