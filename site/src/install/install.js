@@ -9,6 +9,7 @@ const FILTERS = [
 ];
 
 const $ = (id) => document.getElementById(id);
+const workspace = $('inst-workspace');
 const btn = $('inst-btn');
 const setupLink = $('inst-setup');
 const metaEl = $('inst-meta');
@@ -16,10 +17,18 @@ const unsupportedEl = $('inst-unsupported');
 const progBox = $('inst-prog');
 const statusEl = $('inst-status');
 const muteBtn = $('inst-mute');
+const muteLabel = $('inst-mute-label');
 const barEl = $('inst-bar');
+const boardPct = $('inst-board-pct');
+const stageCap = $('inst-stage-cap');
 const doneEl = $('inst-done');
 const errEl = $('inst-err');
 const logEl = $('inst-log');
+
+function setStage(stage, cap) {
+  if (workspace) workspace.dataset.stage = stage;
+  if (cap && stageCap) stageCap.textContent = cap;
+}
 
 let manifest = null;
 let flashing = false;
@@ -40,8 +49,9 @@ const music = (() => {
 
   const syncBtn = () => {
     if (!muteBtn) return;
-    muteBtn.textContent = playing ? 'Mute music' : 'Play music';
+    if (muteLabel) muteLabel.textContent = playing ? 'Mute music' : 'Play music';
     muteBtn.setAttribute('aria-pressed', playing ? 'false' : 'true');
+    muteBtn.dataset.playing = playing ? 'true' : 'false';
   };
 
   const pluck = (freq, start, dur, vol, type = 'triangle') => {
@@ -244,6 +254,8 @@ btn.addEventListener('click', async () => {
     }
     setStatus('1/4 · Choose your reTerminal Sticky in the browser popup…', 2);
     const port = await navigator.serial.requestPort({ filters: FILTERS });
+    setStage('flashing', 'Flashing over USB at 115200 baud—keep the cable connected.');
+    if (boardPct) boardPct.textContent = '0%';
     music.setProgress(0);
     music.start();
 
@@ -294,6 +306,7 @@ btn.addEventListener('click', async () => {
         const frac = total ? written / total : 0;
         music.setProgress(frac);
         const pct = 15 + Math.round(frac * 82);
+        if (boardPct) boardPct.textContent = `${Math.round(frac * 100)}%`;
         const secs = (Date.now() - t0) / 1000;
         let eta = '';
         if (secs > 3 && frac > 0.02) {
@@ -316,11 +329,13 @@ btn.addEventListener('click', async () => {
     transport = null;
 
     setStatus('Done! Sticky OS is installed.', 100);
+    setStage('done', 'Sticky OS is installed—open the Setup App to add WiFi and apps.');
     music.stop(true);
     doneEl.hidden = false;
     setupLink.hidden = false;
   } catch (e) {
     music.stop(false);
+    setStage('ready', 'Works straight from Seeed’s stock firmware—no buttons to hold.');
     if (e?.name === 'NotFoundError') {
       progBox.hidden = true;
       showError('No board selected. Plug in your Sticky with a USB-C data cable and try again.');

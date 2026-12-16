@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}} 1.19: browse the microSD card and send books and photos from your browser</title>
+<meta name="description" content="{{NAME}} 1.19 adds a Files page to the browser Setup App: browse folders, check free space, download, delete, and send books and photos to the microSD card over USB or Bluetooth with resumable SHA-256 verification.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="{{NAME}} 1.19: browse the microSD card and send books and photos from your browser">
+<meta property="og:description" content="No card reader needed: browse the Sticky’s microSD card, drop EPUBs and JPEGs, and upload resumable, SHA-256 checked files straight from your browser.">
+<meta property="og:url" content="https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="article:published_time" content="2026-12-16">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{NAME}} 1.19: SD card Files in the browser Setup App">
+<meta name="twitter:description" content="Send books, photos and files to the reTerminal Sticky’s microSD card over USB or Bluetooth—resumable and SHA-256 checked.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "Sticky OS 1.19: browse the microSD card and send books and photos from your browser",
+ "description": "Sticky OS 1.19 adds a Files page to the browser Setup App: browse folders, check free space, download, delete, and send books and photos to the microSD card over USB or Bluetooth with resumable SHA-256 verification.",
+ "datePublished": "2026-12-16",
+ "dateModified": "2026-12-16",
+ "image": "https://stickyos.org/shots/social-home.jpg",
+ "url": "https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/",
+ "mainEntityOfPage": "https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/",
+ "author": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" },
+ "publisher": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article>
+    <header class="post-head wrap narrow">
+      <p class="kicker"><time datetime="2026-12-16">16 December 2026</time></p>
+      <h1>{{NAME}} 1.19: browse the microSD card and send books and photos from your browser</h1>
+      <p class="lede">Popping a tiny microSD card out of a board on the fridge door and hunting for a USB card reader gets old quickly. In {{NAME}} 1.19 (and 1.19.1), the browser <a href="../../setup/">Setup App</a> gains a <strong>Files</strong> page that manages the card directly over USB or Bluetooth.</p>
+    </header>
+
+    <div class="prose wrap narrow">
+      <div class="shots">
+        <figure class="browser">
+          <img src="../../shots/setup-files.webp" width="740" height="1417" loading="lazy" decoding="async" alt="The setup app’s Files page showing free space on a 32 GB microSD card, locked system folders, and a drop zone for books and photos">
+          <figcaption>The Setup App’s Files page (<a href="../../setup/?demo">try it in the demo</a>).</figcaption>
+        </figure>
+      </div>
+
+      <h2>Drop a book or photo, and it lands in the right folder</h2>
+      <p>Open <strong>Files</strong> in the Setup App to see your card’s free space, browse folders with breadcrumb links, create new folders, download files back to your computer, or delete files and empty folders. The board’s own system folders—<code>.sticky</code>, <code>apps</code> and <code>System Volume Information</code>—are shown as <em>locked</em> so you can inspect them without accidentally breaking installed apps or reading progress.</p>
+      <p>When you drop files onto the page, {{NAME}} routes them where the board’s apps expect them:</p>
+      <ul>
+        <li><strong>Books</strong> (EPUB, MOBI, AZW3, FB2, PDF, TXT, HTML) go into <code>/books</code> (or <code>/ebooks</code>, matching any letter case on FAT32/exFAT)—or stay in the subfolder you’re viewing if you’re already inside it.</li>
+        <li><strong>Photos</strong> (JPEG) go straight into <code>/photos</code> for the Photos app.</li>
+        <li><strong>Everything else</strong> lands in whichever folder you have open.</li>
+      </ul>
+
+      <h2>Built for real cables: resumable, CRC-32 + SHA-256 checked</h2>
+      <p>Every upload is staged into a temporary <code>&lt;name&gt;.part</code> file first and only replaces the destination once the board verifies its exact byte count and <strong>SHA-256</strong> hash. Each 3 KB chunk carries a <strong>CRC-32</strong> checksum so a line disturbed on the serial port is retried automatically instead of failing at the end.</p>
+      <p>In <strong>1.19.1</strong>, we hardened the transfer engine further for everyday use:</p>
+      <ul>
+        <li><strong>64 KB batched <code>fsync()</code>:</strong> cuts FAT directory-entry flash wear on your microSD card by ~20× while keeping interrupted uploads resumable right from the last synced chunk after a pulled cable or reboot.</li>
+        <li><strong>Reclaimed space &amp; active <code>.part</code> safety:</strong> starting a new upload credits space freed by an abandoned <code>.part</code> file before checking free room, and deleting an active <code>.part</code> cleanly aborts it.</li>
+        <li><strong>Mobile layout &amp; smooth batch queues:</strong> files upload one after another with live ETA and a single in-place folder refresh when the queue finishes.</li>
+      </ul>
+
+      <p>Already running {{NAME}}? Open <strong>Settings → Software update</strong> on your board to update to <strong>v1.19.1</strong> over WiFi. New to {{NAME}}? Try the new <a href="../../install/">one-click browser installer</a>.</p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>{{NAME}} is an independent, open-source firmware for the Seeed reTerminal Sticky. Not made or endorsed by Seeed Studio.</p>
+      <p><a href="../../">Home</a> · <a href="../../setup/">Setup app</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>

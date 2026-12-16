@@ -24,6 +24,9 @@
 
 ## Blog
 
+- [Install Sticky OS from your browser: one click over USB, even from stock firmware](https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/)
+- [Sticky OS 1.19: browse the microSD card and send books and photos from your browser](https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/)
+
 - [Scan to join: a guest WiFi QR code on e-paper, for an Airbnb, a café or your own hallway](https://stickyos.org/blog/guest-wifi-qr-code-e-paper-airbnb-reterminal-sticky/)
 - [Sticky OS 1.18: hold OK for a menu that turns the board off, and choose what the buttons do](https://stickyos.org/blog/sticky-os-1-18-ok-menu-turn-off-button-settings/)
 - [Sticky OS 1.16: a screen lock with a PIN, for a board left on show](https://stickyos.org/blog/sticky-os-1-16-screen-lock-pin-reterminal-sticky/)
