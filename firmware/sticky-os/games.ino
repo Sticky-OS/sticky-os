@@ -350,6 +350,7 @@ static bool gAiReady() { return !demoMode && gAiWhyNot().length() == 0; }
 
 static void gStartTyping(int forGame) {
   if (forGame == GAME_QUIZ) keyboardBegin(noteKb, "", T(S_G_KB_QUIZ), T(S_G_KB_QUIZ_EG), 60);
+  else if (forGame == GAME_CHESS) keyboardBegin(noteKb, "", T(S_CHESS_JOIN_TYPE), T(S_CHESS_ROOM_TYPE_HINT), 80);
   else keyboardBegin(noteKb, "", T(S_G_KB_ADV), T(S_G_KB_ADV_EG), 80);
   gs->gTyping = true;
   gs->gTypingFor = forGame;
@@ -1844,6 +1845,9 @@ static void gamesTypeResult(int r) {
   if (gs->gTypingFor == GAME_QUIZ) {
     gs->gGame = GAME_QUIZ;
     quizAsk(typed, -1);
+  } else if (gs->gTypingFor == GAME_CHESS) {
+    gs->gGame = GAME_CHESS;
+    chessJoinTyped(typed);
   } else {
     gs->gGame = GAME_ADVENTURE;
     gs->aNote = "";

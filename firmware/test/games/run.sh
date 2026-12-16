@@ -38,4 +38,6 @@ run bimarugrid -I../../sticky-os test_bimarugrid.cpp
 run boardgames -I../../sticky-os test_boardgames.cpp "$SRC/chess/ChessCore.cpp" "$SRC/chess/ChessEngine.cpp"
 # Sticky OS's upgraded chess engine (chess_ai.h): tactics, quiescence, repetition, and head-to-head vs baseline.
 run chess_ai -I../../sticky-os test_chess_ai.cpp "$SRC/chess/ChessCore.cpp" "$SRC/chess/ChessEngine.cpp"
+# Sticky OS's remote two-Sticky chess room protocol (chess_room_proto.h).
+run chess_room -I../../sticky-os test_chess_room.cpp "$SRC/chess/ChessCore.cpp"
 echo "games: all passed"

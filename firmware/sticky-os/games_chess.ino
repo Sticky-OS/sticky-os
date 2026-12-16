@@ -52,6 +52,8 @@
 //   | you <uci|-> | board <uci|-> (<nodes> nodes, <ms> ms) | level <n> | picked <square|-> | panel <open|closed>"
 
 #include "boardgames.h"
+#include "chess_room_proto.h"
+#include "chess_room.h"
 
 static const int CHESS_HIST = 512;  // plies kept for Undo and repetition; past it the oldest half goes
 
@@ -73,12 +75,35 @@ struct ChessState {
   chess::SearchBuffers buf;          // CrossPlay search lists, ~5 KB (Novice..Easy)
   chessai::EngineState ai;           // upgraded engine state + 256 KB TT in PSRAM (Medium..Expert)
   uint32_t rng = 0;                  // xorshift32 state for lower-level move variety
+  // Online two-Sticky room state (rooms.stickyos.org).
+  bool online = false;
+  uint8_t roomUi = 0;                // 0 board, 1 lobby, 2 invite QR, 3 join code
+  chessroom::RoomGame roomGame;
+  char roomErr[64] = "";
+  char joinCode[12] = "", joinSecret[48] = "";
+  uint32_t joinPollAt = 0;
   uint8_t mask[7][chessart::kPieceSize * chessart::kPieceSize / 8];  // each piece's silhouette, a pixel wider
   uint8_t fill[chessart::kPieceSize * chessart::kPieceSize];        // scratch for making them
 };
 static ChessState *chessS = nullptr;
 
-enum : int16_t { CH_LEVEL0 = 10, CH_LEVEL_PREV = 17, CH_LEVEL_NEXT = 18, CH_UNDO = 20, CH_RESIGN = 21, CH_PROMO0 = 30, CH_PANEL = 40, CH_SQ0 = 100 };
+enum : int16_t {
+  CH_LEVEL0 = 10,
+  CH_LEVEL_PREV = 17,
+  CH_LEVEL_NEXT = 18,
+  CH_UNDO = 20,
+  CH_RESIGN = 21,
+  CH_PROMO0 = 30,
+  CH_PANEL = 40,
+  CH_ROOM_MENU = 50,
+  CH_ROOM_CREATE = 51,
+  CH_ROOM_CODE = 52,
+  CH_ROOM_TYPE = 53,
+  CH_ROOM_INVITE = 54,
+  CH_ROOM_LEAVE = 55,
+  CH_ROOM_CLOSE = 56,
+  CH_SQ0 = 100,
+};
 
 static const uint8_t *chessArt(int type, bool solid, bool small) {
   using namespace chessart;
@@ -138,7 +163,12 @@ static void chessEnsure() {
 }
 
 static bool chessOver() { return chessS->end != boards::END_NONE; }
-static bool chessYourTurn() { return !chessOver() && !chessS->thinking && chessS->pos.whiteToMove; }
+static bool chessFlipped() { return chessS->online && !chessS->roomGame.amWhite(); }
+static bool chessYourTurn() {
+  if (chessOver()) return false;
+  if (chessS->online) return !chessRoomBusy() && chessS->roomGame.isMyTurn(chessS->pos);
+  return !chessS->thinking && chessS->pos.whiteToMove;
+}
 
 // After every move (and an undo): the side to move's moves, and whether it's over.
 static void chessSettle() {
@@ -153,7 +183,8 @@ static void chessApply(const chess::Move &m) {
     memmove(chessS->keys, chessS->keys + H2, (H2 + 1) * sizeof(uint64_t));
     chessS->plies = H2;
   }
-  if (!chessS->pos.whiteToMove) chess::moveToSan(chessS->pos, m, chessS->boardSan);
+  bool oppMoved = chessS->online ? (chessS->pos.whiteToMove != chessS->roomGame.amWhite()) : !chessS->pos.whiteToMove;
+  if (oppMoved) chess::moveToSan(chessS->pos, m, chessS->boardSan);
   int i = chessS->plies++;
   chessS->hist[i] = m;
   chess::makeMove(chessS->pos, m, chessS->undo[i]);
@@ -190,8 +221,11 @@ static void chessNew() {
 
 static void chessFinish() {
   GameProgress &p = gameProgress();
-  bool won = chessS->end == boards::END_MATE && !chessS->pos.whiteToMove;
-  bool lost = chessS->end == boards::END_RESIGNED || (chessS->end == boards::END_MATE && chessS->pos.whiteToMove);
+  bool amWhite = !chessS->online || chessS->roomGame.amWhite();
+  bool won = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove != amWhite) ||
+             (chessS->end == boards::END_RESIGNED && chessS->online && chessS->roomGame.resignerWhite != amWhite);
+  bool lost = (chessS->end == boards::END_MATE && chessS->pos.whiteToMove == amWhite) ||
+              (chessS->end == boards::END_RESIGNED && (!chessS->online || chessS->roomGame.resignerWhite == amWhite));
   if (won) p.chessWins++, beep(2400, 120);
   else if (lost) p.chessLosses++, beep(800, 200);
   else p.chessDraws++;
@@ -214,9 +248,22 @@ static void chessReply() {
   if (r.hasMove) chessApply(r.best);
 }
 
-// Your move, then the board's: two partial refreshes (yours and "Thinking...", then its reply), a full one at the end.
+// Your move, then the board's (or send to the online room).
 static void chessPlay(const chess::Move &m) {
   chessS->sel = -1, chessS->promoting = chessS->resignArmed = chessS->panel = false;
+  if (chessS->online) {
+    char uci[8], payload[40], cid[24];
+    chess::moveToString(m, uci);
+    int ply = chessS->roomGame.appliedPlies;
+    chessroom::formatMove(chessS->roomGame.gameId, ply, uci, payload);
+    chessroom::makeCid(chessS->roomGame.gameId, ply, 'm', cid);
+    chessApply(m);
+    chessS->roomGame.appliedPlies++;
+    chessS->boardSan[0] = 0;
+    chessRoomAsk(CR_SEND, payload, cid);
+    if (chessOver()) return chessFinish(), render(true);
+    return render(false);
+  }
   chessApply(m);
   if (chessOver()) return chessFinish(), render(true);
   chessS->thinking = true;
@@ -240,7 +287,7 @@ static bool chessCanMove(int sq) {
     if (chessS->legal.moves[i].from == sq) return true;
   return false;
 }
-static bool chessCanUndo() { return chessYourTurn() && !chessS->promoting && chessS->plies >= 2; }
+static bool chessCanUndo() { return !chessS->online && chessYourTurn() && !chessS->promoting && chessS->plies >= 2; }
 
 static void chessTapSquare(int sq) {
   if (!chessYourTurn()) return;
@@ -272,6 +319,15 @@ static void chessGeometry(int &x0, int &y0, int &s) {
   else s = min(58, (H - top - 16) / 8), x0 = 8, y0 = top + (H - top - 8 * s) / 2;
 }
 
+static int chessSqX(int x0, int s, int sq) {
+  int file = chessFlipped() ? (7 - (sq & 7)) : (sq & 7);
+  return x0 + file * s;
+}
+static int chessSqY(int y0, int s, int sq) {
+  int rank = chessFlipped() ? (sq >> 3) : (7 - (sq >> 3));
+  return y0 + rank * s;
+}
+
 static void chessPiece(int x, int y, uint8_t piece) {
   int t = chess::pieceType(piece);
   canvas->drawBitmap(x, y, chessS->mask[t], chessart::kPieceSize, chessart::kPieceSize, PAPER);
@@ -300,19 +356,30 @@ static String chessSay() {
   using namespace boards;
   if (chessS->promoting) return T(S_CHESS_PROMOTE);
   if (chessS->thinking) return T(S_CHESS_THINKING);
+  bool amWhite = !chessS->online || chessS->roomGame.amWhite();
   switch (chessS->end) {
-    case END_MATE: return T(chessS->pos.whiteToMove ? S_CHESS_MATE_LOSE : S_CHESS_MATE_WIN);
+    case END_MATE: return T(chessS->pos.whiteToMove == amWhite ? S_CHESS_MATE_LOSE : S_CHESS_MATE_WIN);
     case END_STALEMATE: return T(S_CHESS_STALEMATE);
     case END_REPETITION: return T(S_CHESS_REPETITION);
     case END_FIFTY: return T(S_CHESS_FIFTY);
     case END_MATERIAL: return T(S_CHESS_MATERIAL);
-    case END_RESIGNED: return T(S_CHESS_RESIGNED);
+    case END_RESIGNED:
+      if (chessS->online && chessS->roomGame.resignerWhite != amWhite) return T(S_CHESS_OPP_RESIGNED);
+      return T(S_CHESS_RESIGNED);
     default: break;
   }
   if (chessS->resignArmed) return T(S_CHESS_RESIGN_SURE);
+  if (chessS->online) {
+    if (chessRoomDoing() == CR_SEND) return T(S_CHESS_SENDING);
+    if (!chessS->roomGame.isMyTurn(chessS->pos)) return T(S_CHESS_WAIT_OPP);
+  }
   if (chessS->sel >= 0) return T(S_CHESS_WHERE);
   bool check = chess::isInCheck(chessS->pos);
-  if (chessS->boardSan[0]) return TF(S_CHESS_BOARD_PLAYED, chessS->boardSan) + " " + T(check ? S_CHESS_CHECK : S_CHESS_YOUR_MOVE);
+  if (chessS->boardSan[0]) {
+    StrId playedId = chessS->online ? S_CHESS_OPP_PLAYED : S_CHESS_BOARD_PLAYED;
+    return TF(playedId, chessS->boardSan) + " " + T(check ? S_CHESS_CHECK : S_CHESS_YOUR_MOVE);
+  }
+  if (chessS->online) return T(check ? S_CHESS_CHECK : S_CHESS_YOUR_MOVE);
   return T(check ? S_CHESS_CHECK : S_CHESS_START);
 }
 
@@ -379,6 +446,50 @@ static void chessStatus(int cx, int y, int w, int maxLines) {
   gCentred(cx, y, big ? &FreeSansBold18pt7b : &FreeSansBold12pt7b, chessSay(), w, big ? 34 : 27, maxLines);
 }
 
+static void chessRoomBar(int x, int y, int w) {
+  int hw = (w - 10) / 2;
+  gButton(x, y, hw, 48, T(S_CHESS_INVITE), false, CH_ROOM_INVITE);
+  gButton(x + hw + 10, y, w - hw - 10, 48, T(S_CHESS_LEAVE_ROOM), false, CH_ROOM_LEAVE);
+  String rid = chessRoomId();
+  textCentre(x + w / 2, y + 66, &FreeSans9pt7b, fitted(&FreeSans9pt7b, rid, w).c_str());
+}
+
+// Full-screen overlay for Online Room setup (lobby, invite QR, or 6-digit join code).
+static void drawChessRoomOverlay() {
+  int top = chessTop();
+  canvas->fillRect(0, top, W, H - top, PAPER);
+  gButton(16, top + 12, 110, 48, T(S_G_BACK), false, CH_ROOM_CLOSE);
+  textCentre(W / 2, top + 44, &FreeSansBold18pt7b, T(S_CHESS_ONLINE));
+
+  if (chessS->roomUi == 1) {  // Lobby: create or join
+    int bw = min(360, W - 48), bx = (W - bw) / 2, by = top + (TALL ? 140 : 96);
+    gButton(bx, by, bw, 58, T(S_CHESS_CREATE_ROOM), true, CH_ROOM_CREATE);
+    gButton(bx, by + 76, bw, 58, T(S_CHESS_JOIN_CODE), false, CH_ROOM_CODE);
+    gButton(bx, by + 152, bw, 58, T(S_CHESS_JOIN_TYPE), false, CH_ROOM_TYPE);
+    if (chessRoomBusy()) textCentre(W / 2, by + 244, &FreeSans12pt7b, T(S_CHESS_SENDING));
+    else if (chessS->roomErr[0]) gCentred(W / 2, by + 244, &FreeSans12pt7b, chessS->roomErr, W - 48, 26, 2);
+  } else if (chessS->roomUi == 2) {  // Invite QR + room id + password
+    String url = chessRoomInviteUrl(), rid = chessRoomId(), pw = chessRoomPassword();
+    if (TALL) {
+      int qr = 260;
+      if (url.length()) drawQr((W - qr) / 2, top + 96, qr, url.c_str());
+      textCentre(W / 2, top + 404, &FreeSansBold18pt7b, rid.c_str());
+      if (pw.length()) textCentre(W / 2, top + 444, &FreeSans12pt7b, pw.c_str());
+    } else {
+      int qr = 260;
+      if (url.length()) drawQr(40, top + 96, qr, url.c_str());
+      int tx = 330, tw = W - tx - 24;
+      textCentre(tx + tw / 2, top + 180, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, rid, tw).c_str());
+      if (pw.length()) textCentre(tx + tw / 2, top + 228, &FreeSans12pt7b, fitted(&FreeSans12pt7b, pw, tw).c_str());
+    }
+  } else if (chessS->roomUi == 3) {  // 6-digit phone-assisted join code
+    int cy = top + (TALL ? 240 : 170);
+    textCentre(W / 2, cy, &FreeSansBold24pt7b, chessS->joinCode[0] ? chessS->joinCode : "...");
+    textCentre(W / 2, cy + 56, &FreeSans12pt7b, T(S_CHESS_WAIT_OPP));
+    if (chessS->roomErr[0]) gCentred(W / 2, cy + 96, &FreeSans12pt7b, chessS->roomErr, W - 48, 26, 2);
+  }
+}
+
 // The panel, open: beside the board sideways, a sheet under it upright.
 static void chessPanel(int x0, int y0, int s) {
   int top = chessTop();
@@ -390,16 +501,20 @@ static void chessPanel(int x0, int y0, int s) {
     gButton(16, sy + 14, 104, 48, T(S_G_BACK), false, ID_BACK);
     int tx = 16 + 104 + 16, tw = W - 16 - tx, n = min<int>(2, wrapped(&FreeSansBold12pt7b, chessSay(), tw).size());
     chessStatus(tx + tw / 2, n > 1 ? sy + 34 : sy + 46, tw, 2);
-    chessLevels(16, sy + 80, W - 32);
+    if (chessS->online) chessRoomBar(16, sy + 80, W - 32);
+    else chessLevels(16, sy + 80, W - 32);
     chessTally(W / 2, sy + 164, W - 32);
+    if (!chessS->online) gButton(16, sy + 178, W - 32, 42, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(bx, H - 76, W - 16 - bx);
   } else {
     int px = x0 + 8 * s + 16, pw = W - 12 - px;
     chessToggle(px, top + 8, 140, 56);
     gButton(px + 150, top + 8, pw - 150, 56, T(S_G_BACK), false, ID_BACK);
-    chessLevels(px, top + 82, pw);
+    if (chessS->online) chessRoomBar(px, top + 82, pw);
+    else chessLevels(px, top + 82, pw);
     chessTally(px + pw / 2, top + 166, pw);
     chessStatus(px + pw / 2, top + 200, pw, 3);
+    if (!chessS->online) gButton(px, H - 124, pw, 44, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(px, H - 68, pw);
   }
 }
@@ -426,6 +541,7 @@ static void chessSide(int x0, int y0, int s) {
 static void drawChess() {
   chessEnsure();
   if (!chessS->made) chessNew();
+  if (chessS->roomUi != 0) return drawChessRoomOverlay();
   int x0, y0, s;
   chessGeometry(x0, y0, s);
   bool open = chessS->panel;
@@ -438,9 +554,9 @@ static void drawChess() {
     for (int sq = 0; sq < 64; sq++)
       if (pos.squares[sq] == (chess::King | (pos.whiteToMove ? 0 : chess::BlackFlag))) king = sq;
 
-  // The squares: White at the bottom.
+  // The squares: your side at the bottom (White offline, or Black when playing Black in a room).
   for (int sq = 0; sq < 64; sq++) {
-    int x = x0 + (sq & 7) * s, y = y0 + (7 - (sq >> 3)) * s;
+    int x = chessSqX(x0, s, sq), y = chessSqY(y0, s, sq);
     bool dark = ((sq & 7) + (sq >> 3)) % 2 == 0;  // a1 is dark
     if (sq == chessS->sel) canvas->fillRect(x, y, s, s, INK);
     else if (dark)
@@ -453,13 +569,13 @@ static void drawChess() {
   chessFrame(x0 - 2, y0 - 2, 8 * s + 4, 2);
 
   // What can be tapped on the board, in ring order: the picked piece, where it can go, then your other pieces that can move.
-  auto squareTarget = [&](int sq) { gTarget(x0 + (sq & 7) * s + 6, y0 + (7 - (sq >> 3)) * s + 6, s - 12, s - 12, CH_SQ0 + sq); };
+  auto squareTarget = [&](int sq) { gTarget(chessSqX(x0, s, sq) + 6, chessSqY(y0, s, sq) + 6, s - 12, s - 12, CH_SQ0 + sq); };
   if (yours && chessS->sel >= 0) {
     squareTarget(chessS->sel);
     for (int i = 0; i < chessS->legal.count; i++) {
       const chess::Move &m = chessS->legal.moves[i];
       if (m.from != chessS->sel || ((m.flags & chess::FlagPromotion) && m.promotion != chess::Queen)) continue;
-      int x = x0 + (m.to & 7) * s, y = y0 + (7 - (m.to >> 3)) * s, c = s / 2, k = s / 4;
+      int x = chessSqX(x0, s, m.to), y = chessSqY(y0, s, m.to), c = s / 2, k = s / 4;
       if (pos.squares[m.to] != chess::Empty || (m.flags & chess::FlagEnPassant)) {  // a capture: the square's corners
         canvas->fillTriangle(x, y, x + k, y, x, y + k, INK);
         canvas->fillTriangle(x + s - 1, y, x + s - 1 - k, y, x + s - 1, y + k, INK);
@@ -481,13 +597,14 @@ static void drawChess() {
     for (int k = 0; k < 3; k++) canvas->drawRoundRect(bx + k, by + k, bw - 2 * k, bh - 2 * k, 12, INK);
     textCentre(bx + bw / 2, by + 34, &FreeSansBold12pt7b, T(S_CHESS_PROMOTE));
     static const uint8_t TYPES[4] = {chess::Queen, chess::Rook, chess::Bishop, chess::Knight};
+    uint8_t colorFlag = chessFlipped() ? chess::BlackFlag : 0;
     for (int i = 0; i < 4; i++) {
       int cx = bx + 12 + i * 64, cy = by + 52;
-      chessPiece(cx + 8, cy + 4, TYPES[i]);
+      chessPiece(cx + 8, cy + 4, TYPES[i] | colorFlag);
       gTarget(cx + 4, cy, 56, 56, CH_PROMO0 + i);
     }
     int sq = chessS->promoFrom;
-    gTarget(x0 + (sq & 7) * s + 6, y0 + (7 - (sq >> 3)) * s + 6, s - 12, s - 12, CH_SQ0 + sq);  // put it back
+    gTarget(chessSqX(x0, s, sq) + 6, chessSqY(y0, s, sq) + 6, s - 12, s - 12, CH_SQ0 + sq);  // put it back
   }
 
   if (!open) chessSide(x0, y0, s);
@@ -500,8 +617,69 @@ static void actChess(int id) {
   if (!chessS->made) chessNew();
   if (id != CH_RESIGN) chessS->resignArmed = false;
   if (id == ID_BACK) return chessS->panel = false, gs->gGame = -1, gs->gFocusId = -1, render(false);
-  if (id == ID_NEW) return chessNew(), gs->gFocusId = -1, render(true);
+  if (id == ID_NEW) {
+    if (chessS->online) {
+      uint32_t nextId = chessS->roomGame.gameId + 1;
+      bool nextCreatorWhite = !chessS->roomGame.creatorWhite;
+      char payload[32], cid[24];
+      chessroom::formatNewGame(nextId, nextCreatorWhite, payload);
+      chessroom::makeCid(nextId, 0, 'n', cid);
+      chessS->roomGame.gameId = nextId;
+      chessS->roomGame.creatorWhite = nextCreatorWhite;
+      chessS->roomGame.appliedPlies = 0;
+      chessS->roomGame.resigned = false;
+      chessNew();
+      chessRoomAsk(CR_SEND, payload, cid);
+      return gs->gFocusId = -1, render(true);
+    }
+    return chessNew(), gs->gFocusId = -1, render(true);
+  }
   if (id == CH_PANEL) return chessS->panel = !chessS->panel, gs->gFocusId = -1, render(false);
+  if (id == CH_ROOM_MENU) {
+    chessS->panel = false;
+    chessS->roomErr[0] = 0;
+    chessS->roomUi = chessS->online ? 2 : 1;
+    gs->gFocusId = -1;
+    return render(false);
+  }
+  if (id == CH_ROOM_CLOSE) {
+    chessS->roomUi = 0;
+    chessS->roomErr[0] = 0;
+    gs->gFocusId = -1;
+    return render(true);
+  }
+  if (id == CH_ROOM_CREATE) {
+    chessS->roomErr[0] = 0;
+    chessRoomAsk(CR_CREATE);
+    return render(false);
+  }
+  if (id == CH_ROOM_CODE) {
+    chessS->roomErr[0] = 0;
+    chessS->joinCode[0] = chessS->joinSecret[0] = 0;
+    chessRoomAsk(CR_CODE);
+    return render(false);
+  }
+  if (id == CH_ROOM_TYPE) {
+    chessS->roomErr[0] = 0;
+    gStartTyping(GAME_CHESS);
+    return;
+  }
+  if (id == CH_ROOM_INVITE) {
+    chessS->panel = false;
+    chessS->roomUi = 2;
+    if (!chessRoomInviteUrl().length()) chessRoomAsk(CR_INVITE);
+    gs->gFocusId = -1;
+    return render(false);
+  }
+  if (id == CH_ROOM_LEAVE) {
+    chessRoomAsk(CR_LEAVE);
+    chessS->online = false;
+    chessS->roomUi = 0;
+    chessS->panel = false;
+    chessNew();
+    gs->gFocusId = -1;
+    return render(true);
+  }
   if (id >= CH_LEVEL0 && id < CH_LEVEL0 + boards::kChessLevels) {
     gameProgress().chessLevel = id - CH_LEVEL0;
     gamesChanged();
@@ -525,6 +703,14 @@ static void actChess(int id) {
   if (id == CH_RESIGN) {
     if (chessOver() || chessS->thinking) return;
     if (!chessS->resignArmed) return chessS->resignArmed = true, render(false);
+    if (chessS->online) {
+      char payload[24], cid[24];
+      chessroom::formatResign(chessS->roomGame.gameId, payload);
+      chessroom::makeCid(chessS->roomGame.gameId, chessS->roomGame.appliedPlies, 'r', cid);
+      chessS->roomGame.resigned = true;
+      chessS->roomGame.resignerWhite = chessS->roomGame.amWhite();
+      chessRoomAsk(CR_SEND, payload, cid);
+    }
     chessS->end = boards::END_RESIGNED;
     chessFinish();
     return render(true);
@@ -550,8 +736,16 @@ static void chessForget() {
 
 static void chessOpen() {
   chessEnsure();
-  if (!chessS->made || chessOver() || demoMode) chessNew();  // else the game where it was left
+  if (!demoMode && chessRoomInRoom() && !chessS->online) {
+    chessS->online = true;
+    chessS->roomGame.reset(chessRoomAmCreator());
+    chessNew();
+    chessRoomPollSoon();
+  } else if (!chessS->made || chessOver() || demoMode) {
+    chessNew();
+  }
   chessS->promoting = chessS->resignArmed = chessS->panel = false;
+  chessS->roomUi = 0;
 }
 
 // A knight.
@@ -595,6 +789,110 @@ static void chessPeek(String &s) {
 // sticky-os.ino's fullScreenOn(): Chess on screen hides the status bar, its board taking that room too.
 // Not static, like booksFullScreen(): the generated prototype lets sticky-os.ino call it.
 bool chessFullScreen() { return gs && gs->gGame == GAME_CHESS && !gs->gTyping; }
+
+bool chessRoomOnScreen() {
+  return screen == SCREEN_APP && app == APP_GAMES && gs && gs->gGame == GAME_CHESS && chessS && chessS->online;
+}
+
+bool chessRoomWaiting() {
+  return chessS && chessS->online && !chessOver() && !chessS->roomGame.isMyTurn(chessS->pos);
+}
+
+void chessJoinTyped(const String &typed) {
+  chessEnsure();
+  int sp = typed.indexOf(' ');
+  if (sp <= 0) {
+    snprintf(chessS->roomErr, sizeof(chessS->roomErr), "%s", T(S_CHESS_ROOM_TYPE_HINT));
+    chessS->roomUi = 1;
+    return render(false);
+  }
+  String r = typed.substring(0, sp), pw = typed.substring(sp + 1);
+  r.trim();
+  pw.trim();
+  chessS->roomErr[0] = 0;
+  chessS->roomUi = 1;
+  chessRoomAsk(CR_JOIN, r, pw);
+  render(false);
+}
+
+void chessRoomTick() {
+  if (!chessS) return;
+  if (chessS->roomUi == 3 && chessS->joinCode[0] && !chessRoomBusy() && (int32_t)(millis() - chessS->joinPollAt) >= 0) {
+    chessS->joinPollAt = millis() + 3000u;
+    chessRoomAsk(CR_WAIT, chessS->joinCode, chessS->joinSecret);
+  }
+  ChessRoomResult res;
+  if (!chessRoomFinish(res)) return;
+
+  bool needRender = false, fullRefresh = false;
+  if (res.error.length()) {
+    snprintf(chessS->roomErr, sizeof(chessS->roomErr), "%s", res.error.c_str());
+    if (res.status == 401 || res.status == 404) {
+      chessS->online = false;
+      chessS->roomUi = 0;
+      chessNew();
+      fullRefresh = true;
+    }
+    needRender = true;
+  } else if (res.job == CR_CREATE) {
+    chessS->online = true;
+    chessS->roomGame.reset(true);
+    chessNew();
+    chessS->roomUi = 2;  // show invite QR
+    needRender = fullRefresh = true;
+  } else if (res.job == CR_JOIN || res.job == CR_ACCEPT) {
+    chessS->online = true;
+    chessS->roomGame.reset(false);
+    chessNew();
+    chessS->roomUi = 0;
+    needRender = fullRefresh = true;
+  } else if (res.job == CR_CODE) {
+    snprintf(chessS->joinCode, sizeof(chessS->joinCode), "%s", res.text.c_str());
+    snprintf(chessS->joinSecret, sizeof(chessS->joinSecret), "%s", res.more.c_str());
+    chessS->roomUi = 3;
+    chessS->joinPollAt = millis() + 3000u;
+    needRender = true;
+  } else if (res.job == CR_WAIT) {
+    if (res.status == 200 && res.room.length()) {
+      chessRoomAsk(CR_ACCEPT, chessS->joinCode, chessS->joinSecret);
+    } else {
+      chessS->joinPollAt = millis() + 3000u;
+    }
+  } else if (res.job == CR_INVITE) {
+    chessS->roomUi = 2;
+    needRender = true;
+  } else if ((res.job == CR_POLL || res.job == CR_SEND) && chessS->online) {
+    if (res.resetReplay) {
+      chessS->roomGame.reset(chessRoomAmCreator());
+      chessNew();
+      needRender = true;
+    }
+    bool gotOppMove = false;
+    for (const ChessRoomItem &item : res.items) {
+      chess::Move mv{};
+      chessroom::ApplyResult ar = chessS->roomGame.applyItem(item.text.c_str(), item.mine, chessS->pos, chessS->rootScratch, &mv);
+      if (ar == chessroom::APPLY_NEW_GAME) {
+        chessNew();
+        needRender = fullRefresh = true;
+      } else if (ar == chessroom::APPLY_MOVE) {
+        chessApply(mv);
+        if (!item.mine) gotOppMove = true;
+        needRender = true;
+        if (chessOver()) chessFinish(), fullRefresh = true;
+      } else if (ar == chessroom::APPLY_RESIGN) {
+        chessS->end = boards::END_RESIGNED;
+        chessFinish();
+        needRender = fullRefresh = true;
+      }
+    }
+    if (gotOppMove && !chessOver()) beep(2600, 15);
+    if (res.job == CR_SEND) needRender = true;  // clear "Sending..."
+  }
+
+  if (needRender && screen == SCREEN_APP && app == APP_GAMES && gs && gs->gGame == GAME_CHESS) {
+    render(fullRefresh);
+  }
+}
 
 // OK with nothing ringed: your first piece that can move, or the picked one's first move; a queen when promoting.
 static bool chessOk() {

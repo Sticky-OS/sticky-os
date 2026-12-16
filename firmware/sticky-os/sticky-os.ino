@@ -104,6 +104,7 @@
 #include "cardfiles.h"
 #include "config.h"
 #include "games.h"
+#include "chess_room.h"
 #include "tutor7_core.h"
 #include "tutor7_lessons.h"
 #include "tutor7_ui.h"
@@ -6248,6 +6249,7 @@ static void netTask(void *) {
       updInstall();
       fetchDone[APP_SETTINGS] = true;
     }
+    chessRoomService(chessRoomOnScreen(), chessRoomWaiting());
     vTaskDelay(pdMS_TO_TICKS(250));
   }
 }
@@ -7672,6 +7674,7 @@ void setup() {
   if (!notesInited) notesBegin();  // mounts LittleFS
   recipesBegin();
   gamesBegin();
+  chessRoomBegin(deviceId());
   gamesUiBegin();
   booksBegin();
   hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
@@ -7885,6 +7888,7 @@ void loop() {
   gamesSave();  // a game's progress changed: written here, on the loop
   booksTick();  // Books: the card's scan, a book being got ready, the place written on leaving
   quotePoll();  // a quote has come from ZenQuotes
+  chessRoomTick();  // remote chess room sync (games_chess.ino)
 
   // A join from Settings -> WiFi is over: back to the WiFi page, or, when a
   // typed password didn't work, back to the keyboard with the reason.
