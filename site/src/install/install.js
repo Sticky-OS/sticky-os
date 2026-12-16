@@ -24,16 +24,19 @@ const logEl = $('inst-log');
 let manifest = null;
 let flashing = false;
 
-// Gentle Web Audio ambient soundtrack while flashing (0 KB assets, CSP-safe).
-// Closes automatically when the user switches tabs, clicks Mute, or flashing ends.
+// Uplifting, progress-reactive Web Audio soundtrack while flashing (0 KB assets, CSP-safe).
+// Evolves across four stages as flash progress climbs (0% -> 100%) and finishes with a fanfare.
+// Pauses on tab switch and resumes on return only if it was unmuted when hidden.
 const music = (() => {
-  const CHORDS = [
-    [261.63, 329.63, 392.00, 493.88], // Cmaj7
-    [220.00, 261.63, 329.63, 392.00], // Am7
-    [174.61, 220.00, 261.63, 329.63], // Fmaj7
-    [196.00, 246.94, 293.66, 392.00], // G6
+  // Uplifting D major progression: Dmaj7 -> Aadd9 -> Bm7 -> Gmaj7
+  const PROG = [
+    { bass: 146.83, arp: [293.66, 369.99, 440.00, 554.37, 587.33, 440.00, 369.99, 554.37], high: 880.00 }, // Dmaj7
+    { bass: 110.00, arp: [220.00, 277.18, 329.63, 493.88, 440.00, 329.63, 277.18, 493.88], high: 659.25 }, // Aadd9
+    { bass: 123.47, arp: [246.94, 293.66, 369.99, 440.00, 493.88, 369.99, 293.66, 440.00], high: 739.99 }, // Bm7
+    { bass: 196.00, arp: [196.00, 246.94, 293.66, 369.99, 392.00, 293.66, 246.94, 369.99], high: 783.99 }, // Gmaj7
   ];
-  let ctx = null, master = null, timer = null, step = 0, playing = false, pausedByTab = false;
+  let ctx = null, master = null, filter = null, noiseBuf = null;
+  let timer = null, step = 0, playing = false, pausedByTab = false, progress = 0;
 
   const syncBtn = () => {
     if (!muteBtn) return;
@@ -41,33 +44,71 @@ const music = (() => {
     muteBtn.setAttribute('aria-pressed', playing ? 'false' : 'true');
   };
 
-  const playNote = (freq, start, dur, vol) => {
+  const pluck = (freq, start, dur, vol, type = 'triangle') => {
     if (!ctx || !master) return;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.exponentialRampToValueAtTime(vol, start + 0.18);
+    g.gain.linearRampToValueAtTime(vol, start + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(g);
     g.connect(master);
     osc.start(start);
-    osc.stop(start + dur + 0.05);
+    osc.stop(start + dur + 0.04);
+  };
+
+  const hat = (start, vol) => {
+    if (!ctx || !master || !noiseBuf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 6500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.045);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(master);
+    src.start(start);
+    src.stop(start + 0.06);
+  };
+
+  const setProgress = (frac) => {
+    progress = Math.max(0, Math.min(1, frac || 0));
+    if (filter && ctx) {
+      // Smoothly open brightness from 1400 Hz -> 4200 Hz as flashing approaches 100%
+      filter.frequency.setTargetAtTime(1400 + progress * 2800, ctx.currentTime, 0.4);
+    }
   };
 
   const tick = () => {
     if (!ctx || !playing) return;
-    const chord = CHORDS[Math.floor(step / 2) % CHORDS.length];
-    const t = ctx.currentTime + 0.05;
-    if (step % 2 === 0) {
-      playNote(chord[0] * 0.5, t, 3.8, 0.22);
-      playNote(chord[1], t + 0.08, 3.4, 0.14);
-      playNote(chord[2], t + 0.16, 3.2, 0.12);
-    } else {
-      const top = chord[(step + 1) % chord.length] * (step % 4 === 3 ? 2 : 1);
-      playNote(top, t, 2.4, 0.11);
-      playNote(chord[3], t + 0.65, 2.0, 0.09);
+    const bar = Math.floor(step / 8) % PROG.length;
+    const beat = step % 8;
+    const chord = PROG[bar];
+    const t = ctx.currentTime + 0.03;
+
+    // Layer 1 (0%+): bright marimba/pluck arpeggio
+    const lift = progress >= 0.75 && beat % 2 === 1 ? 2 : 1;
+    pluck(chord.arp[beat] * lift, t, 0.48, 0.14, 'triangle');
+
+    // Layer 2 (20%+): warm bass pulse on beats 0 & 4
+    if (progress >= 0.20 && (beat === 0 || beat === 4)) {
+      pluck(chord.bass, t, 0.95, 0.20, 'sine');
+    }
+
+    // Layer 3 (50%+): light brushed rhythm + sparkling upper bell
+    if (progress >= 0.50) {
+      if (beat % 2 === 1) hat(t, 0.035);
+      if (beat === 0 || beat === 6) pluck(chord.high, t, 0.7, 0.07, 'sine');
+    }
+
+    // Layer 4 (75%+): uplifting harmonic fifth shimmer
+    if (progress >= 0.75 && beat === 2) {
+      pluck(chord.high * 1.5, t, 0.85, 0.06, 'sine');
     }
     step++;
   };
@@ -80,20 +121,23 @@ const music = (() => {
       if (!ctx) {
         ctx = new AC();
         master = ctx.createGain();
-        const lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 1100;
-        master.connect(lp);
-        lp.connect(ctx.destination);
+        filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1400 + progress * 2800;
+        master.connect(filter);
+        filter.connect(ctx.destination);
+        noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.08), ctx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
       }
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.linearRampToValueAtTime(0.16, now + 0.6);
+      master.gain.linearRampToValueAtTime(0.20, now + 0.4);
       playing = true;
       tick();
-      timer = setInterval(tick, 2200);
+      timer = setInterval(tick, 275); // ~109 BPM uplifting eighth-note pulse
       syncBtn();
     } catch {}
   };
@@ -107,13 +151,13 @@ const music = (() => {
     if (!ctx || !master) return;
     const now = ctx.currentTime;
     if (chime && wasPlaying) {
-      playNote(523.25, now + 0.02, 1.1, 0.18); // C5
-      playNote(659.25, now + 0.20, 1.3, 0.18); // E5
-      master.gain.setValueAtTime(0.16, now + 1.1);
-      master.gain.linearRampToValueAtTime(0.0001, now + 1.6);
+      // Celebratory D-major ascending fanfare chime
+      [587.33, 739.99, 880.00, 1174.66].forEach((f, i) => pluck(f, now + i * 0.11, 1.2, 0.17, 'triangle'));
+      master.gain.setValueAtTime(0.20, now + 1.2);
+      master.gain.linearRampToValueAtTime(0.0001, now + 1.8);
     } else {
       master.gain.cancelScheduledValues(now);
-      master.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+      master.gain.linearRampToValueAtTime(0.0001, now + 0.2);
     }
   };
 
@@ -136,7 +180,7 @@ const music = (() => {
     });
   }
 
-  return { start, stop };
+  return { start, stop, setProgress };
 })();
 
 function appendLog(line) {
@@ -200,6 +244,7 @@ btn.addEventListener('click', async () => {
     }
     setStatus('1/4 · Choose your reTerminal Sticky in the browser popup…', 2);
     const port = await navigator.serial.requestPort({ filters: FILTERS });
+    music.setProgress(0);
     music.start();
 
     setStatus(`2/4 · Downloading Sticky OS v${manifest.version} and verifying SHA-256…`, 8);
@@ -247,6 +292,7 @@ btn.addEventListener('click', async () => {
       compress: true,
       reportProgress: (_idx, written, total) => {
         const frac = total ? written / total : 0;
+        music.setProgress(frac);
         const pct = 15 + Math.round(frac * 82);
         const secs = (Date.now() - t0) / 1000;
         let eta = '';
