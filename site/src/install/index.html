@@ -67,7 +67,10 @@
         </div>
 
         <div class="inst-prog" id="inst-prog" hidden>
-          <p class="inst-status" id="inst-status" aria-live="polite">Preparing…</p>
+          <div class="inst-prog-head">
+            <p class="inst-status" id="inst-status" aria-live="polite">Preparing…</p>
+            <button type="button" class="inst-mute" id="inst-mute" aria-pressed="false">Mute music</button>
+          </div>
           <progress id="inst-bar" value="0" max="100"></progress>
           <p class="inst-hint" id="inst-hint">Do not unplug the board or close this tab while flashing.</p>
         </div>

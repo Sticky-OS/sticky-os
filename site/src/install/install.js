@@ -15,6 +15,7 @@ const metaEl = $('inst-meta');
 const unsupportedEl = $('inst-unsupported');
 const progBox = $('inst-prog');
 const statusEl = $('inst-status');
+const muteBtn = $('inst-mute');
 const barEl = $('inst-bar');
 const doneEl = $('inst-done');
 const errEl = $('inst-err');
@@ -22,6 +23,112 @@ const logEl = $('inst-log');
 
 let manifest = null;
 let flashing = false;
+
+// Gentle Web Audio ambient soundtrack while flashing (0 KB assets, CSP-safe).
+// Closes automatically when the user switches tabs, clicks Mute, or flashing ends.
+const music = (() => {
+  const CHORDS = [
+    [261.63, 329.63, 392.00, 493.88], // Cmaj7
+    [220.00, 261.63, 329.63, 392.00], // Am7
+    [174.61, 220.00, 261.63, 329.63], // Fmaj7
+    [196.00, 246.94, 293.66, 392.00], // G6
+  ];
+  let ctx = null, master = null, timer = null, step = 0, playing = false;
+
+  const syncBtn = () => {
+    if (!muteBtn) return;
+    muteBtn.textContent = playing ? 'Mute music' : 'Play music';
+    muteBtn.setAttribute('aria-pressed', playing ? 'false' : 'true');
+  };
+
+  const playNote = (freq, start, dur, vol) => {
+    if (!ctx || !master) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, start);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(start);
+    osc.stop(start + dur + 0.05);
+  };
+
+  const tick = () => {
+    if (!ctx || !playing) return;
+    const chord = CHORDS[Math.floor(step / 2) % CHORDS.length];
+    const t = ctx.currentTime + 0.05;
+    if (step % 2 === 0) {
+      playNote(chord[0] * 0.5, t, 3.8, 0.22);
+      playNote(chord[1], t + 0.08, 3.4, 0.14);
+      playNote(chord[2], t + 0.16, 3.2, 0.12);
+    } else {
+      const top = chord[(step + 1) % chord.length] * (step % 4 === 3 ? 2 : 1);
+      playNote(top, t, 2.4, 0.11);
+      playNote(chord[3], t + 0.65, 2.0, 0.09);
+    }
+    step++;
+  };
+
+  const start = () => {
+    if (playing || document.hidden) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!ctx) {
+        ctx = new AC();
+        master = ctx.createGain();
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1100;
+        master.connect(lp);
+        lp.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(0.16, now + 0.6);
+      playing = true;
+      tick();
+      timer = setInterval(tick, 2200);
+      syncBtn();
+    } catch {}
+  };
+
+  const stop = (chime = false) => {
+    if (timer) { clearInterval(timer); timer = null; }
+    const wasPlaying = playing;
+    playing = false;
+    syncBtn();
+    if (!ctx || !master) return;
+    const now = ctx.currentTime;
+    if (chime && wasPlaying) {
+      playNote(523.25, now + 0.02, 1.1, 0.18); // C5
+      playNote(659.25, now + 0.20, 1.3, 0.18); // E5
+      master.gain.setValueAtTime(0.16, now + 1.1);
+      master.gain.linearRampToValueAtTime(0.0001, now + 1.6);
+    } else {
+      master.gain.cancelScheduledValues(now);
+      master.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && playing) stop(false);
+  });
+
+  if (muteBtn) {
+    muteBtn.addEventListener('click', () => {
+      if (playing) stop(false);
+      else start();
+    });
+  }
+
+  return { start, stop };
+})();
 
 function appendLog(line) {
   if (!logEl) return;
@@ -84,6 +191,7 @@ btn.addEventListener('click', async () => {
     }
     setStatus('1/4 · Choose your reTerminal Sticky in the browser popup…', 2);
     const port = await navigator.serial.requestPort({ filters: FILTERS });
+    music.start();
 
     setStatus(`2/4 · Downloading Sticky OS v${manifest.version} and verifying SHA-256…`, 8);
     const resp = await fetch(`../firmware/${manifest.file}`, { cache: 'no-store' });
@@ -153,9 +261,11 @@ btn.addEventListener('click', async () => {
     transport = null;
 
     setStatus('Done! Sticky OS is installed.', 100);
+    music.stop(true);
     doneEl.hidden = false;
     setupLink.hidden = false;
   } catch (e) {
+    music.stop(false);
     if (e?.name === 'NotFoundError') {
       progBox.hidden = true;
       showError('No board selected. Plug in your Sticky with a USB-C data cable and try again.');

@@ -725,7 +725,12 @@ html.lightbox-on { overflow: hidden; }
 .inst-warn p { margin: 0 0 .4rem; }
 .inst-warn p:last-child { margin: 0; }
 .inst-prog { margin-top: 1.15rem; }
-.inst-status { margin: 0 0 .45rem; font-weight: 700; }
+.inst-prog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 .45rem; }
+.inst-status { margin: 0; font-weight: 700; }
+.inst-mute { border: 1.5px solid var(--rule); background: transparent; color: var(--ink); border-radius: 999px;
+  padding: .28rem .75rem; font: 700 .84rem/1.2 var(--text); cursor: pointer; }
+.inst-mute:hover { border-color: var(--ink); background: var(--paper-2); }
+.inst-mute[aria-pressed="true"] { color: var(--graphite); }
 .inst-prog progress { width: 100%; height: .9rem; accent-color: var(--ink); }
 .inst-hint { margin: .4rem 0 0; font-size: .88rem; color: var(--graphite); }
 .inst-done { margin-top: 1rem; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--mark) 32%, var(--paper));
