@@ -767,6 +767,8 @@
 {S_CHESS_EASY, "Ușor"},
 {S_CHESS_MEDIUM, "Mediu"},
 {S_CHESS_HARD, "Greu"},
+{S_CHESS_CLUB, "Club"},
+{S_CHESS_EXPERT, "Expert"},
 {S_CHESS_TALLY, "Câștigate %d   Remize %d   Pierdute %d"},
 {S_CHESS_UNDO, "Anulare"},
 {S_CHESS_RESIGN, "Abandon"},

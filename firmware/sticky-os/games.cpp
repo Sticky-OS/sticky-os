@@ -201,7 +201,7 @@ void gamesBegin() {
   store->progress.xoLevel = constrain(store->progress.xoLevel, 0, XO_LEVELS - 1);
   store->progress.minesLevel = constrain(store->progress.minesLevel, 0, 2);
   store->progress.fourLevel = constrain(store->progress.fourLevel, 0, 2);
-  store->progress.chessLevel = constrain(store->progress.chessLevel, 0, 4);
+  store->progress.chessLevel = constrain(store->progress.chessLevel, 0, 6);
   store->progress.bimaruLevel = constrain(store->progress.bimaruLevel, 0, 2);
   store->progress.bimaruDiff = constrain(store->progress.bimaruDiff, 0, 2);
   store->progress.sdkLevel = constrain(store->progress.sdkLevel, 0, 2);

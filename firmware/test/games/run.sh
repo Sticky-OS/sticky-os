@@ -36,4 +36,6 @@ run nonogrid -I../../sticky-os test_nonogrid.cpp
 run bimarugrid -I../../sticky-os test_bimarugrid.cpp
 # Sticky OS's own logic around Four in a Row and Chess (boardgames.h), and the on-device test's scripted games.
 run boardgames -I../../sticky-os test_boardgames.cpp "$SRC/chess/ChessCore.cpp" "$SRC/chess/ChessEngine.cpp"
+# Sticky OS's upgraded chess engine (chess_ai.h): tactics, quiescence, repetition, and head-to-head vs baseline.
+run chess_ai -I../../sticky-os test_chess_ai.cpp "$SRC/chess/ChessCore.cpp" "$SRC/chess/ChessEngine.cpp"
 echo "games: all passed"

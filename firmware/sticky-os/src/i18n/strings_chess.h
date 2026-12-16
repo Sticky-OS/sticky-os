@@ -20,6 +20,8 @@ S(S_CHESS_BEGINNER, "Beginner")
 S(S_CHESS_EASY, "Easy")
 S(S_CHESS_MEDIUM, "Medium")
 S(S_CHESS_HARD, "Hard")
+S(S_CHESS_CLUB, "Club")
+S(S_CHESS_EXPERT, "Expert")
 S(S_CHESS_TALLY, "Won %d   Drawn %d   Lost %d")  // one line, 12pt, ~320 px
 S(S_CHESS_UNDO, "Undo")  // a button, ~125 px: takes back your last move and the board's reply
 S(S_CHESS_RESIGN, "Resign")  // a button, ~190 px: give up the game (counts as lost)

@@ -11,6 +11,7 @@
 #include "src/crossplay/connectfour/ConnectFourBrain.h"
 #include "src/crossplay/chess/ChessCore.h"
 #include "src/crossplay/chess/ChessEngine.h"
+#include "chess_ai.h"
 
 namespace boards {
 
@@ -24,31 +25,32 @@ namespace boards {
 // worst. 2 sees your next move (blocks a three, misses a double threat).
 constexpr int kFourDepth[3] = {2, 4, connectfour::kDepth};
 
-// Chess: five difficulty levels from Novice (~400) to Hard (~1300).
-// Depth is in plies (chess::kMaxSearchDepth caps it at 4) and nodeBudget is the
-// search's safety net: measured on the board (ESP32-S3, 240 MHz) at ~50-75 us a
-// node at depth 4, so 18000 nodes keep the worst move to about 1.3 s.
-// Lower levels add controlled randomness (a chance of a random legal move, or
-// choosing among root moves within noiseCp centipawns of the best) so kids and
-// beginners have approachable opponents; Medium and Hard stay deterministic.
-constexpr int kChessLevels = 5;
+// Chess: seven difficulty levels from Novice (~400) to Expert (~1850+).
+// Levels 0..2 use light depth 1-2 search with controlled randomness/noise so
+// kids and beginners have approachable opponents. Levels 3..6 use Sticky OS's
+// upgraded chessai engine (tapered PeSTO eval, quiescence search, iterative
+// deepening, PSRAM transposition table, NMP, LMR, killers & history).
+constexpr int kChessLevels = 7;
 
 struct ChessLevelConfig {
   int depth;
   uint32_t nodeBudget;
   uint8_t randomPct;  // 0..100: probability of picking a uniform random legal move
   int noiseCp;        // centipawns within best score eligible for random selection (0 = deterministic)
+  bool useUpgraded;   // true: chessai::search(); false: light CrossPlay search/noise path
 };
 
 constexpr ChessLevelConfig kChessConfig[kChessLevels] = {
-    {1, 18000, 55, 250},  // 0 Novice (~400): frequent blunders
-    {1, 18000, 20, 120},  // 1 Beginner (~700): occasional blunders, 1-ply tactics
-    {2, 18000, 0, 40},    // 2 Easy (~950): 2-ply search with slight variety
-    {3, 18000, 0, 0},     // 3 Medium (~1150): deterministic 3-ply search
-    {4, 18000, 0, 0},     // 4 Hard (~1300): deterministic 4-ply search
+    {1, 18000, 55, 250, false},  // 0 Novice (~400): frequent blunders
+    {1, 18000, 20, 120, false},  // 1 Beginner (~700): occasional blunders, 1-ply tactics
+    {2, 18000, 0, 40, false},    // 2 Easy (~950): 2-ply search with slight variety
+    {3, 8000, 0, 0, true},       // 3 Medium (~1200): upgraded 3-ply + qsearch
+    {4, 16000, 0, 0, true},      // 4 Hard (~1450): upgraded 4-ply + qsearch + TT
+    {5, 28000, 0, 0, true},      // 5 Club (~1650): upgraded 5-ply + NMP/LMR
+    {6, 45000, 0, 0, true},      // 6 Expert (~1850+): upgraded 6-ply + NMP/LMR (~2s on S3)
 };
-constexpr int kChessDepth[kChessLevels] = {1, 1, 2, 3, 4};
-constexpr uint32_t kChessBudget[kChessLevels] = {18000, 18000, 18000, 18000, 18000};
+constexpr int kChessDepth[kChessLevels] = {1, 1, 2, 3, 4, 5, 6};
+constexpr uint32_t kChessBudget[kChessLevels] = {18000, 18000, 18000, 8000, 16000, 28000, 45000};
 
 inline int clampLevel(int level) { return level < 0 ? 0 : level > 2 ? 2 : level; }
 inline int clampChessLevel(int level) { return level < 0 ? 0 : level >= kChessLevels ? kChessLevels - 1 : level; }
@@ -142,14 +144,25 @@ inline uint32_t chessNextRand(uint32_t &state) {
 }
 
 // Chooses a move for `pos` at `level` (0..kChessLevels-1).
-// Deterministic levels delegate straight to chess::search(); lower levels use
-// `rootMoves` as scratch (caller-owned, ~1 KB, never on the stack) and `rngState`
-// for controlled randomness / blunder simulation.
+// Stronger levels (Medium..Expert) use chessai::search() with `aiState` (in PSRAM);
+// lower levels (Novice..Easy) use `buf`/`rootMoves` and `rngState` for controlled randomness.
 inline chess::SearchResult chessChooseMove(chess::Position &pos, int level, chess::SearchBuffers &buf,
-                                           chess::MoveList &rootMoves, uint32_t &rngState) {
+                                           chess::MoveList &rootMoves, uint32_t &rngState,
+                                           chessai::EngineState *aiState = nullptr,
+                                           const uint64_t *gameKeys = nullptr, int nGameKeys = 0) {
   const ChessLevelConfig &cfg = kChessConfig[clampChessLevel(level)];
+  if (cfg.useUpgraded && aiState != nullptr) {
+    chessai::SearchResult r = chessai::search(pos, cfg.depth, *aiState, cfg.nodeBudget, gameKeys, nGameKeys);
+    chess::SearchResult out{};
+    out.best = r.best;
+    out.score = r.score;
+    out.nodes = r.nodes;
+    out.budgetExhausted = r.budgetExhausted;
+    out.hasMove = r.hasMove;
+    return out;
+  }
   if (cfg.randomPct == 0 && cfg.noiseCp == 0) {
-    return chess::search(pos, cfg.depth, buf, cfg.nodeBudget);
+    return chess::search(pos, cfg.depth > chess::kMaxSearchDepth ? chess::kMaxSearchDepth : cfg.depth, buf, cfg.nodeBudget);
   }
 
   chess::SearchResult result{};
