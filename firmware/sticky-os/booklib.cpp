@@ -1162,6 +1162,44 @@ bool BookLibrary::deleteBook(int i) {
   return true;
 }
 
+bool BookLibrary::forgetReading(int i) {
+  ensureSorted();
+  if (i < 0 || i >= (int)order_.size()) return false;
+  size_t idx = order_[i];
+  if (!checkCard()) return false;
+  bool counted = false;
+  if (openIdx_ == (int)idx) {  // the open one, or the one being got ready
+    counted = isOpen() && st_.counted;
+    if (conv_) conv_->abort();
+    delete conv_;
+    conv_ = nullptr;
+    dropOpen();
+  }
+  LibEntry &e = entries_[idx];
+  if (e.flags & F_KEYED) {
+    std::string pos = cachePath(e.key, ".pos");
+    PosHead h;
+    if (readPos(pos, h, nullptr, nullptr)) counted = counted || h.counted;
+    if (remove(pos.c_str()) != 0 && isPlainFile(pos)) {  // still there: a locked card
+      checkCard();
+      return false;
+    }
+    remove(cachePath(e.key, ".pos.tmp").c_str());
+  }
+  if (counted) {  // finishing it again counts once more, so it stops counting now
+    loadStats();
+    if (totFinished_) totFinished_--;
+    statsDirty_ = true;
+  }
+  if (e.stamp || e.permille || e.secs || (e.flags & F_FINISHED)) {
+    e.stamp = 0, e.permille = 0, e.secs = 0;
+    e.flags &= ~F_FINISHED;
+    sortDirty_ = indexDirty_ = true;
+    gen_++;
+  }
+  return sync();
+}
+
 // ---------------------------------------------------------------- opening a book
 
 bool BookLibrary::isOpen() const { return openPhase_ == OP_OPEN; }

@@ -598,6 +598,13 @@ starts, the one you're in marked; tap one to open the book there. The
 chapters show once the book has been opened once. Swipe up for the rest of
 the page; *Back* returns to the list.
 
+**Stop reading.** A book you've started has a second button on its page,
+*Stop reading*: for a book you only looked into and don't want under
+*Reading*. It asks first, then clears your place, the bookmarks and the
+time read in that book, and the book goes back to *New*. The book itself
+stays on the card (it still opens at once), and the time and pages you read
+stay in the reading statistics.
+
 **Statistics.** Today's reading, this week's, the days in a row you've read
 (at least a minute a day) and your longest run, books finished, the time and
 pages in all, and a bar for each of the last 7 days. Time counts while a
