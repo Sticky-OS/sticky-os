@@ -33,6 +33,7 @@ static const int CHUNK = 3072;           // bytes of a file_chunk or file_read, 
 static const size_t PATH_MAX_BYTES = 240;  // a path from the card's top, ".part" left room for
 static const int LIST_MAX = 4000;        // a folder's entries read at most (sorted, then paged)
 static const uint64_t RESERVE = 64 * 1024;  // left free on the card by an upload
+static const size_t SYNC_BYTES = 64 * 1024;  // fsync the .part every 64 KB (and at the end): cuts FAT wear while bounding loss on power pull
 static const uint32_t IDLE_MS = 30000;   // an upload with no chunk this long lets go of its file (the part stays)
 static const long MAX_SIZE = 0x7FFFFFFF; // one file at most (the protocol's numbers are 32-bit)
 
@@ -95,7 +96,7 @@ class Upload {
   bool on() const { return f_ != nullptr; }
   long got() const { return got_; }  // the bytes in the part so far
   const std::string &target() const { return path_; }  // the card's path ("" with none)
-  // The upload's own files: the target or its part, or a folder holding them.
+  // The upload's part file (case-insensitive, as FAT is).
   bool touches(const std::string &p) const;
 
  private:
@@ -103,6 +104,7 @@ class Upload {
   void forget();  // the record and the part
   std::string root_, path_, sha_;
   long size_ = 0, got_ = 0;
+  size_t unsynced_ = 0;
   uint32_t at_ = 0;
   bool replace_ = false;
   FILE *f_ = nullptr;

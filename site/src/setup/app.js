@@ -1178,13 +1178,15 @@ export function badName(name) {
 // reads, as found on the card ({ books: '/books' or '/ebooks' or null, photos: '/photos' or null }).
 // With no such folder the app reads the card's top, so that's where they go.
 export function fileDestination(name, open, dirs = {}) {
+  const o = open.toLowerCase();
   const inside = (dir, depth) => {
-    if (open === dir) return true;
-    if (dir === '/' || !open.startsWith(dir + '/')) return false;
+    const d = dir.toLowerCase();
+    if (o === d) return true;
+    if (d === '/' || !o.startsWith(d + '/')) return false;
     return open.slice(dir.length + 1).split('/').length <= depth;
   };
   if (BOOK_EXT.test(name)) { const d = dirs.books || '/'; return d !== '/' && inside(d, 2) ? open : d; }   // Books reads two folders down
-  if (PHOTO_EXT.test(name)) { const d = dirs.photos || '/'; return open === d ? open : d; }                 // Photos reads its folder only
+  if (PHOTO_EXT.test(name)) { const d = dirs.photos || '/'; return o === d.toLowerCase() ? open : d; }     // Photos reads its folder only
   return open;
 }
 
@@ -1764,6 +1766,8 @@ class App {
   onDisconnected() {
     if (!this.connected) return;
     this.connected = false; this.setStatus();
+    this.cancelReplace?.();
+    this.closeModal();
     this.log('warn', 'board disconnected');
     if (!this.expectRestart) this.renderConnect(this.transport?.kind === 'serial'
       ? 'The USB port closed: the cable came out, or the board restarted. Connect again to go on. Unsaved changes were not kept.'
@@ -3139,6 +3143,7 @@ class App {
         await this.client.request('file_mkdir', { path: joinPath(this.fs.path, name) });
         this.closeModal();
         this.toast(`Made the folder ${name}.`, 'ok');
+        if (this.fs.path === '/') this.fs.dirs = null;
         this.fs.entries = null; this.loadFiles();
       } catch (e) { result.replaceChildren(h('p.error', friendlyError(e, this.transport?.kind))); }
     };
@@ -3154,7 +3159,11 @@ class App {
     try {
       const r = await this.client.request('file_delete', { path: p });
       if (r.card) this.fs.card = r.card;
-      this.fs.entries = this.fs.entries.filter((x) => x !== e); this.fs.total--;
+      if (this.fs.entries && this.fs.path === parentPath(p)) {
+        this.fs.entries = this.fs.entries.filter((x) => x !== e);
+        this.fs.total = Math.max(0, this.fs.total - 1);
+      }
+      if (e.dir && parentPath(p) === '/') this.fs.dirs = await readerDirs(this.client);
       this.toast(`Deleted ${e.name}.`, 'ok');
     } catch (err) { this.toast(`Couldn’t delete ${e.name}: ` + friendlyError(err, this.transport?.kind), 'error'); }
     this.rerender();
@@ -3186,13 +3195,14 @@ class App {
     fs.running = true;
     const leave = (e) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', leave);
+    let needRefresh = false;
     try {
       for (let q; (q = fs.queue.find((x) => x.state === 'wait')) && this.connected;) {
         q.state = 'run'; q.t0 = Date.now(); q.from = q.at = 0;
         fs.ctl = new AbortController();
         this.paintQueue();
         try {
-          if (q.kind === 'up') await this.sendCardFile(q);
+          if (q.kind === 'up') { if (await this.sendCardFile(q)) needRefresh = true; }
           else await this.receiveCardFile(q);
         } catch (e) {
           q.state = e.name === 'AbortError' ? 'stopped' : 'fail';
@@ -3205,7 +3215,8 @@ class App {
       fs.running = false; fs.ctl = null;
       window.removeEventListener('beforeunload', leave);
       this.renderNav();
-      if (this.section === 'files') this.rerender();
+      if (needRefresh && this.connected) this.loadFiles();
+      else if (this.section === 'files') this.rerender();
     }
   }
 
@@ -3222,13 +3233,15 @@ class App {
     }
     q.state = 'done'; q.at = q.size;
     if (r.card) this.fs.card = r.card;
-    if (this.fs.path === q.dest) { this.fs.entries = null; this.loadFiles(); }
-    else if (this.fs.path === parentPath(q.dest) || q.dest.startsWith(this.fs.path === '/' ? '/' : this.fs.path + '/')) { this.fs.entries = null; this.loadFiles(); }
+    const cur = this.fs.path.toLowerCase(), dest = q.dest.toLowerCase();
+    return cur === dest || cur === parentPath(dest) || dest.startsWith(cur === '/' ? '/' : cur + '/');
   }
 
   askReplace(q) {
     return new Promise((resolve) => {
-      const done = (v) => { this.closeModal(); resolve(v); };
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; this.cancelReplace = null; this.closeModal(); resolve(v); };
+      this.cancelReplace = () => done(false);
       this.modal(h('div', h('h2', `Replace ${q.name}?`),
         h('p', `There is a file of that name in ${q.dest === '/' ? 'the card’s top folder' : q.dest} already. Replace it with the one you’re sending?`),
         h('div.row.end', h('button.btn.quiet', { onclick: () => done(false) }, 'Keep the old one'), h('button.btn.primary', { onclick: () => done(true) }, 'Replace it'))), { locked: true });

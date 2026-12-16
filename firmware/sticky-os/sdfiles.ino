@@ -92,7 +92,7 @@ bool fileOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, Strin
   if (op == "file_list") {
     std::vector<cardfiles::Entry> got;
     int total = 0;
-    long offset = filesNum(doc, "offset", 0);
+    long offset = max(0L, filesNum(doc, "offset", 0));
     if (!cardfiles::list(CARD_ROOT, p, offset, cardfiles::PAGE, got, total, why)) return filesFail(rest, why.c_str()), true;
     rest = ",\"path\":" + pj::esc(String(p.c_str())) + ",\"offset\":" + offset + ",\"total\":" + total;
     if (cardfiles::locked(p)) rest += ",\"locked\":true";
@@ -133,8 +133,9 @@ bool fileOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, Strin
     return ok = true, true;
   }
   if (op == "file_delete") {
-    if (filesUp.touches(p)) filesUp.abort(CARD_ROOT);
-    if (!cardfiles::erase(CARD_ROOT, p, why)) return filesFail(rest, why.c_str()), true;
+    bool wasPart = filesUp.touches(p);
+    if (wasPart) filesUp.abort(CARD_ROOT);
+    if (!wasPart && !cardfiles::erase(CARD_ROOT, p, why)) return filesFail(rest, why.c_str()), true;
     Serial.printf("files: deleted %s\n", p.c_str());
     filesChanged();
     rest = filesRoom();
@@ -175,10 +176,16 @@ bool fileOp(const String &op, const pj::Val &doc, bool readOnly, bool &ok, Strin
     }
     // "crc" (CRC-32 of the bytes, 8 hex digits, optional): a line that lost characters on the way can still be base64.
     String crc;
-    if (pj::member(doc, "crc", v) && pj::str(v, crc) && strtoul(crc.c_str(), nullptr, 16) != cardfiles::crc32(filesBuf, n)) {
-      rest = ",\"error\":\"data: damaged on the way (CRC-32)\"";
-      if (filesUp.on()) rest += String(",\"next\":") + filesUp.got();
-      return true;
+    if (pj::member(doc, "crc", v)) {
+      uint8_t cb[4];
+      uint32_t want = 0;
+      bool crcOk = pj::str(v, crc) && cardfiles::unhex(std::string(crc.c_str(), crc.length()), cb, 4);
+      if (crcOk) want = ((uint32_t)cb[0] << 24) | ((uint32_t)cb[1] << 16) | ((uint32_t)cb[2] << 8) | cb[3];
+      if (!crcOk || want != cardfiles::crc32(filesBuf, n)) {
+        rest = ",\"error\":\"data: damaged on the way (CRC-32)\"";
+        if (filesUp.on()) rest += String(",\"next\":") + filesUp.got();
+        return true;
+      }
     }
     ok = filesUp.chunk(offset, filesBuf, n, millis(), next, why);
     rest = ok ? String(",\"next\":") + next : ",\"error\":" + pj::esc(why.c_str()) + (filesUp.on() ? String(",\"next\":") + next : String());
