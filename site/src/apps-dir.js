@@ -16,7 +16,7 @@ if (dir) {
     const needle = q.trim().toLowerCase();
     let shown = 0;
     for (const c of cards) {
-      const okKind = kind === 'all' || c.dataset.kind === kind;
+      const okKind = kind === 'all' || (kind === 'ai' ? c.dataset.ai === 'true' : c.dataset.kind === kind);
       const okCat = cat === 'all' || c.dataset.category === cat;
       const okQ = !needle || (c.dataset.search || '').includes(needle);
       const show = okKind && okCat && okQ;

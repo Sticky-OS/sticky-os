@@ -697,8 +697,10 @@ html.lightbox-on { overflow: hidden; }
 .app-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .app-card-head h3 { margin: 0; font-size: 1.1rem; }
 .app-body p { margin: 0; font-size: .92rem; color: var(--graphite); }
+.app-badges { display: inline-flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; flex: none; }
 .app-badge { flex: none; font-size: .74rem; font-weight: 700; padding: .18rem .55rem; border-radius: 999px; border: 1.5px solid var(--ink); }
 .app-badge.opt { background: color-mix(in srgb, var(--mark) 40%, transparent); border-color: var(--mark); color: var(--ink); }
+.app-badge.ai { background: var(--mark); border-color: var(--ink); color: var(--mark-ink); }
 .app-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: auto; padding-top: .35rem; }
 .app-pill { font-size: .75rem; font-weight: 600; color: var(--graphite); border: 1px solid var(--rule); border-radius: 999px; padding: .12rem .5rem; }
 .app-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem;

@@ -219,14 +219,20 @@ def apps_directory():
     esc = lambda s: html.escape(str(s), quote=True)
     n_core = sum(1 for a in apps if a["kind"] == "core")
     n_opt = sum(1 for a in apps if a["kind"] == "optional")
+    n_ai = sum(1 for a in apps if a.get("ai"))
     cat_btns = ['<button type="button" class="chip" data-filter-cat="all" aria-pressed="true">All categories</button>']
     for c in cats:
         cat_btns.append(f'<button type="button" class="chip" data-filter-cat="{esc(c["id"])}" aria-pressed="false">{esc(c["name"])}</button>')
     cards = []
     for a in apps:
         is_opt = a["kind"] == "optional"
-        badge = (f'<span class="app-badge opt">Optional · {a["size_kb"]} KB</span>'
-                 if is_opt else '<span class="app-badge core">Built-in</span>')
+        is_ai = bool(a.get("ai"))
+        badges = []
+        if is_ai:
+            badges.append('<span class="app-badge ai">AI</span>')
+        badges.append(f'<span class="app-badge opt">Optional · {a["size_kb"]} KB</span>'
+                      if is_opt else '<span class="app-badge core">Built-in</span>')
+        badge = f'<span class="app-badges">{"".join(badges)}</span>'
         pills = []
         if a.get("region"):
             pills.append(f'<span class="app-pill">{esc(a["region"])}</span>')
@@ -254,7 +260,7 @@ def apps_directory():
                 links.append(f'<a href="../{esc(a["tour"])}">Tour</a>')
             foot_right = " · ".join(links) if links else '<a href="../tour/">Tour</a>'
         hay = " ".join([a["name"], a["summary"], " ".join(a.get("tags", [])), a.get("region", ""), a.get("author", "")]).lower()
-        cards.append(f'''    <article class="app-card" data-app-card data-kind="{esc(a["kind"])}" data-category="{esc(a["category"])}" data-search="{esc(hay)}">
+        cards.append(f'''    <article class="app-card" data-app-card data-kind="{esc(a["kind"])}" data-ai="{"true" if is_ai else "false"}" data-category="{esc(a["category"])}" data-search="{esc(hay)}">
       <div class="app-thumb">
         <img src="../{esc(a["shot"])}" width="{int(a["w"])}" height="{int(a["h"])}" loading="lazy" decoding="async" alt="{esc(a["name"])} on {NAME}">
       </div>
@@ -278,6 +284,7 @@ def apps_directory():
         <button type="button" class="chip" data-filter-kind="all" aria-pressed="true">All ({len(apps)})</button>
         <button type="button" class="chip" data-filter-kind="core" aria-pressed="false">Built-in ({n_core})</button>
         <button type="button" class="chip" data-filter-kind="optional" aria-pressed="false">Optional ({n_opt})</button>
+        <button type="button" class="chip" data-filter-kind="ai" aria-pressed="false">AI ({n_ai})</button>
       </div>
       <label class="dir-search-wrap"><span class="sr-only">Search apps</span><input type="search" class="dir-search" data-app-search placeholder="Search apps, tags, regions…"></label>
     </div>
