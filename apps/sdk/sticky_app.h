@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define STICKY_API_VERSION 3
+#define STICKY_API_VERSION 4
 
 enum { STICKY_INK = 0, STICKY_PAPER = 1, STICKY_GREY = 2 };  // e-paper colours
 // 9pt, 12pt, bold 12pt, bold 18pt; v2 adds 18pt and bold 9pt.
@@ -97,6 +97,13 @@ typedef struct sticky_api {
   // came (for one from the broker: since the board first read it); returns the whole message's bytes, so
   // more than n - 1 says it was cut. A new message also comes as STICKY_EV_HOST while the app is open.
   int (*host_read)(int index, char *channel, uint32_t channel_n, char *buf, uint32_t n, uint32_t *age_ms);
+
+  // ---- v4
+  // Bounded HTTPS GET/POST to a host listed in the signed manifest's "needs": {"hosts": [...]}.
+  // `method`: "GET" or "POST"; `body`: optional JSON body for POST (may be null).
+  // Copies up to cap - 1 bytes + NUL into buf; sets *http_status (may be null).
+  // Returns bytes read (>= 0), or < 0 on refusal / offline / network error.
+  int (*http_req)(const char *method, const char *url, const char *body, char *buf, uint32_t cap, int *http_status);
 } sticky_api;
 
 typedef struct sticky_app {

@@ -106,7 +106,7 @@ int main() {
   for (int orient = 0; orient < 2; orient++) {
     W = orient ? 800 : 480, H = orient ? 480 : 800;
     sticky_api api = {STICKY_API_VERSION, sizeof(sticky_api), (int16_t)W, (int16_t)H, (int16_t)TOP,
-                      fr, rc, rr, ln, ci, tx, tw, ms, lt, lg, rd, al, fe, fm, rf, utc, lang, tri, thick, load, save, input, hr};
+                      fr, rc, rr, ln, ci, tx, tw, ms, lt, lg, rd, al, fe, fm, rf, utc, lang, tri, thick, load, save, input, hr, 0};
     void *st = nullptr;
     nowUtc = 0, tzOff = 0;
     auto draw = [&](const char *what) {

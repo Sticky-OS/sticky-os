@@ -20,6 +20,8 @@
 // here); while one runs, `app` is APP_SDAPPS, the slot that hosts it.
 
 #include "src/elf_loader/esp_elf.h"
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include "src/sdapp/sticky_app.h"
 #include "src/sdapp/appstore.h"
 #include <mbedtls/pk.h>
@@ -60,6 +62,8 @@ struct SdPkg {
   uint8_t *icon;     // 64x64, a bit a pixel (icon.bin), or null: the app's initial
   bool hidden;       // taken off the home screen (the board's .hidden list, read at the scan)
   bool host;         // its manifest's needs.host: computers send it messages (the cable, the broker)
+  char hosts[4][48]; // its manifest's needs.hosts[]: HTTPS hosts allowed for api->http_get (v4)
+  uint8_t hostCount;
   int rowY;          // where its row was drawn, for taps
 };
 static const int ICON_PX = 64;
@@ -221,7 +225,7 @@ static bool sdBlocked(const char *id) { return appstore::listHas(sdLists(), ".bl
 static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen = nullptr) {
   if (p.icon) heap_caps_free(p.icon), p.icon = nullptr;
   strlcpy(p.name, p.id, sizeof p.name);
-  p.version[0] = 0, p.api = 0, p.host = false;
+  p.version[0] = 0, p.api = 0, p.host = false, p.hostCount = 0;
   String dir = sdDir(p);
   String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
   if (!m.length()) return void(p.state = PKG_BAD);
@@ -230,6 +234,22 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   p.api = jsonInt(m, "api");
   int needs = m.indexOf("\"needs\"");
   p.host = needs >= 0 && jsonTrue(m, "host", needs);
+  if (needs >= 0) {
+    int hp = m.indexOf("\"hosts\"", needs);
+    if (hp >= 0) {
+      int lb = m.indexOf('[', hp), rb = lb >= 0 ? m.indexOf(']', lb) : -1;
+      for (int pos = lb + 1; lb >= 0 && rb > lb && pos < rb && p.hostCount < 4;) {
+        int q1 = m.indexOf('"', pos);
+        if (q1 < 0 || q1 >= rb) break;
+        int q2 = m.indexOf('"', q1 + 1);
+        if (q2 < 0 || q2 >= rb) break;
+        String h = m.substring(q1 + 1, q2);
+        h.toLowerCase();
+        if (h.length() > 0 && h.length() < sizeof(p.hosts[0])) strlcpy(p.hosts[p.hostCount++], h.c_str(), sizeof(p.hosts[0]));
+        pos = q2 + 1;
+      }
+    }
+  }
   String sig = dir + "/manifest.sig";
   if (!sdExists(sig.c_str())) return void(p.state = PKG_UNSIGNED);
   if (!sdSignatureOk(m, sig.c_str())) return void(p.state = PKG_BAD_SIG);
@@ -532,13 +552,84 @@ static int apiHostRead(int i, char *channel, uint32_t cn, char *buf, uint32_t n,
   return (int)m.len;  // the whole message's bytes, as snprintf: more than n - 1 says it was cut
 }
 
+static bool sdHostAllowed(const char *url) {
+  if (sdRunning < 0 || !sdPkgs || !url || strncmp(url, "https://", 8) != 0) return false;
+  const char *h = url + 8, *end = h;
+  while (*end && *end != '/' && *end != '?' && *end != ':' && *end != '#') end++;
+  size_t len = (size_t)(end - h);
+  if (len == 0 || len >= 48) return false;
+  char host[48];
+  for (size_t i = 0; i < len; i++) host[i] = (char)tolower((unsigned char)h[i]);
+  host[len] = 0;
+  const SdPkg &p = sdPkgs[sdRunning];
+  for (uint8_t i = 0; i < p.hostCount; i++)
+    if (strcmp(p.hosts[i], host) == 0) return true;
+  return false;
+}
+
+static int apiHttpReq(const char *method, const char *url, const char *body, char *buf, uint32_t cap, int *httpStatus) {
+  if (httpStatus) *httpStatus = 0;
+  if (!method || !buf || cap < 2 || !sdHostAllowed(url)) return -1;
+  bool isPost = strcmp(method, "POST") == 0;
+  if (!isPost && strcmp(method, "GET") != 0) return -1;
+  buf[0] = 0;
+  if (!netUp()) return -2;
+  sdGuardClear();  // bounded HTTPS request may take a few seconds
+  int ret = -2;
+  {
+    HTTPClient http;
+    WiFiClientSecure tls;
+    netTrust(tls, false);
+    http.setReuse(false);
+    http.setUserAgent("StickyOS/1.20");
+    http.setConnectTimeout(5000);
+    http.setTimeout(6000);
+    if (http.begin(tls, url)) {
+      int code = -1;
+      if (isPost) {
+        http.addHeader("Content-Type", "application/json");
+        http.addHeader("Accept", "application/json");
+        code = http.POST(body ? String(body) : String(""));
+      } else {
+        code = http.GET();
+      }
+      if (httpStatus) *httpStatus = code;
+      if (code > 0) {
+        WiFiClient *stream = http.getStreamPtr();
+        uint32_t limit = min<uint32_t>(cap - 1, 65535u);
+        uint32_t got = 0;
+        int remain = http.getSize();  // -1 if chunked
+        uint32_t t0 = millis();
+        while (http.connected() && got < limit && (remain < 0 || remain > 0) && millis() - t0 < 6000) {
+          size_t avail = stream ? stream->available() : 0;
+          if (avail) {
+            size_t want = min<size_t>(avail, limit - got);
+            int n = stream->readBytes(buf + got, want);
+            if (n > 0) {
+              got += (uint32_t)n;
+              if (remain > 0) remain -= n;
+            }
+          } else {
+            delay(5);
+          }
+        }
+        buf[got] = 0;
+        ret = (int)got;
+      }
+      http.end();
+    }
+  }
+  sdGuardSet();
+  return ret;
+}
+
 static sticky_api sdApi;
 static void sdApiFill() {
   sdApi = sticky_api{STICKY_API_VERSION, sizeof(sticky_api), (int16_t)W, (int16_t)H, (int16_t)sdTop(),
                      apiFillRect, apiRect, apiRoundRect, apiLine, apiCircle, apiText, apiTextWidth,
                      apiMillis, apiLocalTime, apiLog, apiRedraw, apiAlloc, apiFree, apiFormat, apiReadFile,
                      apiUtc, apiLanguage, apiTriangle, apiThickLine, apiLoad, apiSave, apiTextInput,
-                     apiHostRead};
+                     apiHostRead, apiHttpReq};
 }
 
 // ---------------------------------------------------------------- open and close

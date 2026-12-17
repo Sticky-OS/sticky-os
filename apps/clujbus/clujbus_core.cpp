@@ -181,6 +181,284 @@ bool termini(const Db &db, int line, int dir, int dayTypeFirst, int *from, int *
   return false;
 }
 
+static void lineDayTimes(const Db &db, int line, int dir, int dayType, const uint16_t **times, int *count) {
+  *times = nullptr;
+  *count = 0;
+  if (line < 0 || line >= db.nLines || dayType < 0 || dayType > 2) return;
+  const Line &l = db.lines[line];
+  const Day &day = l.day[dayType];
+  if (!day.present) return;
+  int idx = (dir & 1) ^ (l.swap ? 1 : 0);
+  *times = db.times + (idx ? day.bOff : day.aOff);
+  *count = idx ? day.bN : day.aN;
+}
+
+int activeHours(const Db &db, int line, int dir, int dayType, uint8_t *hours, int cap) {
+  const uint16_t *t = nullptr;
+  int count = 0;
+  lineDayTimes(db, line, dir, dayType, &t, &count);
+  uint32_t mask = 0;
+  for (int i = 0; i < count; i++) {
+    if (t[i] == NO_TIME) continue;
+    int h = t[i] / 60;
+    if (h >= 0 && h < 30) mask |= 1u << h;
+  }
+  int n = 0;
+  for (int h = 0; h < 30 && n < cap; h++)
+    if (mask & (1u << h)) hours[n++] = (uint8_t)h;
+  return n;
+}
+
+int hourDepartures(const Db &db, int line, int dir, int dayType, int hour, uint8_t *mins, int cap) {
+  const uint16_t *t = nullptr;
+  int count = 0;
+  lineDayTimes(db, line, dir, dayType, &t, &count);
+  uint64_t mask = 0;
+  for (int i = 0; i < count; i++) {
+    if (t[i] == NO_TIME) continue;
+    if ((int)(t[i] / 60) == hour) mask |= 1ull << (t[i] % 60);
+  }
+  int n = 0;
+  for (int m = 0; m < 60 && n < cap; m++)
+    if (mask & (1ull << m)) mins[n++] = (uint8_t)m;
+  return n;
+}
+
+int upcomingForLine(const Db &db, int64_t utc, int line, int dir, int32_t *outAbs, int cap, int *outNowMin, int *outDayType) {
+  Local l = bucharest(utc);
+  int now = l.hour * 60 + l.minute;
+  if (outNowMin) *outNowMin = now;
+  if (outDayType) *outDayType = dayTypeOf(l.weekday);
+  if (line < 0 || line >= db.nLines || cap <= 0) return 0;
+  uint16_t one[1] = {(uint16_t)line};
+  Dep buf[64];
+  bool trunc = false;
+  int n = collect(db, one, 1, l.weekday, now, now + 3 * 1440, (uint8_t)(dir & 1), buf, 64, 0, &trunc);
+  if (n <= 0) return 0;
+  std::sort(buf, buf + n, [](const Dep &a, const Dep &b) { return a.abs < b.abs; });
+  int m = 0;
+  for (int i = 0; i < n && m < cap; i++)
+    if (m == 0 || buf[i].abs != outAbs[m - 1]) outAbs[m++] = buf[i].abs;
+  return m;
+}
+
+static const char *skipWs(const char *p) {
+  while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+  return p;
+}
+
+static const char *skipVal(const char *p) {
+  p = skipWs(p);
+  if (*p == '"') {
+    p++;
+    while (*p && *p != '"') {
+      if (*p == '\\' && p[1]) p += 2;
+      else p++;
+    }
+    if (*p == '"') p++;
+    return p;
+  }
+  while (*p && *p != ',' && *p != ']' && *p != '}') p++;
+  return p;
+}
+
+static const char *readStr(const char *p, char *out, int cap) {
+  p = skipWs(p);
+  if (out && cap > 0) out[0] = 0;
+  if (*p != '"') return skipVal(p);
+  p++;
+  int n = 0;
+  while (*p && *p != '"') {
+    if (*p == '\\' && p[1]) p++;
+    if (out && n < cap - 1) out[n++] = *p;
+    p++;
+  }
+  if (out && cap > 0) out[n] = 0;
+  if (*p == '"') p++;
+  return p;
+}
+
+static const char *readInt(const char *p, int *out, bool *ok) {
+  p = skipWs(p);
+  *ok = false;
+  int sign = 1;
+  if (*p == '-') sign = -1, p++;
+  if (*p < '0' || *p > '9') return skipVal(p);
+  int v = 0;
+  while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+  *out = sign * v;
+  *ok = true;
+  return skipVal(p);
+}
+
+int parseLiveVehicles(const char *json, uint16_t routeId, int wantDir, LiveBus *out, int cap,
+                      int *outTotal, int *outDir0, int *outDir1) {
+  if (outTotal) *outTotal = 0;
+  if (outDir0) *outDir0 = 0;
+  if (outDir1) *outDir1 = 0;
+  if (!json || routeId == 0) return 0;
+  const char *p = strstr(json, "\"v\"");
+  if (!p) return 0;
+  p = strchr(p, '[');
+  if (!p) return 0;
+  p++;
+  int total = 0, d0 = 0, d1 = 0, n = 0;
+  while (*p) {
+    p = skipWs(p);
+    if (*p == ']' || !*p) break;
+    if (*p == ',') { p++; continue; }
+    if (*p != '[') break;
+    p++;
+    // Fields: 0:id, 1:label, 2:lat, 3:lon, 4:ts, 5:speed, 6:route_id, 7:trip_id
+    char label[12] = "", trip[24] = "";
+    int speed = 0, rid = 0;
+    bool spOk = false, ridOk = false;
+    for (int f = 0; f < 8 && *p && *p != ']'; f++) {
+      if (f == 1) p = readStr(p, label, sizeof label);
+      else if (f == 5) p = readInt(p, &speed, &spOk);
+      else if (f == 6) p = readInt(p, &rid, &ridOk);
+      else if (f == 7) p = readStr(p, trip, sizeof trip);
+      else p = skipVal(p);
+      p = skipWs(p);
+      if (*p == ',') p++;
+    }
+    while (*p && *p != ']') p = skipVal(p), p = skipWs(p), p += (*p == ',' ? 1 : 0);
+    if (*p == ']') p++;
+
+    if (ridOk && rid == (int)routeId) {
+      int8_t dir = -1;
+      const char *us = nullptr;
+      for (const char *q = trip; *q; q++)
+        if (*q == '_') us = q;
+      if (us && us[1] == '0' && !us[2]) dir = 0, d0++;
+      else if (us && us[1] == '1' && !us[2]) dir = 1, d1++;
+      total++;
+      if (out && n < cap && (wantDir < 0 || dir == wantDir || dir < 0)) {
+        LiveBus b{};
+        int i = 0;
+        for (; label[i] && i < (int)sizeof(b.label) - 1; i++) b.label[i] = label[i];
+        b.label[i] = 0;
+        b.speed = (int16_t)(spOk ? speed : 0);
+        b.dir = dir;
+        out[n++] = b;
+      }
+    }
+  }
+  if (outTotal) *outTotal = total;
+  if (outDir0) *outDir0 = d0;
+  if (outDir1) *outDir1 = d1;
+  return n;
+}
+
+static const char *findKeyVal(const char *from, const char *end, const char *key) {
+  char pat[40];
+  int kl = (int)strlen(key);
+  if (kl + 3 >= (int)sizeof pat) return nullptr;
+  pat[0] = '"';
+  memcpy(pat + 1, key, kl);
+  pat[kl + 1] = '"';
+  pat[kl + 2] = 0;
+  const char *p = from;
+  while (p && (!end || p < end)) {
+    const char *hit = strstr(p, pat);
+    if (!hit || (end && hit >= end)) return nullptr;
+    const char *q = skipWs(hit + kl + 2);
+    if (*q == ':') return skipWs(q + 1);
+    p = hit + kl + 2;
+  }
+  return nullptr;
+}
+
+bool parseMcpLineInfo(const char *json, McpLineInfo *out) {
+  if (!json || !out) return false;
+  memset(out, 0, sizeof *out);
+  out->vehiclesNow = -1;
+  const char *sc = strstr(json, "\"structuredContent\"");
+  const char *root = sc ? sc : json;
+  const char *vn = findKeyVal(root, nullptr, "vehicles_now");
+  if (vn) {
+    bool ok = false;
+    int v = 0;
+    readInt(vn, &v, &ok);
+    if (ok) out->vehiclesNow = v;
+  }
+  const char *deps = findKeyVal(root, nullptr, "departures");
+  if (deps && *deps == '[') {
+    const char *p = deps + 1;
+    for (int d = 0; d < 2 && *p; d++) {
+      const char *nx = findKeyVal(p, nullptr, "next");
+      if (!nx || *nx != '[') break;
+      const char *q = nx + 1;
+      int cnt = 0;
+      while (*q && *q != ']' && cnt < 5) {
+        q = skipWs(q);
+        if (*q == '"') {
+          q = readStr(q, out->next[d][cnt], sizeof out->next[d][cnt]);
+          if (out->next[d][cnt][0]) cnt++;
+        } else if (*q == ',') {
+          q++;
+        } else {
+          break;
+        }
+      }
+      out->nextCount[d] = cnt;
+      p = q;
+    }
+  }
+  return out->vehiclesNow >= 0 || out->nextCount[0] > 0 || out->nextCount[1] > 0;
+}
+
+int parseMcpLiveArrivals(const char *json, McpArrival *out, int cap, char *stopOut, int stopCap, int *ageS) {
+  if (stopOut && stopCap > 0) stopOut[0] = 0;
+  if (ageS) *ageS = -1;
+  if (!json || !out || cap <= 0) return 0;
+  const char *sc = strstr(json, "\"structuredContent\"");
+  const char *root = sc ? sc : json;
+  const char *sp = findKeyVal(root, nullptr, "stop");
+  if (sp && *sp == '"' && stopOut) readStr(sp, stopOut, stopCap);
+  const char *ap = findKeyVal(root, nullptr, "data_age_s");
+  if (ap && ageS) {
+    bool ok = false;
+    int v = 0;
+    readInt(ap, &v, &ok);
+    if (ok) *ageS = v;
+  }
+  const char *arr = findKeyVal(root, nullptr, "arrivals");
+  if (!arr || *arr != '[') return 0;
+  const char *p = arr + 1;
+  int n = 0;
+  while (*p && n < cap) {
+    p = skipWs(p);
+    if (*p == ']' || !*p) break;
+    if (*p == ',') { p++; continue; }
+    if (*p != '{') break;
+    const char *objEnd = p + 1;
+    int depth = 1;
+    bool inStr = false;
+    while (*objEnd && depth > 0) {
+      if (*objEnd == '"' && objEnd[-1] != '\\') inStr = !inStr;
+      else if (!inStr) {
+        if (*objEnd == '{') depth++;
+        else if (*objEnd == '}') depth--;
+      }
+      objEnd++;
+    }
+    McpArrival a{};
+    a.minutes = -1;
+    a.stopsAway = -1;
+    const char *v;
+    if ((v = findKeyVal(p, objEnd, "line")) && *v == '"') readStr(v, a.line, sizeof a.line);
+    if ((v = findKeyVal(p, objEnd, "towards")) && *v == '"') readStr(v, a.towards, sizeof a.towards);
+    if ((v = findKeyVal(p, objEnd, "vehicle")) && *v == '"') readStr(v, a.vehicle, sizeof a.vehicle);
+    bool ok = false;
+    if ((v = findKeyVal(p, objEnd, "minutes"))) readInt(v, &a.minutes, &ok);
+    if ((v = findKeyVal(p, objEnd, "stops_away"))) readInt(v, &a.stopsAway, &ok);
+    if (a.line[0] && a.minutes >= 0) out[n++] = a;
+    p = objEnd;
+  }
+  return n;
+}
+
 // The next letter of a UTF-8 string folded to a lower case ASCII letter where it has a Romanian base letter.
 static int foldNext(const char *&s) {
   unsigned char c = (unsigned char)*s++;
