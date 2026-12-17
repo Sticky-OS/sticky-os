@@ -768,6 +768,8 @@
 {S_CHESS_EASY, "Легко"},
 {S_CHESS_MEDIUM, "Средне"},
 {S_CHESS_HARD, "Сложно"},
+{S_CHESS_CLUB, "Клуб"},
+{S_CHESS_EXPERT, "Эксперт"},
 {S_CHESS_TALLY, "Побед %d   Ничьих %d   Пораж. %d"},
 {S_CHESS_UNDO, "Отмена"},
 {S_CHESS_RESIGN, "Сдаться"},

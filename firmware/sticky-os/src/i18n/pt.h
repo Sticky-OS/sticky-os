@@ -769,6 +769,8 @@
 {S_CHESS_EASY, "Fácil"},
 {S_CHESS_MEDIUM, "Médio"},
 {S_CHESS_HARD, "Difícil"},
+{S_CHESS_CLUB, "Clube"},
+{S_CHESS_EXPERT, "Especialista"},
 {S_CHESS_TALLY, "Vitórias %d   Empates %d   Derrotas %d"},
 {S_CHESS_UNDO, "Anular"},
 {S_CHESS_RESIGN, "Desistir"},

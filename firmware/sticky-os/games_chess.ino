@@ -35,7 +35,7 @@
 //   100 + square  a square, 0 = a1 .. 63 = h8 (e2 = 112, e4 = 128): your pieces that can move;
 //                 once one is picked, it (again: put it back) and where it can go
 //   30..33        promotion: queen, rook, bishop, knight (while it asks)
-//   10..14        the level: novice, beginner, easy, medium, hard (pick directly)
+//   10..16        the level: novice, beginner, easy, medium, hard, club, expert (pick directly)
 //   17 / 18       level stepper: previous / next level
 //   20            Undo (your last move and the board's reply)
 //   21            Resign (tap twice) while a game is on; else 901 New game (ID_NEW)
@@ -70,7 +70,8 @@ struct ChessState {
   uint32_t thinkMs = 0, thinkNodes = 0;
   chess::MoveList legal;             // the side to move's legal moves
   chess::MoveList rootScratch;       // scratch root list for chessChooseMove(), ~1 KB
-  chess::SearchBuffers buf;          // the search's lists, ~5 KB
+  chess::SearchBuffers buf;          // CrossPlay search lists, ~5 KB (Novice..Easy)
+  chessai::EngineState ai;           // upgraded engine state + 256 KB TT in PSRAM (Medium..Expert)
   uint32_t rng = 0;                  // xorshift32 state for lower-level move variety
   uint8_t mask[7][chessart::kPieceSize * chessart::kPieceSize / 8];  // each piece's silhouette, a pixel wider
   uint8_t fill[chessart::kPieceSize * chessart::kPieceSize];        // scratch for making them
@@ -169,6 +170,7 @@ static void chessNew() {
   chessS->sel = -1;
   chessS->boardSan[0] = 0;
   chessS->thinkMs = chessS->thinkNodes = 0;
+  chessS->ai.clear();
   if (demoMode) {  // screenshots: an Italian game, White's knight picked with its moves showing
     for (const char *uci : {"e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b1c3", "g8f6"}) {
       chessSettle();
@@ -204,7 +206,8 @@ static void chessReply() {
   if (chessS->rng == 0) chessS->rng = (uint32_t)esp_random() ^ (uint32_t)millis() ^ 0x9E3779B9u;
   chess::Position copy = chessS->pos;
   uint32_t t = millis();
-  chess::SearchResult r = boards::chessChooseMove(copy, lv, chessS->buf, chessS->rootScratch, chessS->rng);
+  chess::SearchResult r = boards::chessChooseMove(copy, lv, chessS->buf, chessS->rootScratch, chessS->rng, &chessS->ai,
+                                                  chessS->keys, chessS->plies + 1);
   chessS->thinkMs = millis() - t, chessS->thinkNodes = r.nodes;
   Serial.printf("chess: the board thought %lu ms, %lu nodes at level %d (depth %d)%s\n", (unsigned long)chessS->thinkMs,
                 (unsigned long)r.nodes, lv, boards::kChessConfig[lv].depth, r.budgetExhausted ? " (budget reached)" : "");
@@ -330,7 +333,8 @@ static void chessToggle(int x, int y, int w, int h) {
 }
 
 static void chessLevels(int x, int y, int w) {
-  static const StrId LEVELS[boards::kChessLevels] = {S_CHESS_NOVICE, S_CHESS_BEGINNER, S_CHESS_EASY, S_CHESS_MEDIUM, S_CHESS_HARD};
+  static const StrId LEVELS[boards::kChessLevels] = {S_CHESS_NOVICE, S_CHESS_BEGINNER, S_CHESS_EASY, S_CHESS_MEDIUM,
+                                                     S_CHESS_HARD,   S_CHESS_CLUB,     S_CHESS_EXPERT};
   int lv = boards::clampChessLevel(gameProgress().chessLevel);
   const int bw = 54, gap = 8, cw = w - 2 * (bw + gap);
   // Left stepper button (<): outline when at minimum, targetable when > 0.

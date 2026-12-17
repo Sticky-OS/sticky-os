@@ -768,6 +768,8 @@
 {S_CHESS_EASY, "Fácil"},
 {S_CHESS_MEDIUM, "Medio"},
 {S_CHESS_HARD, "Difícil"},
+{S_CHESS_CLUB, "Club"},
+{S_CHESS_EXPERT, "Experto"},
 {S_CHESS_TALLY, "Ganadas %d  Tablas %d  Perdidas %d"},
 {S_CHESS_UNDO, "Anular"},
 {S_CHESS_RESIGN, "Rendirse"},

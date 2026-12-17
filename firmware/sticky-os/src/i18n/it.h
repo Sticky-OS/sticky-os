@@ -768,6 +768,8 @@
 {S_CHESS_EASY, "Facile"},
 {S_CHESS_MEDIUM, "Medio"},
 {S_CHESS_HARD, "Difficile"},
+{S_CHESS_CLUB, "Club"},
+{S_CHESS_EXPERT, "Esperto"},
 {S_CHESS_TALLY, "Vinte %d   Patte %d   Perse %d"},
 {S_CHESS_UNDO, "Annulla"},
 {S_CHESS_RESIGN, "Abbandona"},

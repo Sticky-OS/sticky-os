@@ -767,6 +767,8 @@
 {S_CHESS_EASY, "Leicht"},
 {S_CHESS_MEDIUM, "Mittel"},
 {S_CHESS_HARD, "Schwer"},
+{S_CHESS_CLUB, "Verein"},
+{S_CHESS_EXPERT, "Experte"},
 {S_CHESS_TALLY, "Siege %d   Remis %d   Verloren %d"},
 {S_CHESS_RESIGN, "Aufgeben"},
 {S_CHESS_MENU, "Menü"},
