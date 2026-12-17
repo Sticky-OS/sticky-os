@@ -30,3 +30,17 @@ S(S_CHESS_CLOSE, "Close")  // the same button while the panel is open
 S(S_CHESS_L_MOVE, "Move %d")  // the launcher's line under the name (9pt, ~120 px): a game under way, its move number
 S(S_CHESS_L_TALLY, "Won %d, drawn %d")
 S(S_CHESS_L_HINT, "You play White")
+S(S_CHESS_ONLINE, "Online room")  // opens the two-Sticky remote room screen
+S(S_CHESS_CREATE_ROOM, "Create room")
+S(S_CHESS_JOIN_CODE, "Join with code")
+S(S_CHESS_JOIN_TYPE, "Room & password")
+S(S_CHESS_INVITE, "Invite")
+S(S_CHESS_LEAVE_ROOM, "Leave")
+S(S_CHESS_WAIT_OPP, "Waiting for opponent...")
+S(S_CHESS_OPP_PLAYED, "Opponent played %s.")
+S(S_CHESS_OPP_RESIGNED, "Opponent resigned. You win!")
+S(S_CHESS_SENDING, "Sending...")
+S(S_CHESS_ROOM_TYPE_HINT, "room-id word-word-word")
+S(S_CHESS_SOUND_ON, "Sound: on")
+S(S_CHESS_SOUND_OFF, "Sound: off")
+S(S_CHESS_OPP_MATE_LOSE, "Checkmate. Opponent wins.")
