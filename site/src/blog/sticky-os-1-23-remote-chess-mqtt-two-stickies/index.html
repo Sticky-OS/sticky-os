@@ -51,21 +51,21 @@
 {{HEADER}}
 
 <main id="main">
-  <article>
+  <article class="post">
     <header class="post-head wrap narrow">
-      <p class="kicker"><time datetime="2026-12-17">17 December 2026</time></p>
+      <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-17">17 December 2026</time></p>
       <h1>{{NAME}} 1.23: play remote Chess between two Stickies over your own MQTT broker</h1>
       <p class="lede">Chess on an e-paper display is already a calm way to play a few moves over coffee. Starting in {{NAME}} 1.23, two reTerminal Stickies can play against each other—across rooms, desks, or cities—using your own MQTT broker, with no cloud account and no relay server required.</p>
     </header>
 
-    <div class="prose wrap narrow">
-      <div class="shots">
-        <figure class="device">
-          <span class="screen"><img src="../../shots/games-chess-room-invite.png" width="480" height="800" loading="lazy" decoding="async" alt="Board A showing MQTT Chess room code Y6GK56 on 192.168.0.100 waiting for opponent"></span>
+    <div class="post-body wrap narrow">
+      <div class="shots two-portrait">
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-invite.png"><img src="../../shots/games-chess-room-invite.png" width="480" height="800" alt="Board A showing MQTT Chess room code Y6GK56 on 192.168.0.100 waiting for opponent"></a></div>
           <figcaption>Board 1 (White) creates a 6-character room code locally over your MQTT broker.</figcaption>
         </figure>
-        <figure class="device">
-          <span class="screen"><img src="../../shots/games-chess-room-playing.png" width="480" height="800" loading="lazy" decoding="async" alt="Board B playing Black showing Opponent played Qh5. Your move."></span>
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-playing.png"><img src="../../shots/games-chess-room-playing.png" width="480" height="800" alt="Board B playing Black showing Opponent played Qh5. Your move."></a></div>
           <figcaption>Board 2 (Black) joins with the code and plays live or asynchronously.</figcaption>
         </figure>
       </div>
@@ -82,23 +82,19 @@
         <li><strong>Join on Board 2 (Black):</strong> open <strong>Games → Chess → Menu → Online room</strong>, tap the join button, and enter the 6-character code.</li>
       </ol>
 
-      <div class="shots">
-        <figure class="device">
-          <span class="screen"><img src="../../shots/games-chess-mqtt-lobby.png" width="480" height="800" loading="lazy" decoding="async" alt="Chess Online room lobby showing Create room, join button, and MQTT broker host 192.168.0.100"></span>
-          <figcaption>The MQTT lobby shows which broker you’re connected to.</figcaption>
-        </figure>
-        <figure class="device">
-          <span class="screen"><img src="../../shots/games-chess-room-checkmate.png" width="480" height="800" loading="lazy" decoding="async" alt="Board A showing Checkmate. You win! after Qxf7#"></span>
+      <div class="shots two-portrait">
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-checkmate.png"><img src="../../shots/games-chess-room-checkmate.png" width="480" height="800" loading="lazy" decoding="async" alt="Board A showing Checkmate. You win! after Qxf7#"></a></div>
           <figcaption>Board 1 (White): Scholar’s Mate over local TLS MQTT.</figcaption>
         </figure>
-        <figure class="device">
-          <span class="screen"><img src="../../shots/games-chess-room-checkmate-black.png" width="480" height="800" loading="lazy" decoding="async" alt="Board B showing Checkmate. Opponent wins. on the flipped Black board"></span>
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-checkmate-black.png"><img src="../../shots/games-chess-room-checkmate-black.png" width="480" height="800" loading="lazy" decoding="async" alt="Board B showing Checkmate. Opponent wins. on the flipped Black board"></a></div>
           <figcaption>Board 2 (Black): synced final position and checkmate.</figcaption>
         </figure>
       </div>
 
       <h2>Built for correspondence play and sleep cycles</h2>
-      <p>Every move is published as a <strong>retained</strong> MQTT message under <code>sticky/chess/&lt;CODE&gt;/m/&lt;seq&gt;-&lt;boardId&gt;</code>. That means neither Sticky needs to stay awake at the same time:</p>
+      <p>Every move is published as a <strong>retained</strong> MQTT message under <code>sticky/chess/<wbr>&lt;CODE&gt;/m/<wbr>&lt;seq&gt;-&lt;id&gt;</code>. That means neither Sticky needs to stay awake at the same time:</p>
       <ul>
         <li><strong>Async by default:</strong> play a move on your desk Sticky before heading out; when your family member walks past the fridge Sticky hours later, it replays the move cleanly from the broker.</li>
         <li><strong>Live when both screens are on:</strong> while waiting for your opponent’s move on screen, the board polls every few seconds and can play a gentle <strong>opponent move chime</strong> (toggleable in the in-game Menu).</li>
