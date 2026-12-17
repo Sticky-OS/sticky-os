@@ -1577,7 +1577,8 @@ test('apps: the page and the demo board place apps by the firmware’s rule (boa
 
 test('apps: scenarios on the demo board: no card, card in, card out, move, a full board', async () => {
   const { readFile } = await import('node:fs/promises');
-  const sapp = new Uint8Array(await readFile(new URL('../src/apps/clujbus-1.0.1.sapp', import.meta.url)));
+  const cbUrl = JSON.parse(await readFile(new URL('../src/apps/catalog.json', import.meta.url), 'utf8')).apps.find(a => a.id === 'clujbus').url;
+  const sapp = new Uint8Array(await readFile(new URL('../src/apps/' + cbUrl, import.meta.url)));
   const hello = new Uint8Array(await readFile(new URL('../src/apps/hello-1.0.1.sapp', import.meta.url)));
   const MB = 1024 * 1024;
   const device = new MockDevice({ bootMs: 200, appSpace: { card: false } });
