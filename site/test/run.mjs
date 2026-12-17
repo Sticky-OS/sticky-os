@@ -222,6 +222,56 @@ test('ble transport: disconnect during pairing rejects immediately', async () =>
   await assert.rejects(t.connect(), /cancelled|did not match/);
 });
 
+test('ble transport: wedged Android readValue after pairing auto-reconnects cleanly', async () => {
+  let connects = 0, disconnects = 0, infoReads = 0;
+  const devTarget = new EventTarget();
+  const fakeDevice = Object.assign(devTarget, {
+    name: 'Sticky-1234',
+    gatt: {
+      connect: async () => {
+        connects++;
+        const txTarget = new EventTarget();
+        return {
+          getPrimaryService: async () => ({
+            getCharacteristic: async (u) => {
+              if (u === UUIDS.info) return {
+                readValue: () => {
+                  infoReads++;
+                  if (connects === 1) return new Promise(() => {});  // simulates wedged Android BluetoothGatt
+                  return Promise.resolve(new DataView(te.encode('{"board":"reterminal-sticky"}').buffer));
+                },
+              };
+              if (u === UUIDS.rx) return { writeValueWithResponse: async () => {} };
+              if (u === UUIDS.tx) return Object.assign(txTarget, {
+                startNotifications: async () => {
+                  if (connects === 1) {
+                    setTimeout(() => {
+                      const frame = encodeFrames('{"event":"paired"}', FRAME_LARGE)[0];
+                      const ev = new Event('characteristicvaluechanged');
+                      Object.defineProperty(ev, 'target', { value: { value: new DataView(frame.buffer) } });
+                      txTarget.dispatchEvent(ev);
+                    }, 10);
+                  }
+                },
+              });
+            },
+          }),
+        };
+      },
+      disconnect: () => { disconnects++; devTarget.dispatchEvent(new Event('gattserverdisconnected')); },
+    },
+  });
+  let discEvents = 0;
+  const t = new BleTransport({ resetGraceMs: 25, resetWaitMs: 15 });
+  t.device = fakeDevice;
+  t.onDisconnect(() => { discEvents++; });
+  await t.connect();
+  assert.equal(connects, 2, 'auto-reconnected once after wedged read');
+  assert.equal(disconnects, 1, 'disconnected wedged GATT once');
+  assert.equal(discEvents, 0, 'internal reset did not surface disconnect to app');
+  assert.equal(await t.readInfo(), '{"board":"reterminal-sticky"}');
+});
+
 // ------------------------------------------------------------ requests
 test('info characteristic and info op agree', async () => {
   const { transport, client } = rig();

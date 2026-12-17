@@ -229,7 +229,15 @@ export function redactRequest(req, isSecret = () => false) {
 export class BleTransport {
   static supported() { return typeof navigator !== 'undefined' && !!navigator.bluetooth; }
 
-  constructor() { this.kind = 'ble'; this.device = null; this._notify = () => {}; this._disc = () => {}; this.connected = false; this._prefetchedInfo = null; }
+  constructor({ resetGraceMs = 400, resetWaitMs = 500 } = {}) {
+    this.kind = 'ble'; this.device = null; this._notify = () => {}; this._disc = () => {};
+    this.connected = false; this._prefetchedInfo = null; this._reconnecting = false;
+    this._resetGraceMs = resetGraceMs; this._resetWaitMs = resetWaitMs;
+    this._onTx = (e) => {
+      const v = e.target.value;
+      this._notify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)));
+    };
+  }
   onNotify(cb) { this._notify = cb; }
   onDisconnect(cb) { this._disc = cb; }
   isGone() { return !this.connected; }
@@ -241,39 +249,75 @@ export class BleTransport {
       filters: [{ services: [UUIDS.service] }, { namePrefix: NAME_PREFIX }],
       optionalServices: [UUIDS.service],
     });
-    this.device.addEventListener('gattserverdisconnected', () => { this.connected = false; this._disc(); });
+    this.device.addEventListener('gattserverdisconnected', () => {
+      if (this._reconnecting) return;
+      this.connected = false; this._disc();
+    });
   }
 
   // Connects (no chooser: reuses the chosen device, e.g. after a restart).
   // The first access to an encrypted characteristic is what makes the OS pair.
-  async connect() {
+  async connect({ allowReset = true } = {}) {
     this._prefetchedInfo = null;
     const server = await this.device.gatt.connect();
     this.connected = true;
     const svc = await server.getPrimaryService(UUIDS.service);
     [this.info, this.rx, this.tx] = await Promise.all(
       [UUIDS.info, UUIDS.rx, UUIDS.tx].map((u) => svc.getCharacteristic(u)));
-    this.tx.addEventListener('characteristicvaluechanged', (e) => {
-      const v = e.target.value;
-      this._notify(new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)));
-    });
+    this.tx.removeEventListener('characteristicvaluechanged', this._onTx);
+    this.tx.addEventListener('characteristicvaluechanged', this._onTx);
     // Subscribe to notifications first (unprotected), then read the
     // authenticated `info` characteristic so the board replies
     // ATT_ERR_INSUFFICIENT_AUTHEN and the OS opens its passkey prompt
     // (Android often ignores unsolicited peripheral SMP Security Requests).
     // Finish on whichever arrives first: the retried read once paired, or the
-    // board's {"event":"paired"} notice (if the browser rejected or stalled
-    // the read while the OS prompt was open).
+    // board's {"event":"paired"} notice.
     const paired = this.waitForPaired(PAIRING_WAIT_MS);
     await this.tx.startNotifications();
+    let readSettled = false;
+    let readFailed = false;
     const infoRead = this.info.readValue().then(
-      (v) => { this._prefetchedInfo = new TextDecoder().decode(v); },
-      () => new Promise(() => {}),
+      (v) => { readSettled = true; this._prefetchedInfo = new TextDecoder().decode(v); },
+      () => { readSettled = true; readFailed = true; },
     );
+    const infoOk = infoRead.then(() => (readFailed ? new Promise(() => {}) : undefined));
+    let pairedWon = false;
     try {
-      await Promise.race([paired.promise, infoRead]);
+      pairedWon = await Promise.race([
+        paired.promise.then(() => true),
+        infoOk.then(() => false),
+      ]);
     } finally {
       paired.cancel();
+    }
+    // On Android Chrome, a readValue() that triggers first-time bonding can
+    // stay permanently wedged in Android's BluetoothGatt queue even after
+    // bonding succeeds, blocking all subsequent rx writes until the GATT
+    // connection is reset. If {"event":"paired"} arrived and infoRead still
+    // hasn't settled after a short grace window, transparently reconnect once
+    // (reusing the new bond: no chooser, no second PIN).
+    if (pairedWon && !readSettled && allowReset) {
+      await Promise.race([infoRead, sleep(this._resetGraceMs)]);
+      if (!readSettled) {
+        this._reconnecting = true;
+        try {
+          try { this.device.gatt.disconnect(); } catch { /* already closed */ }
+          let lastErr;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            await sleep(this._resetWaitMs * (attempt + 1));
+            try {
+              this._reconnecting = false;
+              return await this.connect({ allowReset: false });
+            } catch (e) {
+              lastErr = e;
+              this._reconnecting = true;
+            }
+          }
+          throw lastErr;
+        } finally {
+          this._reconnecting = false;
+        }
+      }
     }
   }
 
@@ -1494,6 +1538,7 @@ const ICONS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
   photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="9.5" r="1.5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
   more: '<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
@@ -1610,6 +1655,16 @@ class App {
       h('div.toasts#toasts', { 'aria-live': 'polite', role: 'status' }),
     ].filter(Boolean));
     $('#modal').addEventListener('cancel', (e) => { if ($('#modal').dataset.locked) e.preventDefault(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && $('#nav')?.classList.contains('open')) {
+        this.toggleNav(false);
+        $('#nav .nav-toggle')?.focus();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const nav = $('#nav');
+      if (nav?.classList.contains('open') && !nav.contains(e.target)) this.toggleNav(false);
+    });
     this.setStatus();
   }
 
@@ -1816,23 +1871,56 @@ class App {
 
   // The sidebar: Board, Apps, Advanced. An app's own settings open from its row in Apps, so they
   // aren't listed here: "On this board" stays marked while one is open.
+  // On narrow screens (< 54rem) a compact section picker bar toggles this grouped list as an overlay.
+  navMeta(id) {
+    const cur = this.navOf(id);
+    if (cur === 'overview') return { area: 'Board', title: 'Overview' };
+    if (cur === 'apps') return { area: 'Apps', title: 'On this board' };
+    if (cur === 'store') return { area: 'Apps', title: 'Get more apps' };
+    if (cur === 'files') return { area: 'Apps', title: 'Files' };
+    if (cur === 'reset') return { area: 'Advanced', title: 'Factory reset' };
+    const g = this.groups().find((x) => x.id === cur);
+    if (g) return { area: g.area === 'board' ? 'Board' : g.area === 'apps' ? 'Apps' : 'Advanced', title: g.title };
+    return { area: 'Board', title: 'Overview' };
+  }
+
+  toggleNav(open) {
+    const nav = $('#nav'); if (!nav) return;
+    const next = open === undefined ? !nav.classList.contains('open') : !!open;
+    nav.classList.toggle('open', next);
+    const btn = nav.querySelector('.nav-toggle');
+    if (btn) btn.setAttribute('aria-expanded', String(next));
+  }
+
   renderNav() {
     const groups = this.groups(), at = (a) => groups.filter((g) => (g.area || 'advanced') === a);
     const appEdits = at('apps').reduce((n, g) => n + this.editsIn(g), 0);
+    const fsActive = this.fs.queue.filter((q) => q.state === 'wait' || q.state === 'run').length;
+    const totalBadge = groups.reduce((n, g) => n + this.editsIn(g), 0) + (this.ph.queue.length || 0) + fsActive;
     const cur = this.navOf(this.section);
+    const meta = this.navMeta(this.section);
     const link = (id, title, n, cls) => h('li', h('a', {
       href: `#${id}`, 'data-id': id, class: cls || null, 'aria-current': id === cur ? 'page' : null,
       onclick: (e) => { e.preventDefault(); this.show(id, { focus: true }); },
     }, h('span', title), n ? h('span.count', { 'aria-label': `${n} unsaved` }, String(n)) : null));
-    $('#nav').replaceChildren(
+    const wasOpen = $('#nav')?.classList.contains('open');
+    const toggle = h('button.nav-toggle', {
+      type: 'button', 'aria-expanded': String(!!wasOpen), 'aria-controls': 'nav-panel',
+      onclick: () => this.toggleNav(),
+    },
+      h('span.nav-cur', h('span.nav-area', meta.area), h('strong.nav-title', meta.title)),
+      totalBadge ? h('span.count', { 'aria-label': `${totalBadge} pending` }, String(totalBadge)) : null,
+      h('span.nav-btn-label', 'Sections', icon('chev')));
+    const panel = h('div.nav-panel#nav-panel',
       h('p.nav-label', 'Board'),
       h('ul', link('overview', 'Overview'), ...at('board').map((g) => link(g.id, g.title, this.editsIn(g)))),
       h('p.nav-label', 'Apps'),
       h('ul', link('apps', 'On this board', appEdits + (this.ph.queue.length || 0)),
         this.info?.apps ? link('store', 'Get more apps') : null,
-        this.info?.files ? link('files', 'Files', this.fs.queue.filter((q) => q.state === 'wait' || q.state === 'run').length) : null),
+        this.info?.files ? link('files', 'Files', fsActive) : null),
       h('p.nav-label', 'Advanced'),
       h('ul', ...at('advanced').map((g) => link(g.id, g.title, this.editsIn(g))), link('reset', 'Factory reset', 0, 'danger')));
+    $('#nav').replaceChildren(toggle, panel);
     this.renderSavebar();
   }
 
@@ -1847,7 +1935,12 @@ class App {
     if (id === 'language') id = 'device';  // merged into "Name, language and time"
     if (id !== this.section) this.home.menu = null;  // ⋯ stays open across redraws, not across sections
     this.section = id;
+    this.toggleNav(false);
     const cur = this.navOf(id);
+    const meta = this.navMeta(id);
+    const areaEl = $('#nav .nav-area'), titleEl = $('#nav .nav-title');
+    if (areaEl) areaEl.textContent = meta.area;
+    if (titleEl) titleEl.textContent = meta.title;
     for (const a of document.querySelectorAll('#nav a')) {
       if (a.dataset.id === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
