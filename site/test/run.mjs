@@ -1479,7 +1479,8 @@ test('games: the help page has every game, passes the CSP, its demos and links w
 // ------------------------------------------------------------------ optional apps
 test('apps: a published .sapp unpacks, installs over the demo board, and lists', async () => {
   const { readFile } = await import('node:fs/promises');
-  const sapp = new Uint8Array(await readFile(new URL('../src/apps/hello-1.0.1.sapp', import.meta.url)));
+  const helloUrl = JSON.parse(await readFile(new URL('../src/apps/catalog.json', import.meta.url), 'utf8')).apps.find(a => a.id === 'hello').url;
+  const sapp = new Uint8Array(await readFile(new URL('../src/apps/' + helloUrl, import.meta.url)));
   const files = untar(sapp);
   assert.deepEqual(files.map((f) => f.path), ['manifest.json', 'manifest.sig', 'app.elf', 'data/greeting.txt', 'icon.bin']);
   const manifest = JSON.parse(new TextDecoder().decode(files[0].data));
@@ -1579,7 +1580,8 @@ test('apps: scenarios on the demo board: no card, card in, card out, move, a ful
   const { readFile } = await import('node:fs/promises');
   const cbUrl = JSON.parse(await readFile(new URL('../src/apps/catalog.json', import.meta.url), 'utf8')).apps.find(a => a.id === 'clujbus').url;
   const sapp = new Uint8Array(await readFile(new URL('../src/apps/' + cbUrl, import.meta.url)));
-  const hello = new Uint8Array(await readFile(new URL('../src/apps/hello-1.0.1.sapp', import.meta.url)));
+  const helloUrl = JSON.parse(await readFile(new URL('../src/apps/catalog.json', import.meta.url), 'utf8')).apps.find(a => a.id === 'hello').url;
+  const hello = new Uint8Array(await readFile(new URL('../src/apps/' + helloUrl, import.meta.url)));
   const MB = 1024 * 1024;
   const device = new MockDevice({ bootMs: 200, appSpace: { card: false } });
   const { t } = serialRig({ device, resetOnOpen: false });
