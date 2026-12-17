@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up a local MQTT broker for {{NAME}}—and play across Wi-Fi networks with Tailscale</title>
+<meta name="description" content="How to run your own MQTT broker for Sticky OS (Mosquitto, Home Assistant, or free managed TLS) and bridge two Stickies on different Wi-Fi networks using Tailscale Funnel or a subnet router.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Set up a local MQTT broker for {{NAME}}—and play across Wi-Fi networks with Tailscale">
+<meta property="og:description" content="Choose an MQTT broker (Mosquitto, Home Assistant, or managed TLS) and connect two reTerminal Stickies across different Wi-Fi networks with Tailscale Funnel.">
+<meta property="og:url" content="https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="article:published_time" content="2026-12-17">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Local MQTT broker + Tailscale for {{NAME}}">
+<meta name="twitter:description" content="Run Mosquitto or Home Assistant MQTT and bridge two Stickies across different Wi-Fi networks with Tailscale Funnel—no port forwarding required.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "Set up a local MQTT broker for Sticky OS—and play across Wi-Fi networks with Tailscale",
+ "description": "How to run your own MQTT broker for Sticky OS (Mosquitto, Home Assistant, or free managed TLS) and bridge two Stickies on different Wi-Fi networks using Tailscale Funnel or a subnet router.",
+ "datePublished": "2026-12-17",
+ "dateModified": "2026-12-17",
+ "image": "https://stickyos.org/shots/social-home.jpg",
+ "url": "https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/",
+ "mainEntityOfPage": "https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/",
+ "author": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" },
+ "publisher": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article class="post">
+    <header class="post-head wrap narrow">
+      <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-17">17 December 2026</time></p>
+      <h1>Set up a local MQTT broker for {{NAME}}—and play across Wi-Fi networks with Tailscale</h1>
+      <p class="lede">{{NAME}} uses your own MQTT broker for <a href="../sticky-os-1-23-remote-chess-mqtt-two-stickies/">two-Sticky remote Chess</a>, <a href="../mqtt-broker-system-monitor-telemetry-reterminal-sticky/">System Monitor</a>, and board telemetry—so you never need a Sticky OS cloud account. Here are the simplest ways to run a broker at home and reach it safely from another Wi-Fi network using Tailscale.</p>
+    </header>
+
+    <div class="post-body wrap narrow">
+      <div class="shots two-portrait">
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-mqtt-lobby.png"><img src="../../shots/games-chess-mqtt-lobby.png" width="480" height="800" alt="Chess Online room lobby connected to local MQTT broker 192.168.0.100"></a></div>
+          <figcaption>Once <code>mqtt.host</code> is set, Chess shows your broker and unlocks Online rooms.</figcaption>
+        </figure>
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-invite.png"><img src="../../shots/games-chess-room-invite.png" width="480" height="800" alt="Room code Y6GK56 on MQTT 192.168.0.100 waiting for opponent"></a></div>
+          <figcaption>Share the 6-character code with a second Sticky on the same broker.</figcaption>
+        </figure>
+      </div>
+
+      <h2>1. Pick an MQTT broker option</h2>
+      <p>Any standard MQTT 3.1.1 broker that supports retained messages works. The three most common choices:</p>
+      <ul>
+        <li><strong>Home Assistant (easiest if you already run it):</strong> install the official <em>Mosquitto broker</em> add-on from Settings → Add-ons, create a dedicated MQTT user, and you’re done.</li>
+        <li><strong>Mosquitto on a Raspberry Pi, mini PC, or NAS (best self-hosted):</strong> takes ~5 MB of RAM, runs on Linux or Docker, and keeps every byte inside your home network.</li>
+        <li><strong>Free managed TLS broker (zero hardware):</strong> services like HiveMQ Cloud Free or EMQX Cloud Serverless give you a TLS endpoint on port <code>8883</code> with a public CA certificate—great if you don’t keep a computer running at home.</li>
+      </ul>
+
+      <h2>2. Quick Mosquitto setup (Linux or Docker)</h2>
+      <p>On any Raspberry Pi or Linux box, install Mosquitto and create a username and password:</p>
+      <pre><code>sudo apt install -y mosquitto mosquitto-clients
+sudo mosquitto_passwd -c /etc/mosquitto/passwd sticky</code></pre>
+      <p>Add a small config at <code>/etc/mosquitto/conf.d/sticky.conf</code>:</p>
+      <pre><code>persistence true
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+
+# Local loopback (for Tailscale Funnel below)
+listener 1883 127.0.0.1
+
+# Optional: LAN access on your home Wi-Fi
+listener 1883 0.0.0.0</code></pre>
+      <p>Restart Mosquitto (<code>sudo systemctl restart mosquitto</code>). If both Stickies are on the <strong>same home Wi-Fi</strong>, you can already connect them in the <a href="../../setup/">Setup App</a> with <code>mqtt.host</code> set to your Pi’s LAN IP, <code>mqtt.port</code> = <code>1883</code> (or <code>8883</code> if you add TLS certs), <code>mqtt.tls</code> = <code>false</code> (or <code>true</code> for 8883), and your <code>mqtt.user</code> / <code>mqtt.password</code>.</p>
+
+      <h2>3. Play across different Wi-Fi networks with Tailscale</h2>
+      <p>Because an ESP32-S3 board cannot run the Tailscale client directly on-device, Tailscale bridges two Stickies on different Wi-Fi networks in two super clean ways—with <strong>zero router port forwarding</strong>:</p>
+
+      <h3>Option A: Tailscale Funnel (works from any Wi-Fi anywhere)</h3>
+      <p>If one Sticky is at home and the other is at your office, your parents’ house, or a café, <strong>Tailscale Funnel</strong> terminates TLS with a real Let’s Encrypt certificate on port <code>443</code> and forwards the raw TCP stream straight to your local Mosquitto on <code>127.0.0.1:1883</code>:</p>
+      <pre><code>tailscale funnel --bg --tls-terminated-tcp=443 1883</code></pre>
+      <p>That single command gives your home Mosquitto broker a public TLS hostname like <code>pi.your-tailnet.ts.net</code> on port <code>443</code>, protected by your Mosquitto username and password.</p>
+      <p>In the <a href="../../setup/">Setup App</a> on <strong>both Stickies</strong>, enter:</p>
+      <ul>
+        <li><code>mqtt.host</code>: <code>pi.your-tailnet.ts.net</code></li>
+        <li><code>mqtt.port</code>: <code>443</code></li>
+        <li><code>mqtt.tls</code>: <code>true</code></li>
+        <li><code>mqtt.ca</code>: <em>leave empty</em> (Sticky OS trusts Let’s Encrypt via its built-in public CA bundle)</li>
+        <li><code>mqtt.user</code> / <code>mqtt.password</code>: the Mosquitto credentials you created above</li>
+      </ul>
+      <p><em>Tip:</em> Because Funnel exposes your broker’s port 443 to the internet, always keep <code>allow_anonymous false</code> and use a strong random password (and optionally restrict the user’s ACL to <code>topic readwrite sticky/#</code>).</p>
+
+      <h3>Option B: Tailscale Subnet Router (100% private, nothing public)</h3>
+      <p>If both locations have a Tailscale node on the local router (such as OpenWrt, pfSense, or a Raspberry Pi advertising LAN routes), you don’t even need Funnel:</p>
+      <ol>
+        <li>Advertise the broker’s subnet on the home node: <code>tailscale up --advertise-routes=192.168.0.0/24</code> (and approve it in the Tailscale admin console).</li>
+        <li>On the remote router, accept routes (<code>--accept-routes</code>) so any device on the remote Wi-Fi can reach <code>192.168.0.100:8883</code> directly over the encrypted WireGuard tunnel.</li>
+        <li>Point both Stickies at <code>192.168.0.100</code> (with your local CA PEM pasted into <code>mqtt.ca</code> if using self-signed TLS on port <code>8883</code>).</li>
+      </ol>
+
+      <h2>4. Test it with a game of Chess</h2>
+      <p>Once both Stickies have <code>mqtt.host</code> configured and are running <strong>{{NAME}} 1.23.0</strong>, open <strong>Games → Chess → Menu → Online room</strong>. Create a room on one board, type the 6-character code on the other, and you’re playing live or correspondence Chess across networks—with your own broker and zero cloud signup. See the <a href="../sticky-os-1-23-remote-chess-mqtt-two-stickies/">Remote Chess walkthrough</a> for screenshots and tips.</p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>{{NAME}} is an independent, open-source firmware for the Seeed reTerminal Sticky. Not made or endorsed by Seeed Studio.</p>
+      <p><a href="../../">Home</a> · <a href="../../setup/">Setup app</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
