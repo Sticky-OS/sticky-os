@@ -446,7 +446,7 @@ RTC_DATA_ATTR static uint8_t lockWrong;   // wrong tries in a row, kept across d
 
 // Settings -> Software update (ota.h). The network task checks and
 // installs; the loop draws the page and, during an install, the progress.
-static volatile bool updCheckAsk, updInstallAsk;
+static volatile bool updCheckAsk, updInstallAsk, appAutoCheckAsk;
 static volatile bool voiceBusy;           // a voice or typed note is on the network: no update check now
 static bool updAutoTried;                 // an automatic install was tried since the last check
 static bool updScreen;                    // the install's progress fills the screen
@@ -6230,7 +6230,12 @@ static void netTask(void *) {
       bool answered = updCheck();
       updNextAt = millis() + (answered ? 24 * 3600000UL : 3600000UL);
       updAutoTried = false;
+      if (netUp()) appAutoCheckOnNet();
       fetchDone[APP_SETTINGS] = true;
+    }
+    if (quiet && appAutoCheckAsk && netUp()) {
+      appAutoCheckAsk = false;
+      appAutoCheckOnNet();
     }
     if (quiet && updInstallAsk) {
       updInstallAsk = false;
@@ -7730,6 +7735,7 @@ void loop() {
   // A microSD card put in or taken out: installed apps' icons follow.
   if (millis() - cardCheckAt > 1000) {
     cardCheckAt = millis();
+    appAutoApplyOnLoop();
     if (sdAppsPoll() && !setupMode &&
         (screen == SCREEN_HOME || (screen == SCREEN_APP && (app == APP_SDAPPS || (app == APP_SETTINGS && settingsPage == SP_APPS)))))
       render(false);
