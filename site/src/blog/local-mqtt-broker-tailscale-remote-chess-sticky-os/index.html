@@ -55,7 +55,7 @@
     <header class="post-head wrap narrow">
       <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-17">17 December 2026</time></p>
       <h1>Set up a local MQTT broker for {{NAME}}—and play across Wi-Fi networks with Tailscale</h1>
-      <p class="lede">{{NAME}} uses your own MQTT broker for <a href="../sticky-os-1-23-remote-chess-mqtt-two-stickies/">two-Sticky remote Chess</a>, <a href="../mqtt-broker-system-monitor-telemetry-reterminal-sticky/">System Monitor</a>, and board telemetry—so you never need a Sticky OS cloud account. Here are the simplest ways to run a broker at home and reach it safely from another Wi-Fi network using Tailscale.</p>
+      <p class="lede">{{NAME}} uses your own <a href="https://mqtt.org/" target="_blank" rel="noopener noreferrer">MQTT</a> broker for <a href="../sticky-os-1-23-remote-chess-mqtt-two-stickies/">two-Sticky remote Chess</a>, <a href="../mqtt-broker-system-monitor-telemetry-reterminal-sticky/">System Monitor</a>, and board telemetry—so you never need a Sticky OS cloud account. Here are the simplest ways to run a broker at home and reach it safely from another Wi-Fi network using <a href="https://tailscale.com/" target="_blank" rel="noopener noreferrer">Tailscale</a>.</p>
     </header>
 
     <div class="post-body wrap narrow">
@@ -71,18 +71,18 @@
       </div>
 
       <h2>1. Pick an MQTT broker option</h2>
-      <p>Any standard MQTT 3.1.1 broker that supports retained messages works. The three most common choices:</p>
+      <p>Any standard <a href="https://mqtt.org/" target="_blank" rel="noopener noreferrer">MQTT 3.1.1</a> broker that supports retained messages works. The three most common choices:</p>
       <ul>
-        <li><strong>Home Assistant (easiest if you already run it):</strong> install the official <em>Mosquitto broker</em> add-on from Settings → Add-ons, create a dedicated MQTT user, and you’re done.</li>
-        <li><strong>Mosquitto on a Raspberry Pi, mini PC, or NAS (best self-hosted):</strong> takes ~5 MB of RAM, runs on Linux or Docker, and keeps every byte inside your home network.</li>
-        <li><strong>Free managed TLS broker (zero hardware):</strong> services like HiveMQ Cloud Free or EMQX Cloud Serverless give you a TLS endpoint on port <code>8883</code> with a public CA certificate—great if you don’t keep a computer running at home.</li>
+        <li><strong><a href="https://www.home-assistant.io/" target="_blank" rel="noopener noreferrer">Home Assistant</a> (easiest if you already run it):</strong> install the official <a href="https://github.com/home-assistant/addons/tree/master/mosquitto" target="_blank" rel="noopener noreferrer">Mosquitto broker add-on</a> from Settings → Add-ons, create a dedicated MQTT user, and you’re done.</li>
+        <li><strong><a href="https://mosquitto.org/" target="_blank" rel="noopener noreferrer">Eclipse Mosquitto</a> on a Raspberry Pi, mini PC, or NAS (best self-hosted):</strong> takes ~5 MB of RAM, runs natively on Linux or in <a href="https://docs.docker.com/" target="_blank" rel="noopener noreferrer">Docker</a>, and keeps every byte inside your home network.</li>
+        <li><strong>Free managed TLS broker (zero hardware):</strong> services like <a href="https://www.hivemq.com/mqtt-cloud-broker/" target="_blank" rel="noopener noreferrer">HiveMQ Cloud</a> or <a href="https://www.emqx.com/en/cloud" target="_blank" rel="noopener noreferrer">EMQX Cloud</a> give you a TLS endpoint on port <code>8883</code> with a public CA certificate—great if you don’t keep a computer running at home.</li>
       </ul>
 
       <h2>2. Quick Mosquitto setup (Linux or Docker)</h2>
-      <p>On any Raspberry Pi or Linux box, install Mosquitto and create a username and password:</p>
+      <p>On any Raspberry Pi or Debian/Ubuntu machine, install <a href="https://mosquitto.org/" target="_blank" rel="noopener noreferrer">Mosquitto</a> and create a username and password:</p>
       <pre><code>sudo apt install -y mosquitto mosquitto-clients
 sudo mosquitto_passwd -c /etc/mosquitto/passwd sticky</code></pre>
-      <p>Add a small config at <code>/etc/mosquitto/conf.d/sticky.conf</code>:</p>
+      <p>Add a small configuration file at <code>/etc/mosquitto/conf.d/sticky.conf</code> (see the <a href="https://mosquitto.org/man/mosquitto-conf-5.html" target="_blank" rel="noopener noreferrer">mosquitto.conf reference</a> for TLS and ACL options):</p>
       <pre><code>persistence true
 allow_anonymous false
 password_file /etc/mosquitto/passwd
@@ -92,13 +92,13 @@ listener 1883 127.0.0.1
 
 # Optional: LAN access on your home Wi-Fi
 listener 1883 0.0.0.0</code></pre>
-      <p>Restart Mosquitto (<code>sudo systemctl restart mosquitto</code>). If both Stickies are on the <strong>same home Wi-Fi</strong>, you can already connect them in the <a href="../../setup/">Setup App</a> with <code>mqtt.host</code> set to your Pi’s LAN IP, <code>mqtt.port</code> = <code>1883</code> (or <code>8883</code> if you add TLS certs), <code>mqtt.tls</code> = <code>false</code> (or <code>true</code> for 8883), and your <code>mqtt.user</code> / <code>mqtt.password</code>.</p>
+      <p>Restart Mosquitto (<code>sudo systemctl restart mosquitto</code>). If both Stickies are on the <strong>same home Wi-Fi</strong>, you can already connect them in the <a href="../../setup/">Setup App</a> with <code>mqtt.host</code> set to your server’s LAN IP, <code>mqtt.port</code> = <code>1883</code> (or <code>8883</code> if you add TLS certs), <code>mqtt.tls</code> = <code>false</code> (or <code>true</code> for 8883), and your <code>mqtt.user</code> / <code>mqtt.password</code>.</p>
 
       <h2>3. Play across different Wi-Fi networks with Tailscale</h2>
-      <p>Because an ESP32-S3 board cannot run the Tailscale client directly on-device, Tailscale bridges two Stickies on different Wi-Fi networks in two super clean ways—with <strong>zero router port forwarding</strong>:</p>
+      <p>Because an ESP32-S3 board cannot run the <a href="https://tailscale.com/" target="_blank" rel="noopener noreferrer">Tailscale</a> client directly on-device, Tailscale bridges two Stickies on different Wi-Fi networks in two clean ways—with <strong>zero router port forwarding</strong>:</p>
 
       <h3>Option A: Tailscale Funnel (works from any Wi-Fi anywhere)</h3>
-      <p>If one Sticky is at home and the other is at your office, your parents’ house, or a café, <strong>Tailscale Funnel</strong> terminates TLS with a real Let’s Encrypt certificate on port <code>443</code> and forwards the raw TCP stream straight to your local Mosquitto on <code>127.0.0.1:1883</code>:</p>
+      <p>If one Sticky is at home and the other is at your office, your parents’ house, or a café, <a href="https://tailscale.com/kb/1223/funnel" target="_blank" rel="noopener noreferrer">Tailscale Funnel</a> terminates TLS with a real <a href="https://letsencrypt.org/" target="_blank" rel="noopener noreferrer">Let’s Encrypt</a> certificate on port <code>443</code> and forwards the raw TCP stream straight to your local Mosquitto on <code>127.0.0.1:1883</code>:</p>
       <pre><code>tailscale funnel --bg --tls-terminated-tcp=443 1883</code></pre>
       <p>That single command gives your home Mosquitto broker a public TLS hostname like <code>pi.your-tailnet.ts.net</code> on port <code>443</code>, protected by your Mosquitto username and password.</p>
       <p>In the <a href="../../setup/">Setup App</a> on <strong>both Stickies</strong>, enter:</p>
@@ -106,16 +106,16 @@ listener 1883 0.0.0.0</code></pre>
         <li><code>mqtt.host</code>: <code>pi.your-tailnet.ts.net</code></li>
         <li><code>mqtt.port</code>: <code>443</code></li>
         <li><code>mqtt.tls</code>: <code>true</code></li>
-        <li><code>mqtt.ca</code>: <em>leave empty</em> (Sticky OS trusts Let’s Encrypt via its built-in public CA bundle)</li>
+        <li><code>mqtt.ca</code>: <em>leave empty</em> (Sticky OS trusts <a href="https://letsencrypt.org/" target="_blank" rel="noopener noreferrer">Let’s Encrypt</a> via its built-in public CA bundle)</li>
         <li><code>mqtt.user</code> / <code>mqtt.password</code>: the Mosquitto credentials you created above</li>
       </ul>
-      <p><em>Tip:</em> Because Funnel exposes your broker’s port 443 to the internet, always keep <code>allow_anonymous false</code> and use a strong random password (and optionally restrict the user’s ACL to <code>topic readwrite sticky/#</code>).</p>
+      <p><em>Security note:</em> Because Funnel exposes your broker’s port 443 to the internet, always keep <code>allow_anonymous false</code>, use a strong random password, and consider restricting the user’s ACL to <code>topic readwrite sticky/#</code>.</p>
 
       <h3>Option B: Tailscale Subnet Router (100% private, nothing public)</h3>
-      <p>If both locations have a Tailscale node on the local router (such as OpenWrt, pfSense, or a Raspberry Pi advertising LAN routes), you don’t even need Funnel:</p>
+      <p>If both locations have a <a href="https://tailscale.com/kb/1019/subnets" target="_blank" rel="noopener noreferrer">Tailscale subnet router</a> on the local network (such as <a href="https://openwrt.org/" target="_blank" rel="noopener noreferrer">OpenWrt</a>, pfSense, or a Raspberry Pi advertising LAN routes), you don’t even need Funnel:</p>
       <ol>
         <li>Advertise the broker’s subnet on the home node: <code>tailscale up --advertise-routes=192.168.0.0/24</code> (and approve it in the Tailscale admin console).</li>
-        <li>On the remote router, accept routes (<code>--accept-routes</code>) so any device on the remote Wi-Fi can reach <code>192.168.0.100:8883</code> directly over the encrypted WireGuard tunnel.</li>
+        <li>On the remote router, accept routes (<code>--accept-routes</code>) so any device on the remote Wi-Fi can reach <code>192.168.0.100:8883</code> directly over the encrypted <a href="https://www.wireguard.com/" target="_blank" rel="noopener noreferrer">WireGuard</a> tunnel.</li>
         <li>Point both Stickies at <code>192.168.0.100</code> (with your local CA PEM pasted into <code>mqtt.ca</code> if using self-signed TLS on port <code>8883</code>).</li>
       </ol>
 
