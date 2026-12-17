@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}} 1.23: play remote Chess between two Stickies over your own MQTT broker</title>
+<meta name="description" content="Play correspondence or live Chess between two reTerminal Stickies using your own MQTT broker—no cloud signup, no relay servers, retained moves across sleep cycles, and an optional opponent move chime.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/sticky-os-1-23-remote-chess-mqtt-two-stickies/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="{{NAME}} 1.23: play remote Chess between two Stickies over your own MQTT broker">
+<meta property="og:description" content="Two reTerminal Stickies, one 6-character room code, your own MQTT broker—play Chess across rooms or cities with zero cloud accounts.">
+<meta property="og:url" content="https://stickyos.org/blog/sticky-os-1-23-remote-chess-mqtt-two-stickies/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="article:published_time" content="2026-12-17">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{NAME}} 1.23: two-Sticky remote Chess over your own MQTT broker">
+<meta name="twitter:description" content="Play Chess between two reTerminal Stickies over your own MQTT broker—zero cloud signup, retained across sleep, with optional move chime.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "Sticky OS 1.23: play remote Chess between two Stickies over your own MQTT broker",
+ "description": "Play correspondence or live Chess between two reTerminal Stickies using your own MQTT broker—no cloud signup, no relay servers, retained moves across sleep cycles, and an optional opponent move chime.",
+ "datePublished": "2026-12-17",
+ "dateModified": "2026-12-17",
+ "image": "https://stickyos.org/shots/social-home.jpg",
+ "url": "https://stickyos.org/blog/sticky-os-1-23-remote-chess-mqtt-two-stickies/",
+ "mainEntityOfPage": "https://stickyos.org/blog/sticky-os-1-23-remote-chess-mqtt-two-stickies/",
+ "author": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" },
+ "publisher": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article class="post">
+    <header class="post-head wrap narrow">
+      <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-17">17 December 2026</time></p>
+      <h1>{{NAME}} 1.23: play remote Chess between two Stickies over your own MQTT broker</h1>
+      <p class="lede">Chess on an e-paper display is already a calm way to play a few moves over coffee. Starting in {{NAME}} 1.23, two reTerminal Stickies can play against each other—across rooms, desks, or cities—using your own MQTT broker, with no cloud account and no relay server required.</p>
+    </header>
+
+    <div class="post-body wrap narrow">
+      <div class="shots two-portrait">
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-invite.png"><img src="../../shots/games-chess-room-invite.png" width="480" height="800" alt="Board A showing MQTT Chess room code Y6GK56 on 192.168.0.100 waiting for opponent"></a></div>
+          <figcaption>Board 1 (White) creates a 6-character room code locally over your MQTT broker.</figcaption>
+        </figure>
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-playing.png"><img src="../../shots/games-chess-room-playing.png" width="480" height="800" alt="Board B playing Black showing Opponent played Qh5. Your move."></a></div>
+          <figcaption>Board 2 (Black) joins with the code and plays live or asynchronously.</figcaption>
+        </figure>
+      </div>
+
+      <h2>Zero cloud: powered by your own MQTT broker</h2>
+      <p>{{NAME}} is built around a simple rule: <strong>no cloud signup required</strong>. Rather than running a hosted game server, remote Chess rides straight over the MQTT broker you configure in the <a href="../../setup/">Setup App</a> (the same Mosquitto or Home Assistant broker you may already use for telemetry or System Monitor).</p>
+      <p>If you haven’t set an MQTT broker in settings, the <strong>Online room</strong> button stays hidden and Chess remains a 100% local board with six difficulty levels (from Novice up to our upgraded Expert engine introduced in v1.20).</p>
+
+      <h2>How to set it up in 3 minutes</h2>
+      <ol>
+        <li><strong>Update both Stickies to v1.23.0</strong> via <strong>Settings → Software update</strong> on each board (or flash from your browser with the <a href="../../install/">one-click installer</a>).</li>
+        <li><strong>Point both Stickies to your MQTT broker:</strong> open the <a href="../../setup/">Setup App</a> over USB or Bluetooth and set <code>mqtt.host</code>, <code>mqtt.port</code>, <code>mqtt.tls</code>, and (if your broker uses auth or a private CA) <code>mqtt.user</code>, <code>mqtt.password</code>, and <code>mqtt.ca</code>. Need a broker—or want to play across different Wi-Fi networks with Tailscale? Follow our <a href="../local-mqtt-broker-tailscale-remote-chess-sticky-os/">local MQTT &amp; Tailscale setup guide</a>.</li>
+        <li><strong>Create a room on Board 1 (White):</strong> open <strong>Games → Chess → Menu → Online room → Create room</strong>. The board verifies the broker connection and generates a short 6-character code (like <code>Y6GK56</code>).</li>
+        <li><strong>Join on Board 2 (Black):</strong> open <strong>Games → Chess → Menu → Online room</strong>, tap the join button, and enter the 6-character code.</li>
+      </ol>
+
+      <div class="shots two-portrait">
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-checkmate.png"><img src="../../shots/games-chess-room-checkmate.png" width="480" height="800" loading="lazy" decoding="async" alt="Board A showing Checkmate. You win! after Qxf7#"></a></div>
+          <figcaption>Board 1 (White): Scholar’s Mate over local TLS MQTT.</figcaption>
+        </figure>
+        <figure class="device portrait">
+          <div class="screen"><a href="../../shots/games-chess-room-checkmate-black.png"><img src="../../shots/games-chess-room-checkmate-black.png" width="480" height="800" loading="lazy" decoding="async" alt="Board B showing Checkmate. Opponent wins. on the flipped Black board"></a></div>
+          <figcaption>Board 2 (Black): synced final position and checkmate.</figcaption>
+        </figure>
+      </div>
+
+      <h2>Built for correspondence play and sleep cycles</h2>
+      <p>Every move is published as a <strong>retained</strong> MQTT message under <code>sticky/chess/<wbr>&lt;CODE&gt;/m/<wbr>&lt;seq&gt;-&lt;id&gt;</code>. That means neither Sticky needs to stay awake at the same time:</p>
+      <ul>
+        <li><strong>Async by default:</strong> play a move on your desk Sticky before heading out; when your family member walks past the fridge Sticky hours later, it replays the move cleanly from the broker.</li>
+        <li><strong>Live when both screens are on:</strong> while waiting for your opponent’s move on screen, the board polls every few seconds and can play a gentle <strong>opponent move chime</strong> (toggleable in the in-game Menu).</li>
+        <li><strong>Verified moves &amp; rematch:</strong> every incoming move is validated against the legal move generator, turns and ply order are strictly enforced, and tapping <strong>New game</strong> after checkmate or resign starts a fresh rematch in the same room.</li>
+      </ul>
+
+      <p>Already running {{NAME}}? Open <strong>Settings → Software update</strong> to grab <strong>v1.23.0</strong> over WiFi—and if you have two Stickies in the house (or with family), challenge someone to a slow game on e-paper.</p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>{{NAME}} is an independent, open-source firmware for the Seeed reTerminal Sticky. Not made or endorsed by Seeed Studio.</p>
+      <p><a href="../../">Home</a> · <a href="../../setup/">Setup app</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
