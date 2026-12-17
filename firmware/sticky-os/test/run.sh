@@ -11,3 +11,5 @@ FLAGS=(-std=c++17 -Wall -Wextra -fsanitize=undefined -I"$here/src/sdapp")
 [ -n "$SDK" ] && FLAGS+=(-isysroot "$SDK" -isystem "$SDK/usr/include/c++/v1")
 "$CXX" "${FLAGS[@]}" "$here/test/appstore_test.cpp" "$here/src/sdapp/appstore.cpp" -o "$out/appstore_test"
 "$out/appstore_test"
+"$CXX" "${FLAGS[@]}" "$here/test/appupdate_test.cpp" "$here/src/sdapp/appupdate.cpp" "$here/src/sdapp/appstore.cpp" -o "$out/appupdate_test"
+"$out/appupdate_test"

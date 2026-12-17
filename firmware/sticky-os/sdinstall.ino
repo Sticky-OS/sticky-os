@@ -18,6 +18,8 @@
 // The page is only the courier: nothing it sends is trusted until app_install
 // has checked the signature, so a page that lies gets a refused package.
 
+#include "src/sdapp/appupdate.h"
+
 static const int APPUP_CHUNK = 3072;  // as photos: bytes per app_chunk before base64
 static const long APPUP_FILE_MAX = 4L * 1024 * 1024;
 static struct {
@@ -413,4 +415,270 @@ void setupExtraInfo(String &s) {
   s += String(",\"apps\":{\"v\":2,\"api\":") + STICKY_API_VERSION + ",\"chunk\":" + APPUP_CHUNK + ",\"card\":" + (cardIn() ? "true" : "false") + ",\"board\":true}";
   s += ",\"home\":1";  // home_list / home_set (sdhome.ino): Show / Hide on the home screen
   filesInfo(s);  // ,"files":{...} (sdfiles.ino)
+}
+
+// ---------------------------------------------------------------- automatic background updates for installed apps
+// Runs on netTask right alongside firmware update checks (2 min after boot/update, once a day,
+// or on Check now / `sdapps update`). Downloads and cryptographically verifies newer .sapp packages
+// into <root>/.autoup/<id>/ on netTask, then hands off to loop() for an atomic swap when the app
+// isn't open on screen. Never installs new apps the user didn't choose.
+
+static const char *APP_CATALOG_BASE = "https://stickyos.org/apps/";
+static const size_t APP_CATALOG_MAX = 32768;
+static const size_t APP_AUTO_MAX_BYTES = 4u * 1024u * 1024u;
+
+struct AppAutoPending {
+  char id[25];
+  char version[24];
+  uint8_t where;
+  bool valid;
+};
+static portMUX_TYPE appAutoMux = portMUX_INITIALIZER_UNLOCKED;
+static AppAutoPending appAutoQ[8];
+static volatile int appAutoQCount = 0;
+
+static bool appAutoEnqueued(const char *id) {
+  portENTER_CRITICAL(&appAutoMux);
+  bool found = false;
+  for (int i = 0; i < 8; i++)
+    if (appAutoQ[i].valid && !strcmp(appAutoQ[i].id, id)) found = true;
+  portEXIT_CRITICAL(&appAutoMux);
+  return found;
+}
+
+static bool appAutoEnqueue(const char *id, const char *version, uint8_t where) {
+  portENTER_CRITICAL(&appAutoMux);
+  int slot = -1;
+  for (int i = 0; i < 8; i++) {
+    if (appAutoQ[i].valid && !strcmp(appAutoQ[i].id, id)) { slot = i; break; }
+    if (!appAutoQ[i].valid && slot < 0) slot = i;
+  }
+  if (slot >= 0) {
+    bool was = appAutoQ[slot].valid;
+    strlcpy(appAutoQ[slot].id, id, sizeof appAutoQ[slot].id);
+    strlcpy(appAutoQ[slot].version, version, sizeof appAutoQ[slot].version);
+    appAutoQ[slot].where = where;
+    appAutoQ[slot].valid = true;
+    if (!was) appAutoQCount = appAutoQCount + 1;
+  }
+  portEXIT_CRITICAL(&appAutoMux);
+  return slot >= 0;
+}
+
+static bool appAutoFetchHttps(const char *url, uint8_t *buf, size_t cap, size_t *outLen) {
+  *outLen = 0;
+  WiFiClientSecure tls;
+  netTrust(tls, false);
+  tls.setTimeout(15000);
+  NetTls use;
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(15000);
+  http.setConnectTimeout(10000);
+  http.setUserAgent(String("sticky-os/") + updVersion());
+  if (!http.begin((WiFiClient &)tls, url)) return false;
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    return false;
+  }
+  int len = http.getSize();
+  if (len > 0 && (size_t)len > cap) {
+    http.end();
+    return false;
+  }
+  WiFiClient *st = http.getStreamPtr();
+  size_t got = 0;
+  uint32_t last = millis();
+  while (http.connected() || st->available() > 0) {
+    int avail = st->available();
+    if (avail > 0) {
+      size_t want = (size_t)avail;
+      if (got + want > cap) {
+        http.end();
+        return false;
+      }
+      int r = st->readBytes(buf + got, want);
+      if (r > 0) got += (size_t)r, last = millis();
+    } else {
+      if (len >= 0 && got >= (size_t)len) break;
+      if (millis() - last > 15000) {
+        http.end();
+        return false;
+      }
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+  }
+  http.end();
+  if (len >= 0 && got != (size_t)len) return false;
+  *outLen = got;
+  return got > 0;
+}
+
+static bool appAutoCheckOnNet() {
+  if (!netUp() || appUp.on) return false;
+  struct AppInstalledSnap {
+    std::string id;
+    std::string version;
+    uint8_t where;
+  };
+  std::vector<AppInstalledSnap> inst;
+  auto scanDir = [&](const char *root, uint8_t where) {
+    DIR *d = opendir(root);
+    if (!d) return;
+    while (struct dirent *e = readdir(d)) {
+      if (e->d_name[0] == '.') continue;
+      if (!appupdate::safeId(e->d_name)) continue;
+      bool dup = false;
+      for (auto &x : inst)
+        if (x.id == e->d_name) dup = true;
+      if (dup) continue;
+      String m = sdReadSmall((String(root) + "/" + e->d_name + "/manifest.json").c_str(), 4096);
+      if (!m.length()) continue;
+      String ver = jsonString(m, "version");
+      if (!ver.length()) continue;
+      inst.push_back({e->d_name, ver.c_str(), where});
+    }
+    closedir(d);
+  };
+  scanDir(APPS_BOARD, appstore::BOARD);
+  if (cardIn()) scanDir(APPS_CARD, appstore::CARD);
+  if (inst.empty()) return true;
+
+  uint8_t *catBuf = (uint8_t *)heap_caps_malloc(APP_CATALOG_MAX + 1, MALLOC_CAP_SPIRAM);
+  if (!catBuf) return false;
+  size_t catLen = 0;
+  String catUrl = String(APP_CATALOG_BASE) + "catalog.json";
+  bool ok = appAutoFetchHttps(catUrl.c_str(), catBuf, APP_CATALOG_MAX, &catLen);
+  if (!ok) {
+    free(catBuf);
+    Serial.println("sdapps: auto-update couldn't reach catalog.json");
+    return false;
+  }
+  catBuf[catLen] = 0;
+  std::vector<appupdate::CatalogApp> catalog;
+  bool parsed = appupdate::parseCatalog((const char *)catBuf, catLen, catalog);
+  free(catBuf);
+  if (!parsed) {
+    Serial.println("sdapps: auto-update catalog.json malformed");
+    return false;
+  }
+
+  int staged = 0;
+  for (const auto &cur : inst) {
+    if (appAutoEnqueued(cur.id.c_str())) continue;
+    const appupdate::CatalogApp *cand = nullptr;
+    for (const auto &c : catalog)
+      if (c.id == cur.id) { cand = &c; break; }
+    if (!cand) continue;
+    if (cand->api < 1 || cand->api > STICKY_API_VERSION) continue;
+    if (!appupdate::versionNewer(cand->version.c_str(), cur.version.c_str())) continue;
+    if (cand->size <= 0 || (size_t)cand->size > APP_AUTO_MAX_BYTES) continue;
+
+    // Check available space before downloading
+    appstore::Pick pk = appPick(cur.id.c_str(), cand->size, cur.where);
+    if (pk != appstore::PICK_BOARD && pk != appstore::PICK_CARD) {
+      Serial.printf("sdapps: auto-update %s %s skipped (no room)\n", cur.id.c_str(), cand->version.c_str());
+      continue;
+    }
+    uint8_t targetWhere = pk == appstore::PICK_CARD ? appstore::CARD : appstore::BOARD;
+
+    uint8_t *tarBuf = (uint8_t *)heap_caps_malloc((size_t)cand->size, MALLOC_CAP_SPIRAM);
+    if (!tarBuf) continue;
+    size_t tarLen = 0;
+    String sappUrl = String(APP_CATALOG_BASE) + cand->url.c_str();
+    Serial.printf("sdapps: auto-update fetching %s %s -> %s (%ld bytes)\n",
+                  cur.id.c_str(), cur.version.c_str(), cand->version.c_str(), cand->size);
+    bool got = appAutoFetchHttps(sappUrl.c_str(), tarBuf, (size_t)cand->size, &tarLen);
+    if (!got || tarLen != (size_t)cand->size) {
+      free(tarBuf);
+      Serial.printf("sdapps: auto-update %s download failed\n", cur.id.c_str());
+      continue;
+    }
+    uint8_t hash[32];
+    mbedtls_sha256(tarBuf, tarLen, hash, 0);
+    if (!sdHexIs(String(cand->sha256.c_str()), hash)) {
+      free(tarBuf);
+      Serial.printf("sdapps: auto-update %s archive SHA-256 mismatch\n", cur.id.c_str());
+      continue;
+    }
+
+    String root = appRoot(targetWhere);
+    mkdir(root.c_str(), 0777);
+    mkdir((root + "/.autoup").c_str(), 0777);
+    String stage = root + "/.autoup/" + cur.id.c_str();
+    appRmTree(stage);
+    if (mkdir(stage.c_str(), 0777) != 0) {
+      free(tarBuf);
+      continue;
+    }
+    std::string uerr;
+    bool unpacked = appupdate::unpackSapp(tarBuf, tarLen, stage.c_str(), uerr, APP_AUTO_MAX_BYTES);
+    free(tarBuf);
+    if (!unpacked) {
+      appRmTree(stage);
+      Serial.printf("sdapps: auto-update %s unpack failed: %s\n", cur.id.c_str(), uerr.c_str());
+      continue;
+    }
+
+    String name, ver;
+    const char *why = appVerifyIncoming(stage, cur.id.c_str(), name, ver);
+    if (why) {
+      appRmTree(stage);
+      Serial.printf("sdapps: auto-update %s rejected: %s\n", cur.id.c_str(), why);
+      continue;
+    }
+    if (appAutoEnqueue(cur.id.c_str(), ver.c_str(), targetWhere)) {
+      staged++;
+      Serial.printf("sdapps: auto-update %s %s verified, ready to swap\n", cur.id.c_str(), ver.c_str());
+    } else {
+      appRmTree(stage);
+    }
+  }
+  if (!staged) Serial.println("sdapps: installed apps are up to date");
+  return true;
+}
+
+static void appAutoApplyOnLoop() {
+  if (appAutoQCount <= 0 || appUp.on) return;
+  bool anySwapped = false;
+  for (int i = 0; i < 8; i++) {
+    AppAutoPending item{};
+    portENTER_CRITICAL(&appAutoMux);
+    if (appAutoQ[i].valid) item = appAutoQ[i];
+    portEXIT_CRITICAL(&appAutoMux);
+    if (!item.valid) continue;
+    // Never interrupt an app that is currently open on screen; wait until the user leaves it.
+    if (sdRunning >= 0 && !strcmp(sdPkgs[sdRunning].id, item.id)) continue;
+
+    String root = appRoot(item.where);
+    String src = root + "/.autoup/" + item.id;
+    String dst = root + "/" + item.id;
+    String other = appRoot(item.where == appstore::CARD ? appstore::BOARD : appstore::CARD) + "/" + item.id;
+    bool otherOk = item.where == appstore::CARD || cardMount();
+
+    if (sdExists((dst + "/.state").c_str())) rename((dst + "/.state").c_str(), (src + "/.state").c_str());
+    else if (otherOk && sdExists((other + "/.state").c_str())) appstore::copyTree((other + "/.state").c_str(), (src + "/.state").c_str());
+
+    appRmTree(dst);
+    if (rename(src.c_str(), dst.c_str()) == 0) {
+      if (otherOk) appRmTree(other);
+      appstore::listSet(sdLists(), ".blocked", item.id, false);
+      Serial.printf("sdapps: auto-updated %s to %s on %s\n", item.id, item.version, whereName(item.where));
+      anySwapped = true;
+    } else {
+      appRmTree(src);
+      Serial.printf("sdapps: auto-update swap failed for %s\n", item.id);
+    }
+    portENTER_CRITICAL(&appAutoMux);
+    if (appAutoQ[i].valid) {
+      appAutoQ[i].valid = false;
+      appAutoQCount = appAutoQCount - 1;
+    }
+    portEXIT_CRITICAL(&appAutoMux);
+  }
+  if (anySwapped) {
+    sdScan();
+    appRedrawAfterChange();
+  }
 }

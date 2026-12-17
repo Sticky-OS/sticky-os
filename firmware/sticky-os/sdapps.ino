@@ -1090,6 +1090,11 @@ static void sdAppsCommand(const String &line) {
     Serial.println("sdapps: block list cleared");
     return;
   }
+  if (arg == "update") {
+    appAutoCheckAsk = true;
+    Serial.println("sdapps: checking for app updates");
+    return;
+  }
   if (arg == "hang") {  // test the hang check: a guarded call that never returns
     if (sdRunning < 0) return void(Serial.println("sdapps: open an app first"));
     sdGuardSet();
