@@ -1,6 +1,6 @@
 // Freestanding wire protocol and state machine for two-Sticky remote chess rooms.
 //
-// Rides over the Sticky OS rooms service (https://rooms.stickyos.org, services/messages)
+// Rides over the user's configured MQTT broker (retained messages on sticky/chess/<CODE>/m/<seq>-<boardId>)
 // using compact versioned ASCII items ("chess1:...") so it works with zero server
 // changes and ignores any non-chess messages in the room.
 //

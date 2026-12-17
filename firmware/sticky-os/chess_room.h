@@ -1,8 +1,10 @@
-// Remote two-Sticky chess room network client (runs on netTask).
+// Remote two-Sticky chess room client over the user's own MQTT broker (runs on netTask).
 //
-// Talks to the Sticky OS rooms service (https://rooms.stickyos.org by default)
-// using its own NVS namespace ("chess_room") so joining a chess game never
-// touches any other room credentials.
+// Zero cloud signup required: uses the MQTT broker configured in Sticky settings
+// (mqtt.host, mqtt.port, mqtt.user, mqtt.password, mqtt.tls, mqtt.ca) with retained
+// messages under `sticky/chess/<CODE>/m/<seq>-<boardId>` so two Stickies can play
+// asynchronously even across sleep cycles. Stores active room state in its own NVS
+// namespace ("chess_room").
 #pragma once
 
 #include <Arduino.h>
@@ -17,15 +19,11 @@ struct ChessRoomItem {
 
 enum ChessRoomJob : uint8_t {
   CR_NONE = 0,
-  CR_CREATE,  // create a new room (creator plays White) + fetch invite URL
-  CR_JOIN,    // a: room id, b: 3-word password (joiner plays Black)
-  CR_CODE,    // request a 6-digit phone-assisted join code -> text: code, more: poll_secret
-  CR_WAIT,    // a: code, b: poll_secret -> status 202 (waiting) or 200 (room / more: inviter)
-  CR_ACCEPT,  // a: code, b: poll_secret -> join the offered room
-  CR_INVITE,  // refresh invite QR URL -> text: url
-  CR_POLL,    // fetch items after lastSeen
+  CR_CREATE,  // create a new local 6-char room code (creator plays White)
+  CR_JOIN,    // a: 6-char room code (joiner plays Black)
+  CR_POLL,    // fetch retained moves with seq > lastSeen from MQTT broker
   CR_SEND,    // a: text payload, b: cid (idempotency key)
-  CR_LEAVE,   // leave room on server + clear NVS
+  CR_LEAVE,   // leave room + clear NVS
 };
 
 struct ChessRoomResult {
@@ -33,18 +31,16 @@ struct ChessRoomResult {
   int status = 0;
   String error;
   String room;
-  String text;  // invite URL or 6-digit code
-  String more;  // poll_secret or inviter name
   std::vector<ChessRoomItem> items;
-  bool resetReplay = false;  // true if room epoch changed or freshly joined (replay from 0)
+  bool resetReplay = false;  // true if freshly joined or replaying from 0
 };
 
 void chessRoomBegin(const String &boardId);
+bool chessRoomAvailable();  // true when user has configured mqtt.host
 bool chessRoomInRoom();
 bool chessRoomAmCreator();
 String chessRoomId();
-String chessRoomPassword();
-String chessRoomInviteUrl();
+String chessRoomBrokerHost();
 bool chessRoomBusy();
 bool chessRoomSending();
 ChessRoomJob chessRoomDoing();
@@ -52,7 +48,7 @@ uint32_t chessRoomCountedGame();
 void chessRoomMarkCounted(uint32_t gameId);
 
 bool chessRoomAsk(ChessRoomJob job, const String &a = "", const String &b = "");
-void chessRoomSend(const String &text, const String &cid);  // durable outbox, retried until 200
+void chessRoomSend(const String &text, const String &cid);  // durable outbox, retried until published
 void chessRoomLeave();                                      // queued leave, never dropped by poll
 void chessRoomResetReplay();                                // rewind lastSeen to 0 for full replay
 void chessRoomService(bool onScreen, bool waitingForOpponent);  // called on netTask

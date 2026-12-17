@@ -75,13 +75,11 @@ struct ChessState {
   chess::SearchBuffers buf;          // CrossPlay search lists, ~5 KB (Novice..Easy)
   chessai::EngineState ai;           // upgraded engine state + 256 KB TT in PSRAM (Medium..Expert)
   uint32_t rng = 0;                  // xorshift32 state for lower-level move variety
-  // Online two-Sticky room state (rooms.stickyos.org).
+  // Remote two-Sticky MQTT room state (user-configured mqtt.host).
   bool online = false;
-  uint8_t roomUi = 0;                // 0 board, 1 lobby, 2 invite QR, 3 join code
+  uint8_t roomUi = 0;                // 0 board, 1 lobby, 2 room code
   chessroom::RoomGame roomGame;
   char roomErr[64] = "";
-  char joinCode[12] = "", joinSecret[48] = "";
-  uint32_t joinPollAt = 0;
   uint8_t mask[7][chessart::kPieceSize * chessart::kPieceSize / 8];  // each piece's silhouette, a pixel wider
   uint8_t fill[chessart::kPieceSize * chessart::kPieceSize];        // scratch for making them
 };
@@ -470,39 +468,33 @@ static void chessRoomBar(int x, int y, int w) {
   textCentre(x + w / 2, y + 66, &FreeSans9pt7b, fitted(&FreeSans9pt7b, rid, w).c_str());
 }
 
-// Full-screen overlay for Online Room setup (lobby, invite QR, or 6-digit join code).
+// Full-screen overlay for Remote MQTT Room setup (lobby or room code).
 static void drawChessRoomOverlay() {
   int top = chessTop();
   canvas->fillRect(0, top, W, H - top, PAPER);
   gButton(16, top + 12, 110, 48, T(S_G_BACK), false, CH_ROOM_CLOSE);
   textCentre(W / 2, top + 44, &FreeSansBold18pt7b, T(S_CHESS_ONLINE));
 
+  String broker = chessRoomBrokerHost();
   if (chessS->roomUi == 1) {  // Lobby: create or join
-    int bw = min(360, W - 48), bx = (W - bw) / 2, by = top + (TALL ? 140 : 96);
+    int bw = min(360, W - 48), bx = (W - bw) / 2, by = top + (TALL ? 160 : 104);
     gButton(bx, by, bw, 58, T(S_CHESS_CREATE_ROOM), true, CH_ROOM_CREATE);
-    gButton(bx, by + 76, bw, 58, T(S_CHESS_JOIN_CODE), false, CH_ROOM_CODE);
-    gButton(bx, by + 152, bw, 58, T(S_CHESS_JOIN_TYPE), false, CH_ROOM_TYPE);
-    if (chessRoomBusy()) textCentre(W / 2, by + 244, &FreeSans12pt7b, T(S_CHESS_SENDING));
-    else if (chessS->roomErr[0]) gCentred(W / 2, by + 244, &FreeSans12pt7b, chessS->roomErr, W - 48, 26, 2);
-  } else if (chessS->roomUi == 2) {  // Invite QR + room id + password
-    String url = chessRoomInviteUrl(), rid = chessRoomId(), pw = chessRoomPassword();
-    if (TALL) {
-      int qr = 260;
-      if (url.length()) drawQr((W - qr) / 2, top + 96, qr, url.c_str());
-      textCentre(W / 2, top + 404, &FreeSansBold18pt7b, rid.c_str());
-      if (pw.length()) textCentre(W / 2, top + 444, &FreeSans12pt7b, pw.c_str());
-    } else {
-      int qr = 260;
-      if (url.length()) drawQr(40, top + 96, qr, url.c_str());
-      int tx = 330, tw = W - tx - 24;
-      textCentre(tx + tw / 2, top + 180, &FreeSansBold18pt7b, fitted(&FreeSansBold18pt7b, rid, tw).c_str());
-      if (pw.length()) textCentre(tx + tw / 2, top + 228, &FreeSans12pt7b, fitted(&FreeSans12pt7b, pw, tw).c_str());
+    gButton(bx, by + 76, bw, 58, T(S_CHESS_JOIN_TYPE), false, CH_ROOM_TYPE);
+    if (broker.length()) {
+      String via = "MQTT: " + broker;
+      textCentre(W / 2, by + 166, &FreeSans9pt7b, fitted(&FreeSans9pt7b, via, W - 48).c_str());
     }
-  } else if (chessS->roomUi == 3) {  // 6-digit phone-assisted join code
+    if (chessRoomBusy()) textCentre(W / 2, by + 206, &FreeSans12pt7b, T(S_CHESS_SENDING));
+    else if (chessS->roomErr[0]) gCentred(W / 2, by + 206, &FreeSans12pt7b, chessS->roomErr, W - 48, 26, 2);
+  } else if (chessS->roomUi == 2) {  // Room code to share with the other Sticky
+    String rid = chessRoomId();
     int cy = top + (TALL ? 240 : 170);
-    textCentre(W / 2, cy, &FreeSansBold24pt7b, chessS->joinCode[0] ? chessS->joinCode : "...");
-    textCentre(W / 2, cy + 56, &FreeSans12pt7b, T(S_CHESS_WAIT_OPP));
-    if (chessS->roomErr[0]) gCentred(W / 2, cy + 96, &FreeSans12pt7b, chessS->roomErr, W - 48, 26, 2);
+    textCentre(W / 2, cy, &FreeSansBold24pt7b, rid.length() ? rid.c_str() : "...");
+    if (broker.length()) {
+      String via = "MQTT: " + broker;
+      textCentre(W / 2, cy + 54, &FreeSans12pt7b, fitted(&FreeSans12pt7b, via, W - 48).c_str());
+    }
+    textCentre(W / 2, cy + 92, &FreeSans9pt7b, T(S_CHESS_WAIT_OPP));
   }
 }
 
@@ -521,7 +513,7 @@ static void chessPanel(int x0, int y0, int s) {
     else chessLevels(16, sy + 80, W - 32);
     chessTally(W / 2, sy + 164, W - 32);
     if (chessS->online) gButton(16, sy + 178, W - 32, 42, T(gameProgress().chessSound ? S_CHESS_SOUND_ON : S_CHESS_SOUND_OFF), gameProgress().chessSound, CH_SOUND);
-    else gButton(16, sy + 178, W - 32, 42, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
+    else if (chessRoomAvailable()) gButton(16, sy + 178, W - 32, 42, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(bx, H - 76, W - 16 - bx);
   } else {
     int px = x0 + 8 * s + 16, pw = W - 12 - px;
@@ -532,7 +524,7 @@ static void chessPanel(int x0, int y0, int s) {
     chessTally(px + pw / 2, top + 166, pw);
     chessStatus(px + pw / 2, top + 200, pw, 3);
     if (chessS->online) gButton(px, H - 124, pw, 44, T(gameProgress().chessSound ? S_CHESS_SOUND_ON : S_CHESS_SOUND_OFF), gameProgress().chessSound, CH_SOUND);
-    else gButton(px, H - 124, pw, 44, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
+    else if (chessRoomAvailable()) gButton(px, H - 124, pw, 44, T(S_CHESS_ONLINE), false, CH_ROOM_MENU);
     chessUndoResign(px, H - 68, pw);
   }
 }
@@ -673,12 +665,6 @@ static void actChess(int id) {
     chessRoomAsk(CR_CREATE);
     return render(false);
   }
-  if (id == CH_ROOM_CODE) {
-    chessS->roomErr[0] = 0;
-    chessS->joinCode[0] = chessS->joinSecret[0] = 0;
-    chessRoomAsk(CR_CODE);
-    return render(false);
-  }
   if (id == CH_ROOM_TYPE) {
     chessS->roomErr[0] = 0;
     gStartTyping(GAME_CHESS);
@@ -687,7 +673,6 @@ static void actChess(int id) {
   if (id == CH_ROOM_INVITE) {
     chessS->panel = false;
     chessS->roomUi = 2;
-    if (!chessRoomInviteUrl().length()) chessRoomAsk(CR_INVITE);
     gs->gFocusId = -1;
     return render(false);
   }
@@ -765,7 +750,7 @@ static void chessForget() {
 
 static void chessOpen() {
   chessEnsure();
-  if (!demoMode && chessRoomInRoom()) {
+  if (!demoMode && chessRoomAvailable() && chessRoomInRoom()) {
     if (!chessS->online || !chessS->made) {
       chessS->online = true;
       chessS->roomGame.reset(chessRoomAmCreator());
@@ -836,67 +821,55 @@ bool chessRoomWaiting() {
 
 void chessJoinTyped(const String &typed) {
   chessEnsure();
-  int sp = typed.indexOf(' ');
-  if (sp <= 0) {
-    snprintf(chessS->roomErr, sizeof(chessS->roomErr), "%s", T(S_CHESS_ROOM_TYPE_HINT));
+  String code = typed;
+  code.trim();
+  if (code.length() < 4) {
+    snprintf(chessS->roomErr, sizeof(chessS->roomErr), "Enter room code (e.g. K7M2P9)");
     chessS->roomUi = 1;
     return render(false);
   }
-  String r = typed.substring(0, sp), pw = typed.substring(sp + 1);
-  r.trim();
-  pw.trim();
   chessS->roomErr[0] = 0;
   chessS->roomUi = 1;
-  chessRoomAsk(CR_JOIN, r, pw);
+  chessRoomAsk(CR_JOIN, code);
   render(false);
 }
 
 void chessRoomTick() {
   if (!chessS) return;
-  if (chessS->roomUi == 3 && chessS->joinCode[0] && !chessRoomBusy() && (int32_t)(millis() - chessS->joinPollAt) >= 0) {
-    chessS->joinPollAt = millis() + 3000u;
-    chessRoomAsk(CR_WAIT, chessS->joinCode, chessS->joinSecret);
-  }
   ChessRoomResult res;
   if (!chessRoomFinish(res)) return;
 
   bool needRender = false, fullRefresh = false;
   if (res.error.length()) {
     snprintf(chessS->roomErr, sizeof(chessS->roomErr), "%s", res.error.c_str());
-    if (res.status == 401 && (res.job == CR_POLL || res.job == CR_SEND)) {
-      chessS->online = false;
-      chessS->roomUi = 0;
-      chessNew();
-      fullRefresh = true;
-    }
     needRender = true;
   } else if (res.job == CR_CREATE) {
     chessS->online = true;
     chessS->roomGame.reset(true);
     chessNew();
-    chessS->roomUi = 2;  // show invite QR
+    chessS->roomUi = 2;  // show 6-char room code
     needRender = fullRefresh = true;
-  } else if (res.job == CR_JOIN || res.job == CR_ACCEPT) {
+  } else if (res.job == CR_JOIN) {
     chessS->online = true;
     chessS->roomGame.reset(false);
     chessNew();
     chessS->roomUi = 0;
-    needRender = fullRefresh = true;
-  } else if (res.job == CR_CODE) {
-    snprintf(chessS->joinCode, sizeof(chessS->joinCode), "%s", res.text.c_str());
-    snprintf(chessS->joinSecret, sizeof(chessS->joinSecret), "%s", res.more.c_str());
-    chessS->roomUi = 3;
-    chessS->joinPollAt = millis() + 3000u;
-    needRender = true;
-  } else if (res.job == CR_WAIT) {
-    if (res.status == 200 && res.room.length()) {
-      chessRoomAsk(CR_ACCEPT, chessS->joinCode, chessS->joinSecret);
-    } else {
-      chessS->joinPollAt = millis() + 3000u;
+    bool replaying = true;
+    for (const ChessRoomItem &item : res.items) {
+      chess::Move mv{};
+      chessroom::ApplyResult ar =
+          chessS->roomGame.applyItem(item.text.c_str(), item.mine, chessS->pos, chessS->rootScratch, &mv, chessOver());
+      if (ar == chessroom::APPLY_NEW_GAME) {
+        chessNew();
+      } else if (ar == chessroom::APPLY_MOVE) {
+        chessApply(mv);
+        if (chessOver()) chessFinish(replaying);
+      } else if (ar == chessroom::APPLY_RESIGN) {
+        chessS->end = boards::END_RESIGNED;
+        chessFinish(replaying);
+      }
     }
-  } else if (res.job == CR_INVITE) {
-    chessS->roomUi = 2;
-    needRender = true;
+    needRender = fullRefresh = true;
   } else if ((res.job == CR_POLL || res.job == CR_SEND) && chessS->online) {
     if (res.resetReplay) {
       chessS->roomGame.reset(chessRoomAmCreator());

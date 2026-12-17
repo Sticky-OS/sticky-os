@@ -1,529 +1,592 @@
+// Remote two-Sticky chess transport over the user's own MQTT broker.
+// Zero cloud servers: uses retained messages on `sticky/chess/<CODE>/m/<seq>-<senderId>`
+// over the broker configured in Settings (mqtt.host / mqtt.port / mqtt.tls / mqtt.ca).
 #include "chess_room.h"
+#include "config.h"
+#include "net.h"
 
-#include <HTTPClient.h>
 #include <Preferences.h>
+#include <PubSubClient.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
-
-#include "json.h"
-#include "net.h"
-#include "settings.h"
-
-#ifndef CHESS_ROOM_URL
-#define CHESS_ROOM_URL "https://rooms.stickyos.org"
-#endif
+#include <algorithm>
+#include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <vector>
 
 static const char *CR_NVS = "chess_room";
-static const uint32_t CR_POLL_WAIT_MS = 3000;   // waiting for opponent's move on screen
-static const uint32_t CR_POLL_TURN_MS = 12000;  // our turn on screen (still catch resign/rematch)
+static const char *CR_TOPIC_PREFIX = "sticky/chess/";
+static const uint32_t CR_POLL_WAIT_MS = 3500;   // waiting for opponent's move on screen
+static const uint32_t CR_POLL_TURN_MS = 12000;  // our turn on screen (catch resign/rematch)
 static const uint32_t CR_POLL_MAX_MS = 60000;
-static const uint32_t CR_RETRY_MIN_MS = 2000;
-static const uint32_t CR_RETRY_MAX_MS = 15000;
-
-static String crBoard;
-static String crRoom, crToken, crPw, crInvite;
-static bool crCreator = true;
-static uint32_t crLastSeen = 0, crEpoch = 0, crCountedGame = 0;
-
-// Durable one-slot outbox for outbound chess events (moves, resigns, new games).
-// Kept separate from CR_POLL so an in-flight poll can never drop a player action,
-// and persisted to NVS so transient network errors or reboots retry with the same cid.
-static String crOutboxText, crOutboxCid;
-static uint32_t crOutboxRetryAt = 0, crOutboxGap = CR_RETRY_MIN_MS;
-static volatile bool crLeavePending = false;
+static const uint16_t CR_MQTT_BUF = 512;
 
 static SemaphoreHandle_t crLock = nullptr;
-static struct {
-  ChessRoomJob job = CR_NONE;
-  String a, b;
-} crAsked;
-static volatile bool crAskedSet = false;
-static volatile uint8_t crRunning = CR_NONE;
-static volatile bool crResultSet = false;
+
+// Persisted state (NVS "chess_room").
+static String crBoardId;
+static String crRoom;
+static bool crAmCreator = false;
+static uint32_t crLastSeen = 0;
+static uint32_t crCountedGame = 0;
+
+// Cross-task mailbox (protected by crLock).
+static ChessRoomJob crPendingJob = CR_NONE;
+static String crPendingA, crPendingB;
+static bool crPendingLeave = false;
+static bool crHasOutbox = false;
+static String crOutboxText, crOutboxCid;
+static uint32_t crOutboxRetryAt = 0;
+static uint8_t crOutboxFails = 0;
+
+static ChessRoomJob crRunningJob = CR_NONE;
+static bool crResultReady = false;
 static ChessRoomResult crResult;
-static volatile bool crPollNow = false;
-static uint32_t crPollAt = 0, crPollGap = CR_POLL_WAIT_MS;
+static uint32_t crNextPollAt = 0;
+static uint32_t crPollGap = CR_POLL_WAIT_MS;
+static bool crNeedResetReplay = false;
 
-struct CrGuard {
-  CrGuard() {
-    if (crLock) xSemaphoreTake(crLock, portMAX_DELAY);
-  }
-  ~CrGuard() {
-    if (crLock) xSemaphoreGive(crLock);
-  }
-};
-
-static String baseUrl() {
-  String u = CHESS_ROOM_URL;
-  while (u.endsWith("/")) u.remove(u.length() - 1);
-  return u;
+static void crEnsureLock() {
+  if (!crLock) crLock = xSemaphoreCreateMutex();
 }
 
-static bool urlAllowed(const String &u) {
-  if (u.startsWith("https://")) return true;
-#ifdef STICKY_CHAT_ALLOW_HTTP
-  if (u.startsWith("http://")) return true;
-#endif
-  return false;
-}
-
-static void saveNvs() {
+static void crSaveNvs() {
   Preferences p;
   if (!p.begin(CR_NVS, false)) return;
   p.putString("room", crRoom);
-  p.putString("token", crToken);
-  p.putString("pw", crPw);
-  p.putString("inv", crInvite);
-  p.putBool("creator", crCreator);
-  p.putUInt("cg", crCountedGame);
-  p.putString("ob_txt", crOutboxText);
-  p.putString("ob_cid", crOutboxCid);
+  p.putBool("creator", crAmCreator);
+  p.putUInt("last", crLastSeen);
+  p.putUInt("counted", crCountedGame);
   p.end();
 }
 
-static void clearNvs() {
+static void crClearNvs() {
   Preferences p;
   if (!p.begin(CR_NVS, false)) return;
   p.clear();
   p.end();
 }
 
-void chessRoomBegin(const String &boardId) {
-  if (!crLock) crLock = xSemaphoreCreateMutex();
-  crBoard = "";
-  for (size_t i = 0; i < boardId.length() && crBoard.length() < 16; ++i) {
-    char c = boardId[i];
-    if (isxdigit((unsigned char)c)) crBoard += (char)tolower(c);
-  }
-  if (crBoard.length() < 4) crBoard = "0000";
-
+static void crLoadNvs() {
   Preferences p;
-  if (p.begin(CR_NVS, true)) {
-    CrGuard g;
-    crRoom = p.getString("room", "");
-    crToken = p.getString("token", "");
-    crPw = p.getString("pw", "");
-    crInvite = p.getString("inv", "");
-    crCreator = p.getBool("creator", true);
-    crCountedGame = p.getUInt("cg", 0);
-    crOutboxText = p.getString("ob_txt", "");
-    crOutboxCid = p.getString("ob_cid", "");
-    crOutboxRetryAt = 0;
-    crOutboxGap = CR_RETRY_MIN_MS;
-    crLeavePending = false;
-    crLastSeen = 0;  // replay full game from item 0 on boot so position stays exact
-    crEpoch = 0;
-    p.end();
-  }
+  if (!p.begin(CR_NVS, true)) return;
+  crRoom = p.getString("room", "");
+  crAmCreator = p.getBool("creator", false);
+  crLastSeen = p.getUInt("last", 0);
+  crCountedGame = p.getUInt("counted", 0);
+  p.end();
 }
+
+static String crNormalizeCode(const String &raw) {
+  String out;
+  for (size_t i = 0; i < raw.length() && out.length() < 12; i++) {
+    char c = raw[i];
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')) out += c;
+  }
+  return out;
+}
+
+static String crGenerateCode() {
+  static const char ALPH[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";  // unambiguous (no 0/O/1/I)
+  String code;
+  code.reserve(6);
+  for (int i = 0; i < 6; i++) code += ALPH[esp_random() % (sizeof(ALPH) - 1)];
+  return code;
+}
+
+void chessRoomBegin(const String &boardId) {
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  crBoardId = boardId;
+  crBoardId.replace("/", "");
+  crBoardId.replace("#", "");
+  crBoardId.replace("+", "");
+  crBoardId.replace("-", "");
+  if (!crBoardId.length()) crBoardId = "sticky";
+  crLoadNvs();
+  crNextPollAt = millis() + 500;
+  crPollGap = CR_POLL_WAIT_MS;
+  xSemaphoreGive(crLock);
+}
+
+bool chessRoomAvailable() { return appBrokerConfigured(); }
 
 bool chessRoomInRoom() {
-  CrGuard g;
-  return crRoom.length() > 0 && crToken.length() > 0;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  bool ok = crRoom.length() > 0;
+  xSemaphoreGive(crLock);
+  return ok;
 }
+
 bool chessRoomAmCreator() {
-  CrGuard g;
-  return crCreator;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  bool v = crAmCreator;
+  xSemaphoreGive(crLock);
+  return v;
 }
+
 String chessRoomId() {
-  CrGuard g;
-  return crRoom;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  String v = crRoom;
+  xSemaphoreGive(crLock);
+  return v;
 }
-String chessRoomPassword() {
-  CrGuard g;
-  return crPw;
+
+String chessRoomBrokerHost() { return cfg::str("mqtt.host"); }
+
+bool chessRoomBusy() {
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  bool v = crPendingJob != CR_NONE || crRunningJob != CR_NONE;
+  xSemaphoreGive(crLock);
+  return v;
 }
-String chessRoomInviteUrl() {
-  CrGuard g;
-  return crInvite;
-}
-bool chessRoomBusy() { return crAskedSet || crRunning != CR_NONE; }
+
 bool chessRoomSending() {
-  CrGuard g;
-  return crOutboxText.length() > 0 || crRunning == CR_SEND || crLeavePending;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  bool v = crHasOutbox || crRunningJob == CR_SEND;
+  xSemaphoreGive(crLock);
+  return v;
 }
-ChessRoomJob chessRoomDoing() { return (ChessRoomJob)(crRunning ? crRunning : (crAskedSet ? crAsked.job : CR_NONE)); }
+
+ChessRoomJob chessRoomDoing() {
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  ChessRoomJob j = crRunningJob != CR_NONE ? crRunningJob : crPendingJob;
+  xSemaphoreGive(crLock);
+  return j;
+}
+
 uint32_t chessRoomCountedGame() {
-  CrGuard g;
-  return crCountedGame;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  uint32_t v = crCountedGame;
+  xSemaphoreGive(crLock);
+  return v;
 }
+
 void chessRoomMarkCounted(uint32_t gameId) {
-  CrGuard g;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
   if (gameId > crCountedGame) {
     crCountedGame = gameId;
-    saveNvs();
+    crSaveNvs();
   }
+  xSemaphoreGive(crLock);
 }
 
 bool chessRoomAsk(ChessRoomJob job, const String &a, const String &b) {
-  CrGuard g;
-  if (crAskedSet || crRunning != CR_NONE) return false;
-  crAsked.job = job;
-  crAsked.a = a;
-  crAsked.b = b;
-  crAskedSet = true;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  if (crPendingJob != CR_NONE || crRunningJob != CR_NONE) {
+    xSemaphoreGive(crLock);
+    return false;
+  }
+  crPendingJob = job;
+  crPendingA = a;
+  crPendingB = b;
+  xSemaphoreGive(crLock);
   return true;
 }
 
 void chessRoomSend(const String &text, const String &cid) {
-  CrGuard g;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
   crOutboxText = text;
   crOutboxCid = cid;
+  crHasOutbox = true;
   crOutboxRetryAt = 0;
-  crOutboxGap = CR_RETRY_MIN_MS;
-  saveNvs();
+  crOutboxFails = 0;
+  xSemaphoreGive(crLock);
 }
 
 void chessRoomLeave() {
-  CrGuard g;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  crPendingLeave = true;
+  crHasOutbox = false;
   crOutboxText = crOutboxCid = "";
-  crLeavePending = true;
-  saveNvs();
+  xSemaphoreGive(crLock);
 }
 
 void chessRoomResetReplay() {
-  CrGuard g;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
   crLastSeen = 0;
-  crPollNow = true;
+  crNeedResetReplay = true;
+  crNextPollAt = 0;
+  xSemaphoreGive(crLock);
 }
 
-void chessRoomPollSoon() { crPollNow = true; }
+void chessRoomPollSoon() {
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  crNextPollAt = 0;
+  crPollGap = CR_POLL_WAIT_MS;
+  xSemaphoreGive(crLock);
+}
 
 void chessRoomForget() {
-  CrGuard g;
-  crRoom = crToken = crPw = crInvite = "";
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  crRoom = "";
+  crAmCreator = false;
+  crLastSeen = 0;
+  crCountedGame = 0;
+  crHasOutbox = false;
   crOutboxText = crOutboxCid = "";
-  crCreator = true;
-  crLastSeen = crEpoch = crCountedGame = 0;
-  crLeavePending = false;
-  clearNvs();
+  crPendingLeave = false;
+  crPendingJob = CR_NONE;
+  crClearNvs();
+  xSemaphoreGive(crLock);
 }
 
 bool chessRoomFinish(ChessRoomResult &out) {
-  if (!crResultSet) return false;
-  CrGuard g;
-  if (!crResultSet) return false;
+  crEnsureLock();
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  if (!crResultReady) {
+    xSemaphoreGive(crLock);
+    return false;
+  }
   out = std::move(crResult);
   crResult = ChessRoomResult{};
-  crResultSet = false;
+  crResultReady = false;
+  xSemaphoreGive(crLock);
   return true;
 }
 
-// One short-lived HTTPS (or dev HTTP) request to the rooms service.
-static int httpCall(const char *method, const String &path, const String &bearer, const String &body, String &resp) {
-  String url = baseUrl() + path;
-  if (!urlAllowed(url)) return -2;
+// ---------------------------------------------------------------- MQTT transport (netTask only)
 
-  HTTPClient http;
-  http.setReuse(false);
-  http.setConnectTimeout(8000);
-  http.setTimeout(10000);
-
-  WiFiClient plain;
+struct CrBroker {
   WiFiClientSecure tls;
-  bool began = false;
-  if (url.startsWith("https://")) {
-    netTrust(tls, false);
-    began = http.begin(tls, url);
-  } else {
-    began = http.begin(plain, url);
+  WiFiClient plain;
+  PubSubClient mqtt;
+  String host;
+  String why;
+  NetTls *use = nullptr;
+  ~CrBroker() { delete use; }
+  bool open(const String &clientId) {
+    host = cfg::str("mqtt.host");
+    String user = cfg::str("mqtt.user"), pass = cfg::str("mqtt.password");
+    uint16_t port = cfg::num("mqtt.port");
+    if (!host.length()) return why = "MQTT broker not configured", false;
+    Client *c = &plain;
+    if (cfg::flag("mqtt.tls")) {
+      netTrust(tls, true);
+      use = new NetTls;
+      c = &tls;
+    }
+    mqtt.setClient(*c);
+    mqtt.setServer(host.c_str(), port);
+    if (!mqtt.setBufferSize(CR_MQTT_BUF)) return why = "no memory", false;
+    mqtt.setSocketTimeout(5);
+    bool tcp = c == &tls ? tls.connect(host.c_str(), port, 4000) : plain.connect(host.c_str(), port, 4000);
+    if (!tcp) {
+      why = "MQTT broker unreachable";
+      return false;
+    }
+    if (mqtt.connect(clientId.c_str(), user.length() ? user.c_str() : nullptr, user.length() ? pass.c_str() : nullptr))
+      return true;
+    why = "MQTT connect failed (" + String(mqtt.state()) + ")";
+    return false;
   }
-  if (!began) return -1;
+};
 
-  if (bearer.length()) http.addHeader("Authorization", "Bearer " + bearer);
-  if (body.length()) http.addHeader("Content-Type", "application/json");
+struct CrCollected {
+  uint32_t seq;
+  String sender;
+  String text;
+};
 
-  int code = -1;
-  if (strcmp(method, "GET") == 0) code = http.GET();
-  else if (strcmp(method, "POST") == 0) code = http.POST(body);
-  else if (strcmp(method, "DELETE") == 0) code = http.sendRequest("DELETE");
+static std::vector<CrCollected> *crCollectVec = nullptr;
+static String crCollectPrefix;
 
-  if (code > 0) resp = http.getString();
-  http.end();
-  return code;
+static void crOnMqtt(char *topic, uint8_t *payload, unsigned int length) {
+  if (!crCollectVec || !length) return;
+  String t(topic);
+  if (!t.startsWith(crCollectPrefix)) return;
+  String suffix = t.substring(crCollectPrefix.length());
+  int dash = suffix.indexOf('-');
+  if (dash <= 0) return;
+  uint32_t seq = (uint32_t)strtoul(suffix.substring(0, dash).c_str(), nullptr, 10);
+  if (seq == 0) return;
+  String sender = suffix.substring(dash + 1);
+  String body;
+  body.reserve(length + 1);
+  for (unsigned int i = 0; i < length; i++) body += (char)payload[i];
+  crCollectVec->push_back({seq, sender, body});
 }
 
-// Parses `"items":[{...}, ...]` from a rooms service response.
-// Respects JSON string literals so a `]` or `}` inside a name/text never truncates parsing.
-static void parseItems(const String &body, std::vector<ChessRoomItem> &out, uint32_t &maxN) {
-  int pos = body.indexOf("\"items\"");
-  if (pos < 0) return;
-  pos = body.indexOf('[', pos);
-  if (pos < 0) return;
-  ++pos;
-  const int len = body.length();
-
-  while (pos < len) {
-    while (pos < len && (body[pos] == ' ' || body[pos] == '\t' || body[pos] == '\r' || body[pos] == '\n' || body[pos] == ','))
-      ++pos;
-    if (pos >= len || body[pos] == ']') break;
-    if (body[pos] != '{') break;
-    int obj = pos;
-    int close = obj + 1;
-    int depth = 1;
-    bool inStr = false, esc = false;
-    while (close < len && depth > 0) {
-      char c = body[close];
-      if (esc) esc = false;
-      else if (c == '\\' && inStr) esc = true;
-      else if (c == '"') inStr = !inStr;
-      else if (!inStr) {
-        if (c == '{') ++depth;
-        else if (c == '}') --depth;
-      }
-      if (depth > 0) ++close;
-    }
-    if (depth != 0) break;
-    String slice = body.substring(obj, close + 1);
-    ChessRoomItem item;
-    item.n = (uint32_t)jsonInt(slice, "n");
-    item.mine = jsonTrue(slice, "mine");
-    item.name = jsonString(slice, "name");
-    item.text = jsonString(slice, "text");
-    if (item.n > 0) {
-      if (item.n > maxN) maxN = item.n;
-      out.push_back(std::move(item));
-    }
-    pos = close + 1;
+static bool crMqttPoll(const String &room, const String &myId, uint32_t afterSeq, std::vector<ChessRoomItem> &outItems,
+                       uint32_t &maxSeqOut, String &errOut) {
+  outItems.clear();
+  maxSeqOut = afterSeq;
+  CrBroker b;
+  b.mqtt.setCallback(crOnMqtt);
+  if (!b.open("sticky-ch-" + deviceId())) {
+    errOut = b.why;
+    return false;
   }
+  std::vector<CrCollected> raw;
+  crCollectVec = &raw;
+  crCollectPrefix = String(CR_TOPIC_PREFIX) + room + "/m/";
+  String subTopic = crCollectPrefix + "+";
+  if (!b.mqtt.subscribe(subTopic.c_str())) {
+    crCollectVec = nullptr;
+    b.mqtt.disconnect();
+    errOut = "MQTT subscribe failed";
+    return false;
+  }
+  // Retained messages arrive right after SUBACK; stop early once quiet after receiving or at 700 ms.
+  uint32_t start = millis(), lastRx = start;
+  size_t prevN = 0;
+  while (millis() - start < 700) {
+    b.mqtt.loop();
+    if (raw.size() != prevN) {
+      prevN = raw.size();
+      lastRx = millis();
+    } else if (prevN > 0 && millis() - lastRx > 150) {
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  crCollectVec = nullptr;
+  b.mqtt.disconnect();
+
+  std::sort(raw.begin(), raw.end(), [](const CrCollected &a, const CrCollected &b) {
+    if (a.seq != b.seq) return a.seq < b.seq;
+    return a.sender < b.sender;
+  });
+
+  for (const auto &c : raw) {
+    if (c.seq > maxSeqOut) maxSeqOut = c.seq;
+    if (c.seq <= afterSeq) continue;
+    ChessRoomItem it;
+    it.n = c.seq;
+    it.mine = (c.sender == myId);
+    it.name = c.sender;
+    it.text = c.text;
+    outItems.push_back(std::move(it));
+  }
+  return true;
 }
 
-static String boardName() { return "Sticky-" + crBoard.substring(crBoard.length() > 4 ? crBoard.length() - 4 : 0); }
+static bool crMqttPublish(const String &room, const String &myId, uint32_t seq, const String &text, String &errOut) {
+  CrBroker b;
+  if (!b.open("sticky-ch-" + deviceId())) {
+    errOut = b.why;
+    return false;
+  }
+  String topic = String(CR_TOPIC_PREFIX) + room + "/m/" + String(seq) + "-" + myId;
+  bool ok = b.mqtt.publish(topic.c_str(), (const uint8_t *)text.c_str(), text.length(), true);
+  b.mqtt.loop();
+  vTaskDelay(pdMS_TO_TICKS(30));
+  b.mqtt.disconnect();
+  if (!ok) errOut = "MQTT publish failed";
+  return ok;
+}
+
+static void crDeliver(ChessRoomResult &&r) {
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  crResult = std::move(r);
+  crResultReady = true;
+  crRunningJob = CR_NONE;
+  xSemaphoreGive(crLock);
+}
 
 void chessRoomService(bool onScreen, bool waitingForOpponent) {
-  if (!crLock || !netUp()) return;
+  crEnsureLock();
+  if (!appBrokerConfigured()) return;
 
   ChessRoomJob job = CR_NONE;
-  String a, b, room, tok;
-  uint32_t lastSeen = 0, epoch = 0;
+  String a, b, room, boardId;
+  uint32_t lastSeen = 0;
+  bool resetReplay = false;
 
-  {
-    CrGuard g;
-    if (crResultSet) return;  // wait until loop collects the previous result
-    uint32_t now = millis();
-    if (crLeavePending) {
-      crLeavePending = false;
-      job = CR_LEAVE;
-    } else if (crAskedSet) {
-      job = crAsked.job;
-      a = crAsked.a;
-      b = crAsked.b;
-      crAskedSet = false;
-    } else if (crOutboxText.length() && crRoom.length() && crToken.length() &&
-               (crOutboxRetryAt == 0 || (int32_t)(now - crOutboxRetryAt) >= 0)) {
-      job = CR_SEND;
-      a = crOutboxText;
-      b = crOutboxCid;
-    } else if (onScreen && crRoom.length() && crToken.length()) {
-      if (crPollNow || (int32_t)(now - crPollAt) >= 0) {
-        crPollNow = false;
-        job = CR_POLL;
-      }
-    }
-    if (job == CR_NONE) return;
-    room = crRoom;
-    tok = crToken;
-    lastSeen = crLastSeen;
-    epoch = crEpoch;
-    crRunning = job;
+  xSemaphoreTake(crLock, portMAX_DELAY);
+  room = crRoom;
+  boardId = crBoardId;
+  lastSeen = crLastSeen;
+
+  if (crPendingLeave) {
+    crPendingLeave = false;
+    job = CR_LEAVE;
+    crRunningJob = CR_LEAVE;
+  } else if (crPendingJob != CR_NONE) {
+    job = crPendingJob;
+    a = crPendingA;
+    b = crPendingB;
+    crPendingJob = CR_NONE;
+    crPendingA = crPendingB = "";
+    crRunningJob = job;
+  } else if (crHasOutbox && room.length() && netUp() && (int32_t)(millis() - crOutboxRetryAt) >= 0) {
+    job = CR_SEND;
+    a = crOutboxText;
+    b = crOutboxCid;
+    crRunningJob = CR_SEND;
+  } else if (onScreen && room.length() && netUp() && !crResultReady && (int32_t)(millis() - crNextPollAt) >= 0) {
+    job = CR_POLL;
+    resetReplay = crNeedResetReplay;
+    crNeedResetReplay = false;
+    crRunningJob = CR_POLL;
   }
+  xSemaphoreGive(crLock);
+
+  if (job == CR_NONE) return;
 
   ChessRoomResult res;
   res.job = job;
-  String body;
 
-  if (job == CR_CREATE) {
-    String req = "{\"board\":\"" + jsonEscape(crBoard) + "\",\"name\":\"" + jsonEscape(boardName()) +
-                 "\",\"room_name\":\"Chess\",\"max_members\":2,\"keep_items\":1000}";
-    res.status = httpCall("POST", "/v1/rooms", "", req, body);
-    if (res.status == 201 || res.status == 200) {
-      String nr = jsonString(body, "room");
-      String nt = jsonString(body, "token");
-      String np = jsonString(body, "password");
-      if (nr.length() && nt.length()) {
-        String invBody;
-        int ic = httpCall("POST", "/v1/rooms/" + nr + "/invites", nt, "{}", invBody);
-        String invUrl = (ic == 201 || ic == 200) ? jsonString(invBody, "url") : "";
-        {
-          CrGuard g;
-          crRoom = nr;
-          crToken = nt;
-          crPw = np;
-          crInvite = invUrl;
-          crCreator = true;
-          crLastSeen = 0;
-          crEpoch = 0;
-          crCountedGame = 0;
-          crOutboxText = crOutboxCid = "";
-          saveNvs();
-        }
-        res.room = nr;
-        res.text = invUrl;
-        res.resetReplay = true;
-      } else {
-        res.error = "Bad server reply";
-      }
-    } else {
-      res.error = jsonString(body, "error");
-      if (!res.error.length()) res.error = "Could not create room";
-    }
-  } else if (job == CR_JOIN) {
-    String r = a;
-    r.trim();
-    r.toLowerCase();
-    String pw = b;
-    pw.trim();
-    pw.toLowerCase();
-    String req = "{\"board\":\"" + jsonEscape(crBoard) + "\",\"name\":\"" + jsonEscape(boardName()) +
-                 "\",\"password\":\"" + jsonEscape(pw) + "\"}";
-    res.status = httpCall("POST", "/v1/rooms/" + r + "/join", "", req, body);
-    if (res.status == 200) {
-      String nt = jsonString(body, "token");
-      if (nt.length()) {
-        {
-          CrGuard g;
-          crRoom = r;
-          crToken = nt;
-          crPw = "";
-          crInvite = "";
-          crCreator = false;
-          crLastSeen = 0;
-          crEpoch = 0;
-          crCountedGame = 0;
-          crOutboxText = crOutboxCid = "";
-          saveNvs();
-        }
-        res.room = r;
-        res.resetReplay = true;
-        crPollNow = true;
-      } else {
-        res.error = "Bad server reply";
-      }
-    } else {
-      res.error = jsonString(body, "error");
-      if (!res.error.length()) res.error = "Could not join room";
-    }
-  } else if (job == CR_CODE) {
-    String req = "{\"board\":\"" + jsonEscape(crBoard) + "\",\"name\":\"" + jsonEscape(boardName()) + "\"}";
-    res.status = httpCall("POST", "/v1/joincodes", "", req, body);
-    if (res.status == 201 || res.status == 200) {
-      res.text = jsonString(body, "code");
-      res.more = jsonString(body, "poll_secret");
-      if (!res.text.length() || !res.more.length()) res.error = "Bad server reply";
-    } else {
-      res.error = "Could not get join code";
-    }
-  } else if (job == CR_WAIT) {
-    res.status = httpCall("GET", "/v1/joincodes/" + a, b, "", body);
-    if (res.status == 200) {
-      res.room = jsonString(body, "room");
-      res.more = jsonString(body, "inviter");
-    } else if (res.status != 202) {
-      res.error = "Join code expired";
-    }
-  } else if (job == CR_ACCEPT) {
-    res.status = httpCall("POST", "/v1/joincodes/" + a + "/accept", b, "{}", body);
-    if (res.status == 200) {
-      String nr = jsonString(body, "room");
-      String nt = jsonString(body, "token");
-      if (nr.length() && nt.length()) {
-        {
-          CrGuard g;
-          crRoom = nr;
-          crToken = nt;
-          crPw = "";
-          crInvite = "";
-          crCreator = false;
-          crLastSeen = 0;
-          crEpoch = 0;
-          crCountedGame = 0;
-          crOutboxText = crOutboxCid = "";
-          saveNvs();
-        }
-        res.room = nr;
-        res.resetReplay = true;
-        crPollNow = true;
-      } else {
-        res.error = "Bad server reply";
-      }
-    } else {
-      res.error = "Could not accept invite";
-    }
-  } else if (job == CR_INVITE && room.length() && tok.length()) {
-    res.status = httpCall("POST", "/v1/rooms/" + room + "/invites", tok, "{}", body);
-    if (res.status == 201 || res.status == 200) {
-      res.text = jsonString(body, "url");
-      CrGuard g;
-      crInvite = res.text;
-      saveNvs();
-    } else {
-      res.error = "Could not create invite";
-    }
-  } else if ((job == CR_POLL || job == CR_SEND) && room.length() && tok.length()) {
-    String path = "/v1/rooms/" + room + "/items?after=" + String(lastSeen);
-    if (job == CR_SEND) {
-      String req = "{\"cid\":\"" + jsonEscape(b) + "\",\"kind\":\"text\",\"text\":\"" + jsonEscape(a) + "\"}";
-      res.status = httpCall("POST", path, tok, req, body);
-    } else {
-      res.status = httpCall("GET", path, tok, "", body);
-    }
-    if (res.status == 200 || res.status == 201) {
-      if (job == CR_SEND) {
-        CrGuard g;
-        if (crOutboxCid == b) {
-          crOutboxText = crOutboxCid = "";
-          crOutboxRetryAt = 0;
-          crOutboxGap = CR_RETRY_MIN_MS;
-          saveNvs();
-        }
-      }
-      uint32_t newEpoch = (uint32_t)jsonInt(body, "epoch");
-      if (epoch != 0 && newEpoch != 0 && newEpoch != epoch) {
-        // Room epoch changed: discard this partial page and refetch from 0.
-        res.resetReplay = true;
-        CrGuard g;
-        crLastSeen = 0;
-        crEpoch = newEpoch;
-        crPollNow = true;
-      } else {
-        uint32_t maxN = lastSeen;
-        parseItems(body, res.items, maxN);
-        bool more = jsonTrue(body, "more");
-        {
-          CrGuard g;
-          crLastSeen = maxN;
-          if (newEpoch) crEpoch = newEpoch;
-        }
-        crPollGap = waitingForOpponent ? CR_POLL_WAIT_MS : CR_POLL_TURN_MS;
-        crPollAt = millis() + (more ? 200u : crPollGap);
-      }
-    } else if (res.status == 401) {
-      res.error = "Room closed";
-      chessRoomForget();
-    } else {
-      if (job == CR_SEND) {
-        CrGuard g;
-        if (crOutboxCid == b) {
-          crOutboxRetryAt = millis() + crOutboxGap;
-          crOutboxGap = min<uint32_t>(crOutboxGap * 2u, CR_RETRY_MAX_MS);
-        }
-        res.error = "Send failed";
-      } else {
-        crPollGap = min<uint32_t>(crPollGap * 2u, CR_POLL_MAX_MS);
-        crPollAt = millis() + crPollGap;
-      }
-    }
-  } else if (job == CR_LEAVE) {
-    if (room.length() && tok.length()) {
-      res.status = httpCall("DELETE", "/v1/rooms/" + room + "/members/me", tok, "", body);
-    }
-    chessRoomForget();
+  if (job == CR_LEAVE) {
+    xSemaphoreTake(crLock, portMAX_DELAY);
+    crRoom = "";
+    crAmCreator = false;
+    crLastSeen = 0;
+    crCountedGame = 0;
+    crHasOutbox = false;
+    crOutboxText = crOutboxCid = "";
+    crClearNvs();
+    crRunningJob = CR_NONE;
+    xSemaphoreGive(crLock);
+    Serial.println("chess_room: left MQTT room");
+    return;
   }
 
-  {
-    CrGuard g;
-    crResult = std::move(res);
-    crResultSet = true;
-    crRunning = CR_NONE;
+  if (job == CR_CREATE) {
+    if (!netUp()) {
+      res.error = "No WiFi";
+      return crDeliver(std::move(res));
+    }
+    // Verify MQTT broker is reachable before creating the room so errors surface right away.
+    CrBroker probe;
+    if (!probe.open("sticky-ch-" + deviceId())) {
+      res.error = probe.why;
+      return crDeliver(std::move(res));
+    }
+    probe.mqtt.disconnect();
+
+    String code = crGenerateCode();
+    xSemaphoreTake(crLock, portMAX_DELAY);
+    crRoom = code;
+    crAmCreator = true;
+    crLastSeen = 0;
+    crCountedGame = 0;
+    crHasOutbox = false;
+    crNextPollAt = millis() + CR_POLL_WAIT_MS;
+    crPollGap = CR_POLL_WAIT_MS;
+    crSaveNvs();
+    xSemaphoreGive(crLock);
+
+    res.status = 200;
+    res.room = code;
+    Serial.printf("chess_room: created MQTT room %s on %s\n", code.c_str(), cfg::str("mqtt.host").c_str());
+    return crDeliver(std::move(res));
+  }
+
+  if (job == CR_JOIN) {
+    if (!netUp()) {
+      res.error = "No WiFi";
+      return crDeliver(std::move(res));
+    }
+    String code = crNormalizeCode(a);
+    if (code.length() < 4) {
+      res.error = "Enter a room code (e.g. K7M2P9)";
+      return crDeliver(std::move(res));
+    }
+    std::vector<ChessRoomItem> items;
+    uint32_t maxSeq = 0;
+    String err;
+    if (!crMqttPoll(code, boardId, 0, items, maxSeq, err)) {
+      res.error = err;
+      return crDeliver(std::move(res));
+    }
+    xSemaphoreTake(crLock, portMAX_DELAY);
+    crRoom = code;
+    crAmCreator = false;
+    crLastSeen = maxSeq;
+    crCountedGame = 0;
+    crHasOutbox = false;
+    crNeedResetReplay = false;
+    crNextPollAt = millis() + CR_POLL_WAIT_MS;
+    crPollGap = CR_POLL_WAIT_MS;
+    crSaveNvs();
+    xSemaphoreGive(crLock);
+
+    res.status = 200;
+    res.room = code;
+    res.items = std::move(items);
+    res.resetReplay = true;
+    Serial.printf("chess_room: joined MQTT room %s (%u existing items)\n", code.c_str(), (unsigned)res.items.size());
+    return crDeliver(std::move(res));
+  }
+
+  if (job == CR_SEND) {
+    uint32_t nextSeq = lastSeen + 1;
+    String err;
+    if (crMqttPublish(room, boardId, nextSeq, a, err)) {
+      xSemaphoreTake(crLock, portMAX_DELAY);
+      if (crOutboxCid == b) {
+        crHasOutbox = false;
+        crOutboxText = crOutboxCid = "";
+        crOutboxFails = 0;
+      }
+      if (nextSeq > crLastSeen) crLastSeen = nextSeq;
+      crSaveNvs();
+      crNextPollAt = millis() + CR_POLL_WAIT_MS;
+      crPollGap = CR_POLL_WAIT_MS;
+      xSemaphoreGive(crLock);
+      res.status = 200;
+      Serial.printf("chess_room: published seq %u to %s\n", (unsigned)nextSeq, room.c_str());
+      return crDeliver(std::move(res));
+    } else {
+      xSemaphoreTake(crLock, portMAX_DELAY);
+      crOutboxFails = min<uint8_t>(crOutboxFails + 1, 6);
+      uint32_t backoff = min<uint32_t>(30000u, 1500u << min<uint8_t>(crOutboxFails - 1, 4));
+      crOutboxRetryAt = millis() + backoff;
+      crRunningJob = CR_NONE;
+      xSemaphoreGive(crLock);
+      Serial.printf("chess_room: publish failed (%s), retry in %u ms\n", err.c_str(), (unsigned)backoff);
+      return;
+    }
+  }
+
+  if (job == CR_POLL) {
+    std::vector<ChessRoomItem> items;
+    uint32_t maxSeq = lastSeen;
+    String err;
+    if (crMqttPoll(room, boardId, lastSeen, items, maxSeq, err)) {
+      xSemaphoreTake(crLock, portMAX_DELAY);
+      if (maxSeq > crLastSeen) {
+        crLastSeen = maxSeq;
+        crSaveNvs();
+      }
+      uint32_t baseGap = waitingForOpponent ? CR_POLL_WAIT_MS : CR_POLL_TURN_MS;
+      crPollGap = baseGap;
+      crNextPollAt = millis() + crPollGap;
+      xSemaphoreGive(crLock);
+      res.status = 200;
+      res.items = std::move(items);
+      res.resetReplay = resetReplay;
+      if (!res.items.empty() || resetReplay) return crDeliver(std::move(res));
+      // Nothing new: silently finish without triggering a redraw
+      xSemaphoreTake(crLock, portMAX_DELAY);
+      crRunningJob = CR_NONE;
+      xSemaphoreGive(crLock);
+      return;
+    } else {
+      xSemaphoreTake(crLock, portMAX_DELAY);
+      crPollGap = min<uint32_t>(CR_POLL_MAX_MS, crPollGap * 2);
+      crNextPollAt = millis() + crPollGap;
+      crRunningJob = CR_NONE;
+      xSemaphoreGive(crLock);
+      Serial.printf("chess_room: poll failed (%s), next in %u ms\n", err.c_str(), (unsigned)crPollGap);
+      return;
+    }
   }
 }
