@@ -88,7 +88,7 @@ static sticky_api api_for(int w, int h) {
   W = w, H = h, TOP = 44;
   sticky_api a = {STICKY_API_VERSION, sizeof(sticky_api), (int16_t)w, (int16_t)h, (int16_t)TOP,
                   fill_rect, rect, round_rect, line, circle, text, text_width, ms, local_time, lg, redraw, alloc, fr,
-                  format, read_file, utc, language, triangle, thick_line, load, save, text_input, 0};
+                  format, read_file, utc, language, triangle, thick_line, load, save, text_input, 0, 0};
   return a;
 }
 

@@ -147,10 +147,11 @@ static const float PI = 3.14159265f;
 enum { BC_HOME, BC_AREAS, BC_AREA, BC_LINES, BC_LINE };
 enum : int {
   BCP_REFRESH = 1, BCP_ALL, BCP_TUR, BCP_RETUR, BCP_FAVONLY, BCP_LINES, BCP_AREAS, BCP_BACK, BCP_STAR, BCP_PREV, BCP_NEXT, BCP_SEARCH, BCP_CLEAR,
-  BCP_AREA = 100, BCP_AREA_STAR = 200, BCP_LINE = 300, BCP_LINE_STAR = 500
+  BCP_LINE_DIR, BCP_DAY0, BCP_DAY1, BCP_DAY2,
+  BCP_AREA = 100, BCP_AREA_STAR = 200, BCP_AREA_SWITCH = 250, BCP_LINE = 300, BCP_LINE_STAR = 500
 };
-static const int BC_CAP = 1024, BC_CAP_B = 256;
-static const int BC_PAGER_H = 46;
+static const int BC_CAP = 1024;
+static const int BC_PAGER_H = 44;
 
 struct Prefs {
   uint8_t area;
@@ -158,17 +159,43 @@ struct Prefs {
   uint8_t dir, favOnly;
 };
 static Prefs saved;
+static uint32_t savedAreas = 0;
 
-static uint8_t bcScreen;
+static uint8_t bcScreen, bcLineBack = BC_LINES;
 static uint8_t bcFavArea = 255;
+static uint32_t bcFavAreas = 0;
 static uint8_t bcFavLines[bc::FAV_BYTES];
 static uint8_t bcDir;
 static bool bcFavOnly;
 static int bcViewArea, bcViewLine;
+static uint8_t bcLineDir = 0, bcLineDay = 0;
+static bool bcLineAutoPage = true;
 static int bcPage, bcPages = 1;
-static bc::Dep *bcDeps, *bcDepsB;
-static int bcCap, bcCapB;
-static bc::Window bcWin, bcWinB;
+static bc::Dep *bcDeps;
+static int bcCap;
+static bc::Window bcWin;
+static char *bcLiveJson = nullptr;
+static const uint32_t BC_LIVE_CAP = 12288;  // MCP structuredContent responses are ~1.5-4 KB
+static uint32_t bcLiveAt = 0;
+static int bcLiveLine = -1;
+static bool bcLiveOk = false;
+static bc::McpLineInfo bcMcpLine;
+
+static void bcFetchLive(bool force) {
+  if (!A || A->version < 4 || !A->http_req || !bcLiveJson) return;
+  if (bcViewLine < 0 || bcViewLine >= bc::DB.nLines) return;
+  uint32_t now = A->millis();
+  if (!force && bcLiveLine == bcViewLine && bcLiveAt && (uint32_t)(now - bcLiveAt) < 30000u) return;
+  char req[160];
+  A->format(req, sizeof req,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"line_info\",\"arguments\":{\"line\":\"%s\"}}}",
+            bc::DB.lines[bcViewLine].label);
+  int st = 0;
+  int n = A->http_req("POST", "https://clujbus.live/mcp", req, bcLiveJson, BC_LIVE_CAP, &st);
+  bcLiveAt = A->millis();
+  bcLiveLine = bcViewLine;
+  bcLiveOk = (n > 0 && st == 200 && bc::parseMcpLineInfo(bcLiveJson, &bcMcpLine));
+}
 static char bcQuery[64], bcFolded[64];
 struct BcHit { int16_t x, y, w, h, id; };
 static BcHit bcHits[200];
@@ -182,9 +209,49 @@ static void bcSave() {
   const uint8_t *a = (const uint8_t *)&p, *b = (const uint8_t *)&saved;
   bool same = true;
   for (unsigned i = 0; i < sizeof p; i++) same = same && a[i] == b[i];
-  if (same) return;
-  if (A->save("prefs", &p, sizeof p) == 0) saved = p;
-  else A->log("couldn't save the favourites (no card?)");
+  if (!same) {
+    if (A->save("prefs", &p, sizeof p) == 0) saved = p;
+    else A->log("couldn't save the favourites (no card?)");
+  }
+  if (bcFavAreas != savedAreas) {
+    if (A->save("areas2", &bcFavAreas, sizeof bcFavAreas) == 0) savedAreas = bcFavAreas;
+  }
+}
+
+static bool bcAnyFavLine() {
+  for (int i = 0; i < bc::FAV_BYTES; i++)
+    if (bcFavLines[i]) return true;
+  return false;
+}
+
+static int bcFavLineList(uint16_t *out, int cap) {
+  int n = 0;
+  for (int i = 0; i < bc::DB.nLines && n < cap; i++)
+    if (bc::favHas(bcFavLines, i)) out[n++] = (uint16_t)i;
+  return n;
+}
+
+static int bcFavAreaList(int *out, int cap) {
+  int n = 0;
+  for (int i = 0; i < bc::AREA_COUNT && n < cap; i++)
+    if (bcFavAreas & (1u << i)) out[n++] = i;
+  return n;
+}
+
+static void bcToggleFavArea(int a) {
+  if (a < 0 || a >= bc::AREA_COUNT) return;
+  uint32_t bit = 1u << a;
+  if (bcFavAreas & bit) {
+    bcFavAreas &= ~bit;
+    if (bcFavArea == a) {
+      bcFavArea = 255;
+      for (int i = 0; i < bc::AREA_COUNT; i++)
+        if (bcFavAreas & (1u << i)) { bcFavArea = (uint8_t)i; break; }
+    }
+  } else {
+    bcFavAreas |= bit;
+    bcFavArea = (uint8_t)a;
+  }
 }
 
 static int64_t bcNowUtc() { return A->utc(); }
@@ -350,13 +417,20 @@ static int bcRowHeight(const bc::Dep &d, int room) {
 
 static void bcRow(int x, int y, int w, const bc::Dep &d, int pw, int h) {
   int f = bcRowFont(d);
-  int tf = bc::favHas(bcFavLines, d.line) ? F12B : F12;
+  bool fav = bc::favHas(bcFavLines, d.line);
+  int tf = fav ? F12B : F12;
   char hm[8];
   bc::formatHm(d.abs, hm);
   int cy = y + h / 2;
   text(x, cy + 8, tf, hm);
-  bcPill(x + BC_TIME_W + 8, cy, pw, 30, bc::DB.lines[d.line].label);
-  int tx = x + BC_TIME_W + 8 + pw + 12, room = x + w - tx;
+  if (fav) {
+    fillRoundRect(x + BC_TIME_W + 8, cy - 15, pw, 30, 8, INK);
+    char cut[64];
+    textCentre(x + BC_TIME_W + 8 + pw / 2, cy + 8, F12B, fitted(F12B, bc::DB.lines[d.line].label, pw - 8, cut, sizeof cut), PAPER);
+  } else {
+    bcPill(x + BC_TIME_W + 8, cy, pw, 30, bc::DB.lines[d.line].label);
+  }
+  int tx = x + BC_TIME_W + 8 + pw + 10, room = x + w - tx - 14;
   const char *from = bc::DB.termini[d.from], *to = bc::DB.termini[d.to];
   if (h == BC_ROW1) {
     int aw = textW(f, from);
@@ -371,7 +445,9 @@ static void bcRow(int x, int y, int w, const bc::Dep &d, int pw, int h) {
     bcArrow(tx, ly - 6, bc::ARROW_W);
     for (int i = 0; i < b.n; i++) text(tx + BC_INDENT, ly, f, b.l[i]), ly += BC_LINE_H;
   }
+  textRight(x + w - 2, cy + 7, F12, ">");
   hline(x, y + h - 1, w);
+  bcTarget(x, y, w, h, BCP_LINE + d.line);
 }
 
 static void bcNextText(const bc::Window &w, char *out, int cap) {
@@ -494,44 +570,106 @@ static int bcTitle(int x, int y, int room, const char *name) {
 // The first row of the app's part of the screen (the built-in app's BODY_Y + 8).
 static int bodyY() { return TOP + 4; }
 
+static int bcDrawPinnedLinesStrip(int x, int y, int w) {
+  uint16_t favs[32];
+  int n = bcFavLineList(favs, 32);
+  if (!n) return 0;
+  const int h = 36;
+  int lx = x, shown = 0;
+  for (int i = 0; i < n; i++) {
+    const char *lbl = bc::DB.lines[favs[i]].label;
+    int pw = imax(60, textW(F12B, lbl) + 34);
+    int reserve = (i + 1 < n) ? 54 : 0;  // room for "+N" if more remain
+    if (lx + pw + reserve > x + w) {
+      if (shown == 0) pw = imin(pw, w);
+      else break;
+    }
+    roundRect(lx, y, pw, h, 9);
+    roundRect(lx + 1, y + 1, pw - 2, h - 2, 8);
+    bcStar(lx + 14, y + h / 2, 7, true);
+    char cut[32];
+    text(lx + 26, y + h / 2 + 7, F12B, fitted(F12B, lbl, pw - 32, cut, sizeof cut));
+    bcTarget(lx, y, pw, h, BCP_LINE + favs[i]);
+    lx += pw + 6;
+    shown++;
+  }
+  if (shown < n) {
+    char more[12];
+    A->format(more, sizeof more, "+%d", n - shown);
+    int mw = imin(48, x + w - lx);
+    if (mw >= 36) bcButton(lx, y, mw, h, more, false, BCP_LINES, F9B);
+  }
+  return h + 8;
+}
+
+static int bcDrawPinnedAreasStrip(int x, int y, int w) {
+  int areas[16];
+  int n = bcFavAreaList(areas, 16);
+  if (n < 2) return 0;
+  const int h = 36;
+  int lx = x;
+  for (int i = 0; i < n; i++) {
+    const char *nm = bcAreaName(areas[i]);
+    bool active = areas[i] == bcFavArea;
+    int pw = imin(w / 2, imax(76, textW(active ? F9B : F9, nm) + 22));
+    if (lx + pw > x + w) break;
+    pillButton(lx, y, pw, h, nm, active, active ? F9B : F9);
+    bcTarget(lx, y, pw, h, BCP_AREA_SWITCH + areas[i]);
+    lx += pw + 6;
+  }
+  return h + 8;
+}
+
+static void bcComputeHomeLinesOnly() {
+  uint16_t ls[110];
+  int n = bcFavLineList(ls, 110);
+  bc::departures(bc::DB, bcNowUtc(), ls, n, bcDirFilter(), bc::WINDOW_MIN, bcDeps, bcCap, &bcWin);
+}
+
 static void bcDrawAreaScreen(int area, bool home) {
-  bcComputeArea(area);
+  bool linesOnly = home && area >= bc::AREA_COUNT;
+  if (linesOnly) bcComputeHomeLinesOnly();
+  else bcComputeArea(area);
   const int pad = 16;
-  const char *name = bcAreaName(area);
+  const char *name = linesOnly ? T(S_APP_CLUJBUS) : bcAreaName(area);
   int lw = TALL ? W - 2 * pad : 352;
   int y = bodyY(), tx = pad;
   if (!home) bcBackButton(pad, y, 56, 48), tx = pad + 56 + 12;
   int rightEdge = pad + lw;
   bcRefreshButton(rightEdge - 52, y);
   if (home) {
-    int w = bcTitle(tx, y, rightEdge - tx - 52 - 44, name);
-    bcStar(tx + w + 24, y + 24, 14, true);
+    int w = bcTitle(tx, y, rightEdge - tx - 52 - 40, name);
+    if (!linesOnly) bcStar(tx + w + 22, y + 24, 13, true);
   } else {
     bcTitle(tx, y, rightEdge - tx - 52 - 8 - 52 - 8, name);
-    bcStarButton(rightEdge - 52 - 8 - 52, y, 52, 48, bcFavArea == area, BCP_STAR);
+    bcStarButton(rightEdge - 52 - 8 - 52, y, 52, 48, (bcFavAreas & (1u << area)) != 0, BCP_STAR);
   }
   y += 48 + 4;
+  if (home) {
+    y += bcDrawPinnedLinesStrip(pad, y, lw);
+    y += bcDrawPinnedAreasStrip(pad, y, lw);
+  }
   y += bcStatus(pad, y, lw);
-  y += 6;
+  y += 4;
   bcControls(pad, y, lw);
-  y += 46 + 10;
-  int bottomButtons = home ? 66 + 12 : 0;
+  y += 46 + 8;
+  int bottomButtons = home ? (TALL ? 60 + 10 : 54 + 10) : 0;
   if (TALL) {
     int tb = H - 8 - bottomButtons;
     bcDrawTable(pad, y, W - 2 * pad, tb - y, bcDeps, bcWin.n, bcWin);
     if (home) {
-      int bw = (W - 2 * pad - 12) / 2, by = H - 12 - 66;
-      bcButton(pad, by, bw, 66, T(S_BC_LINES), false, BCP_LINES, F18B);
-      bcButton(pad + bw + 12, by, bw, 66, T(S_BC_AREAS), false, BCP_AREAS, F18B);
+      int bw = (W - 2 * pad - 12) / 2, by = H - 10 - 60;
+      bcButton(pad, by, bw, 60, T(S_BC_LINES), false, BCP_LINES, F18B);
+      bcButton(pad + bw + 12, by, bw, 60, T(S_BC_AREAS), false, BCP_AREAS, F18B);
     }
   } else {
     int rx = pad + lw + 16;
     bcDrawTable(rx, bodyY(), W - rx - pad, H - 8 - bodyY(), bcDeps, bcWin.n, bcWin);
     vline(pad + lw + 7, bodyY(), H - 8 - bodyY());
     if (home) {
-      int by = H - 12 - 62;
-      bcButton(pad, by, lw, 62, T(S_BC_AREAS), false, BCP_AREAS, F18B);
-      bcButton(pad, by - 10 - 62, lw, 62, T(S_BC_LINES), false, BCP_LINES, F18B);
+      int bw = (lw - 10) / 2, by = H - 10 - 54;
+      bcButton(pad, by, bw, 54, T(S_BC_LINES), false, BCP_LINES, F12B);
+      bcButton(pad + bw + 10, by, bw, 54, T(S_BC_AREAS), false, BCP_AREAS, F12B);
     }
   }
 }
@@ -624,11 +762,12 @@ static void bcDrawAreas() {
     int nw = colW - 52 - 8;
     roundRect(x, y, nw, rowH, 12);
     roundRect(x + 1, y + 1, nw - 2, rowH - 2, 11);
-    int f = a == bcFavArea ? F12B : F12;
+    bool starred = (bcFavAreas & (1u << a)) != 0;
+    int f = starred ? F12B : F12;
     char cut[80];
     text(x + 16, y + rowH / 2 + 8, f, fitted(f, bcAreaName(a), nw - 28, cut, sizeof cut));
     bcTarget(x, y, nw, rowH, BCP_AREA + a);
-    bcStarButton(x + colW - 52, y, 52, rowH, a == bcFavArea, BCP_AREA_STAR + a);
+    bcStarButton(x + colW - 52, y, 52, rowH, starred, BCP_AREA_STAR + a);
   }
   if (bcPages > 1) bcPager(pad, H - 8 - BC_PAGER_H, W - 2 * pad);
 }
@@ -680,21 +819,168 @@ static void bcDrawLines() {
 
 // ---------------------------------------------------------------- one line
 
-static int bcEnds(int x, int y, int w, int from, int to) {
-  const int f = F12B;
-  const char *a = bc::DB.termini[from], *b = bc::DB.termini[to];
-  if (textW(f, a) + 42 + textW(f, b) <= w) {
-    int aw = textW(f, a);
-    text(x, y + 22, f, a);
-    bcArrow(x + aw + 8, y + 15, 26);
-    text(x + aw + 42, y + 22, f, b);
-    return 36;
+static void bcDrawLineControls(int x, int y, int w) {
+  const int h = 40;
+  int dayW = imin(168, w * 40 / 100);
+  int dirW = w - dayW - 8;
+  const char *dirLbl = bcLineDir == 0 ? T(S_BC_TUR) : T(S_BC_RETUR);
+  roundRect(x, y, dirW, h, 10);
+  roundRect(x + 1, y + 1, dirW - 2, h - 2, 9);
+  char cut[64];
+  text(x + 12, y + h / 2 + 7, F12B, fitted(F12B, dirLbl, dirW - 44, cut, sizeof cut));
+  bcArrow(x + dirW - 28, y + h / 2 - 4, 16, 1);
+  bcArrow(x + dirW - 12, y + h / 2 + 5, 16, -1);
+  bcTarget(x, y, dirW, h, BCP_LINE_DIR);
+
+  int dx = x + dirW + 8, cw = dayW / 3;
+  static const char *DAYS[3] = {"LV", "S", "D"};
+  roundRect(dx, y, cw * 3, h, 10);
+  roundRect(dx + 1, y + 1, cw * 3 - 2, h - 2, 9);
+  for (int i = 0; i < 3; i++) {
+    int cx = dx + i * cw;
+    if (i == bcLineDay) fillRoundRect(cx, y, cw, h, 10);
+    else if (i) vline(cx, y + 2, h - 4);
+    textCentre(cx + cw / 2, y + h / 2 + 7, F12B, DAYS[i], i == bcLineDay ? PAPER : INK);
+    bcTarget(cx, y, cw, h, BCP_DAY0 + i);
   }
-  char cut[80];
-  text(x, y + 22, f, fitted(f, a, w, cut, sizeof cut));
-  bcArrow(x, y + 45, 26);
-  text(x + 34, y + 52, f, fitted(f, b, w - 34, cut, sizeof cut));
-  return 66;
+}
+
+static int bcDrawNextCard(int x, int y, int w, int h, int line, const int32_t *upAbs, int upN, int nowMin) {
+  roundRect(x, y, w, h, 12);
+  roundRect(x + 1, y + 1, w - 2, h - 2, 11);
+  bool hasLive = bcLiveOk && bcLiveLine == line;
+  char hm[8] = "--:--";
+  if (bcClockKnown()) bc::formatHm(nowMin, hm);
+  char hdr[64];
+  if (hasLive) A->format(hdr, sizeof hdr, "ACTIVE BUSES  ·  LIVE (%s)", hm);
+  else A->format(hdr, sizeof hdr, "NEXT BUS  ·  %s", hm);
+  text(x + 12, y + 22, F9B, hdr);
+  bcRefreshIcon(x + w - 20, y + 16, 8);
+  bcTarget(x + w - 42, y, 42, 34, BCP_REFRESH);
+  hline(x + 2, y + 30, w - 4);
+
+  if (!bcClockKnown()) {
+    text(x + 12, y + 66, F12B, T(S_BC_WAIT_TIME));
+    return h;
+  }
+  if (upN <= 0) {
+    text(x + 12, y + 64, F12B, T(S_BC_NONE));
+  } else {
+    int diff = upAbs[0] - nowMin;
+    char nextHm[8], mainLine[48];
+    bc::formatHm(upAbs[0], nextHm);
+    if (diff <= 0) A->format(mainLine, sizeof mainLine, "Now  (%s)", nextHm);
+    else if (diff < 60) A->format(mainLine, sizeof mainLine, "In %d min  (%s)", diff, nextHm);
+    else if (upAbs[0] < 1440) A->format(mainLine, sizeof mainLine, "At %s", nextHm);
+    else A->format(mainLine, sizeof mainLine, "Next %s", nextHm);
+    const int sizes[2] = {F18B, F12B};
+    text(x + 12, y + 64, bcFont(sizes, 2, mainLine, w - 24), mainLine);
+
+    if (upN > 1) {
+      char thenBuf[96] = "Then ";
+      int pos = 5;
+      for (int i = 1; i < upN && i < 4; i++) {
+        char th[8];
+        bc::formatHm(upAbs[i], th);
+        if (i > 1 && pos + 3 < (int)sizeof thenBuf) thenBuf[pos++] = ' ', thenBuf[pos++] = '|', thenBuf[pos++] = ' ';
+        for (int k = 0; th[k] && pos + 1 < (int)sizeof thenBuf; k++) thenBuf[pos++] = th[k];
+        thenBuf[pos] = 0;
+      }
+      char cut[96];
+      text(x + 12, y + 88, F9, fitted(F9, thenBuf, w - 24, cut, sizeof cut));
+    }
+  }
+  if (hasLive && h >= 122) {
+    hline(x + 10, y + 96, w - 20);
+    char liveLine[96];
+    int v = bcMcpLine.vehiclesNow;
+    if (v <= 0) A->format(liveLine, sizeof liveLine, "Live: 0 active buses right now");
+    else if (v == 1) A->format(liveLine, sizeof liveLine, "1 active bus on route · clujbus.live");
+    else A->format(liveLine, sizeof liveLine, "%d active buses on route · clujbus.live", v);
+    char cut[96];
+    text(x + 12, y + 116, F9B, fitted(F9B, liveLine, w - 24, cut, sizeof cut));
+  }
+  return h;
+}
+
+static void bcDrawHourGrid(int x, int y, int w, int h, int line, int dir, int dayType, int nextAbs, bool viewingToday) {
+  int from = 0, to = 0;
+  if (bc::termini(bc::DB, line, dir, dayType, &from, &to)) {
+    const char *a = bc::DB.termini[from], *b = bc::DB.termini[to];
+    char cutA[64], cutB[64];
+    int half = (w - 36) / 2;
+    const char *fa = fitted(F9B, a, half, cutA, sizeof cutA);
+    int aw = textW(F9B, fa);
+    text(x, y + 16, F9B, fa);
+    bcArrow(x + aw + 6, y + 11, 18);
+    text(x + aw + 30, y + 16, F9B, fitted(F9B, b, w - aw - 32, cutB, sizeof cutB));
+    y += 22;
+    h -= 22;
+  }
+  hline(x, y, w);
+  hline(x, y + 1, w);
+  y += 4;
+  h -= 4;
+
+  uint8_t hrs[30];
+  int nh = bc::activeHours(bc::DB, line, dir, dayType, hrs, 30);
+  if (!nh) {
+    bcPages = 1;
+    bcWin.hasNext = false;
+    bcEmpty(x, y, w, h, bcWin, false);
+    return;
+  }
+
+  const int rowH = TALL ? 42 : 38;
+  int cap = imax(1, h / rowH);
+  if (nh > cap) cap = imax(1, (h - BC_PAGER_H - 4) / rowH);
+  bcPages = imax(1, (nh + cap - 1) / cap);
+
+  int nextH = (viewingToday && nextAbs >= 0 && nextAbs < 1440) ? nextAbs / 60 : -1;
+  int nextM = (viewingToday && nextAbs >= 0 && nextAbs < 1440) ? nextAbs % 60 : -1;
+  if (bcLineAutoPage) {
+    bcLineAutoPage = false;
+    int idx = 0;
+    if (nextH >= 0) {
+      for (int i = 0; i < nh; i++)
+        if (hrs[i] >= nextH) { idx = i; break; }
+    }
+    bcPage = clampi(idx / cap, 0, bcPages - 1);
+  }
+  bcPage = clampi(bcPage, 0, bcPages - 1);
+
+  const int hrW = 44, colStep = TALL ? 52 : 46;
+  int maxCols = imax(1, (w - hrW - 8) / colStep);
+  int start = bcPage * cap;
+  int ry = y;
+  for (int i = start; i < nh && i < start + cap; i++) {
+    int hr = hrs[i];
+    bool curRow = (hr == nextH);
+    char htxt[6];
+    A->format(htxt, sizeof htxt, "%02d", hr % 24);
+    text(x + 4, ry + rowH / 2 + 7, curRow ? F12B : F12, htxt);
+    vline(x + hrW, ry + 4, rowH - 8);
+    vline(x + hrW + 1, ry + 4, rowH - 8);
+
+    uint8_t mins[60];
+    int nm = bc::hourDepartures(bc::DB, line, dir, dayType, hr, mins, 60);
+    int mx = x + hrW + 10;
+    for (int k = 0; k < nm && k < maxCols; k++) {
+      char mtxt[6];
+      A->format(mtxt, sizeof mtxt, "%02d", mins[k]);
+      if (curRow && mins[k] == nextM) {
+        fillRoundRect(mx - 4, ry + (rowH - 28) / 2, 36, 28, 7, INK);
+        textCentre(mx + 14, ry + rowH / 2 + 7, F12B, mtxt, PAPER);
+      } else {
+        text(mx, ry + rowH / 2 + 7, curRow ? F12B : F12, mtxt);
+      }
+      mx += colStep;
+    }
+    if (nm > maxCols) text(x + w - 16, ry + rowH / 2 + 7, F9, "+");
+    hline(x, ry + rowH - 1, w);
+    ry += rowH;
+  }
+  if (bcPages > 1) bcPager(x, y + h - BC_PAGER_H, w);
 }
 
 static void bcDrawLine() {
@@ -702,61 +988,58 @@ static void bcDrawLine() {
   int line = bcViewLine;
   const bc::Line &l = bc::DB.lines[line];
   bool fav = bc::favHas(bcFavLines, line);
-  bcBackButton(pad, bodyY(), 56, 48);
-  int pw = imax(60, textW(F18B, l.label) + 24);
-  roundRect(pad + 68, bodyY(), pw, 48, 10);
-  roundRect(pad + 69, bodyY() + 1, pw - 2, 46, 9);
-  textCentre(pad + 68 + pw / 2, bodyY() + 35, F18B, l.label);
-  text(pad + 68 + pw + 14, bodyY() + 32, F12, bcModeName(l.mode));
-  bcStarButton(W - pad - 52, bodyY(), 52, 48, fav, BCP_STAR);
-  static Lines nameLines;
-  wrapped(F12B, l.name, W - 2 * pad, nameLines);
-  int ny = bodyY() + 48 + 24;
-  for (int i = 0; i < nameLines.n; i++) text(pad, ny, F12B, nameLines.l[i]), ny += 24;
-
-  uint16_t one[1] = {(uint16_t)line};
   int64_t t = bcNowUtc();
-  bc::departures(bc::DB, t, one, 1, 0, bc::WINDOW_MIN, bcDeps, bcCap, &bcWin);
-  bc::departures(bc::DB, t, one, 1, 1, bc::WINDOW_MIN, bcDepsB, bcCapB, &bcWinB);
-  int top = ny - 12, bottom = H - 8;
-  bool side = !TALL;
-  int colW = side ? (W - 2 * pad - 20) / 2 : W - 2 * pad;
-  if (!bcClockKnown()) return bcPages = 1, bcWaiting(pad, top, W - 2 * pad, bottom - top);
-  const int rowH = 42;
-  int ends[2][2] = {{0, 0}, {0, 0}}, headH[2] = {0, 0};
-  const bc::Window *ws[2] = {&bcWin, &bcWinB};
-  const bc::Dep *ds[2] = {bcDeps, bcDepsB};
-  for (int k = 0; k < 2; k++)
-    if (bc::termini(bc::DB, line, k, ws[k]->dayType, &ends[k][0], &ends[k][1]))
-      headH[k] = textW(F12B, bc::DB.termini[ends[k][0]]) + 42 + textW(F12B, bc::DB.termini[ends[k][1]]) <= colW ? 36 : 66;
-  int heads = side ? imax(headH[0], headH[1]) : headH[0] + headH[1] + 12;
-  int most = imax(ws[0]->n, ws[1]->n);
-  int avail = bottom - top - heads;
-  int cap = imax(1, (avail / (side ? 1 : 2)) / rowH);
-  if (most > cap) {
-    avail = bottom - BC_PAGER_H - 8 - top - heads;
-    cap = imax(1, (avail / (side ? 1 : 2)) / rowH);
+  int32_t upAbs[4] = {0, 0, 0, 0};
+  int nowMin = 0, todayType = bc::DAY_LV;
+  int upN = bcClockKnown() ? bc::upcomingForLine(bc::DB, t, line, bcLineDir, upAbs, 4, &nowMin, &todayType) : 0;
+
+  if (TALL) {
+    int y = bodyY();
+    bcBackButton(pad, y, 54, 44);
+    int pw = imax(60, textW(F18B, l.label) + 24);
+    fillRoundRect(pad + 64, y, pw, 44, 10, INK);
+    textCentre(pad + 64 + pw / 2, y + 32, F18B, l.label, PAPER);
+    text(pad + 64 + pw + 12, y + 30, F12, bcModeName(l.mode));
+    bcStarButton(W - pad - 52, y, 52, 44, fav, BCP_STAR);
+    y += 50;
+
+    static Lines nameLines;
+    wrapped(F12B, l.name, W - 2 * pad, nameLines);
+    for (int i = 0; i < nameLines.n && i < 2; i++) text(pad, y + 18, F12B, nameLines.l[i]), y += 22;
+    y += 4;
+
+    bcDrawLineControls(pad, y, W - 2 * pad);
+    y += 48;
+
+    int cardH = (bcLiveOk && bcLiveLine == line) ? 128 : 100;
+    y += bcDrawNextCard(pad, y, W - 2 * pad, cardH, line, upAbs, upN, nowMin) + 8;
+    bcDrawHourGrid(pad, y, W - 2 * pad, H - 8 - y, line, bcLineDir, bcLineDay, upN > 0 ? upAbs[0] : -1,
+                   bcClockKnown() && bcLineDay == todayType);
+  } else {
+    int lw = 356, y = bodyY();
+    bcBackButton(pad, y, 52, 42);
+    int pw = imax(58, textW(F18B, l.label) + 22);
+    fillRoundRect(pad + 60, y, pw, 42, 10, INK);
+    textCentre(pad + 60 + pw / 2, y + 31, F18B, l.label, PAPER);
+    text(pad + 60 + pw + 10, y + 29, F12, bcModeName(l.mode));
+    bcStarButton(pad + lw - 52, y, 52, 42, fav, BCP_STAR);
+    y += 48;
+
+    static Lines nameLines;
+    wrapped(F12B, l.name, lw, nameLines);
+    for (int i = 0; i < nameLines.n && i < 2; i++) text(pad, y + 18, F12B, nameLines.l[i]), y += 22;
+    y += 6;
+
+    bcDrawLineControls(pad, y, lw);
+    y += 48;
+
+    bcDrawNextCard(pad, y, lw, H - 12 - y, line, upAbs, upN, nowMin);
+
+    vline(pad + lw + 10, bodyY(), H - 8 - bodyY());
+    int rx = pad + lw + 20;
+    bcDrawHourGrid(rx, bodyY(), W - rx - pad, H - 8 - bodyY(), line, bcLineDir, bcLineDay, upN > 0 ? upAbs[0] : -1,
+                   bcClockKnown() && bcLineDay == todayType);
   }
-  bcPages = imax(1, (most + cap - 1) / cap);
-  bcPage = clampi(bcPage, 0, bcPages - 1);
-  int y = top;
-  for (int k = 0; k < 2; k++) {
-    int x = side ? pad + k * (colW + 20) : pad, y0 = side ? top : y;
-    if (headH[k]) bcEnds(x, y0, colW, ends[k][0], ends[k][1]);
-    int ry = y0 + (side ? imax(headH[0], headH[1]) : headH[k]) + 4;
-    int n = ws[k]->n, from = bcPage * cap;
-    hline(x, ry - 2, colW);
-    if (!n) bcEmpty(x, ry, colW, side ? bottom - ry : cap * rowH, *ws[k], false);
-    for (int i = from; i < n && i < from + cap; i++) {
-      char hm[8];
-      bc::formatHm(ds[k][i].abs, hm);
-      text(x + 8, ry + rowH / 2 + 8, fav ? F18B : F18, hm);
-      hline(x, ry + rowH - 1, colW);
-      ry += rowH;
-    }
-    if (!side) y = imax(ry, y0 + headH[k] + 4 + (n ? 0 : cap * rowH)) + 12;
-  }
-  if (bcPages > 1) bcPager(pad, H - 8 - BC_PAGER_H, W - 2 * pad);
 }
 
 // ---------------------------------------------------------------- the app
@@ -768,8 +1051,11 @@ static void *cb_open(const sticky_api *api) {
   for (int i = 0; i < LANG_COUNT; i++)
     if (code && code[0] == LANG_CODES[i][0] && code[1] == LANG_CODES[i][1] && !code[2]) lang = i;
   bcDeps = (bc::Dep *)api->alloc(BC_CAP * sizeof(bc::Dep));
-  bcDepsB = (bc::Dep *)api->alloc(BC_CAP_B * sizeof(bc::Dep));
-  bcCap = bcDeps ? BC_CAP : 0, bcCapB = bcDepsB ? BC_CAP_B : 0;
+  bcCap = bcDeps ? BC_CAP : 0;
+  bcLiveJson = (api->version >= 4 && api->http_req) ? (char *)api->alloc(BC_LIVE_CAP) : nullptr;
+  bcLiveAt = 0;
+  bcLiveLine = -1;
+  bcLiveOk = false;
   Prefs p;
   if (api->load("prefs", &p, sizeof p) == (int)sizeof p) {
     bcFavArea = p.area < bc::AREA_COUNT ? p.area : 255;
@@ -777,9 +1063,17 @@ static void *cb_open(const sticky_api *api) {
     bcDir = p.dir <= 2 ? p.dir : 0;
     bcFavOnly = p.favOnly != 0;
   }
+  uint32_t areasMask = 0;
+  if (api->load("areas2", &areasMask, sizeof areasMask) == (int)sizeof areasMask) {
+    bcFavAreas = areasMask & ((1u << bc::AREA_COUNT) - 1u);
+  } else {
+    bcFavAreas = bcFavArea < bc::AREA_COUNT ? (1u << bcFavArea) : 0;
+  }
+  if (bcFavArea < bc::AREA_COUNT) bcFavAreas |= (1u << bcFavArea);
   saved.area = bcFavArea;
   for (int i = 0; i < bc::FAV_BYTES; i++) saved.lines[i] = bcFavLines[i];
   saved.dir = bcDir, saved.favOnly = bcFavOnly;
+  savedAreas = bcFavAreas;
   bcSetQuery("");
   bcScreen = BC_HOME, bcPage = 0;
   return nullptr;
@@ -794,14 +1088,17 @@ static void cb_draw(void *, const sticky_api *api) {
     case BC_LINE: bcDrawLine(); break;
     case BC_AREA: bcDrawAreaScreen(bcViewArea, false); break;
     default:
-      if (bcFavArea >= bc::AREA_COUNT) bcDrawNoFavourite(), bcPages = 1;
+      if (bcFavArea >= bc::AREA_COUNT && !bcAnyFavLine()) bcDrawNoFavourite(), bcPages = 1;
       else bcDrawAreaScreen(bcFavArea, true);
   }
 }
 
 // A button or row pressed: 1 to draw again.
 static int bcPick(int id) {
-  if (id == BCP_REFRESH) return 1;
+  if (id == BCP_REFRESH) {
+    if (bcScreen == BC_LINE) bcFetchLive(true);
+    return 1;
+  }
   if (id == BCP_SEARCH) {
     bool lines = bcScreen == BC_LINES;
     A->text_input(T(lines ? S_BC_LINES : S_BC_AREAS), T(lines ? S_BC_SEARCH_LINE : S_BC_SEARCH_AREA), bcQuery, 40, STICKY_INPUT_PLAIN);
@@ -818,9 +1115,15 @@ static int bcPick(int id) {
   } else if (id == BCP_AREAS) {
     bcGo(BC_AREAS);
   } else if (id == BCP_BACK) {
-    bcGo(bcScreen == BC_AREA ? BC_AREAS : bcScreen == BC_LINE ? BC_LINES : BC_HOME);
+    bcGo(bcScreen == BC_AREA ? BC_AREAS : bcScreen == BC_LINE ? bcLineBack : BC_HOME);
+  } else if (id == BCP_LINE_DIR) {
+    bcLineDir = bcLineDir ? 0 : 1;
+    bcLineAutoPage = true;
+  } else if (id >= BCP_DAY0 && id <= BCP_DAY2) {
+    bcLineDay = (uint8_t)(id - BCP_DAY0);
+    bcLineAutoPage = true;
   } else if (id == BCP_STAR) {
-    if (bcScreen == BC_AREA) bcFavArea = bcFavArea == bcViewArea ? 255 : bcViewArea;
+    if (bcScreen == BC_AREA) bcToggleFavArea(bcViewArea);
     else if (bcScreen == BC_LINE) bc::favSet(bcFavLines, bcViewLine, !bc::favHas(bcFavLines, bcViewLine));
   } else if (id == BCP_PREV || id == BCP_NEXT) {
     bcPage = imax(0, bcPage + (id == BCP_NEXT ? 1 : -1));
@@ -828,11 +1131,18 @@ static int bcPick(int id) {
     int i = id - BCP_LINE_STAR;
     bc::favSet(bcFavLines, i, !bc::favHas(bcFavLines, i));
   } else if (id >= BCP_LINE) {
+    bcLineBack = bcScreen;
     bcViewLine = id - BCP_LINE;
+    bcLineDir = 0;
+    bcLineDay = bcClockKnown() ? (uint8_t)bc::dayTypeOf(bc::bucharest(bcNowUtc()).weekday) : bc::DAY_LV;
+    bcLineAutoPage = true;
+    bcFetchLive(false);
     bcGo(BC_LINE);
+  } else if (id >= BCP_AREA_SWITCH) {
+    int a = id - BCP_AREA_SWITCH;
+    if (a >= 0 && a < bc::AREA_COUNT) bcFavArea = (uint8_t)a, bcPage = 0;
   } else if (id >= BCP_AREA_STAR) {
-    int a = id - BCP_AREA_STAR;
-    bcFavArea = bcFavArea == a ? 255 : a;
+    bcToggleFavArea(id - BCP_AREA_STAR);
   } else if (id >= BCP_AREA) {
     bcViewArea = id - BCP_AREA;
     bcGo(BC_AREA);
@@ -881,7 +1191,7 @@ static void cb_close(void *, const sticky_api *api) {
   bcSave();
 }
 
-static const sticky_app clujbus_app = {STICKY_API_VERSION, sizeof(sticky_app), cb_open, cb_draw, cb_tap, cb_close, cb_event};
+static const sticky_app clujbus_app = {2, sizeof(sticky_app), cb_open, cb_draw, cb_tap, cb_close, cb_event};
 extern "C" {
 STICKY_APP(clujbus_app)
 }

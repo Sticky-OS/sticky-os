@@ -50,7 +50,7 @@ int main() {
   for (const char *l : {"en", "ro"}) {
     langCode = l;
     sticky_api api = {STICKY_API_VERSION, sizeof(sticky_api), (int16_t)(orient ? 800 : 480), (int16_t)(orient ? 480 : 800), 96,
-                      fr, fr, rr, ln, ci, tx, tw, ms, lt, lg, rd, al, fe, fm, rf, utc, lang, tri, thick, load, save, input};
+                      fr, fr, rr, ln, ci, tx, tw, ms, lt, lg, rd, al, fe, fm, rf, utc, lang, tri, thick, load, save, input, 0, 0};
     void *st = app->open(&api);
     auto draw = [&](const char *what) { shown.clear(); draws = texts = 0; app->draw(st, &api); printf("%s %s %s: %ld shapes, %ld texts; first: %s | %s\n", orient ? "landscape" : "portrait", l, what, draws, texts, shown.size() > 0 ? shown[0].c_str() : "", shown.size() > 3 ? shown[3].c_str() : ""); };
     // Taps go to the centre of a target: the app's ids aren't visible here, so tap by scanning.

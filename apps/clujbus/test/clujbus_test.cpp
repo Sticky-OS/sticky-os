@@ -428,6 +428,77 @@ static void testLayout() {
   CHECK(longest <= 25);
 }
 
+static void testHourGrid() {
+  int l32 = -1;
+  for (int i = 0; i < DB.nLines; i++)
+    if (!strcmp(DB.lines[i].label, "32")) { l32 = i; break; }
+  CHECK(l32 >= 0);
+  uint8_t hrs[30];
+  int nh = activeHours(DB, l32, 0, DAY_LV, hrs, 30);
+  CHECK(nh >= 15);
+  for (int i = 1; i < nh; i++) CHECK(hrs[i] > hrs[i - 1]);
+  uint8_t mins[60];
+  int nm = hourDepartures(DB, l32, 0, DAY_LV, hrs[nh / 2], mins, 60);
+  CHECK(nm >= 1);
+  for (int i = 1; i < nm; i++) CHECK(mins[i] > mins[i - 1]);
+  // Check upcomingForLine returns strictly increasing upcoming times on a weekday morning.
+  int32_t up[4];
+  int nowMin = 0, dt = 0;
+  int n = upcomingForLine(DB, 1796280000LL, l32, 0, up, 4, &nowMin, &dt);  // Thu Dec 3 2026 08:40 Bucharest
+  CHECK(n == 4);
+  for (int i = 0; i < n; i++) CHECK(up[i] >= nowMin);
+  for (int i = 1; i < n; i++) CHECK(up[i] > up[i - 1]);
+
+  // Live vehicles JSON parser (clujbus.live/api/vehicles format).
+  const char *sample =
+      "{\"now\":1797488398773,\"v\":["
+      "[\"6\",\"850\",46.78,23.62,1797488354000,0,null,null,3,1],"
+      "[\"10\",\"428\",46.76,23.60,1797488379000,24,25,\"25_0\",3,1],"
+      "[\"11\",\"415\",46.75,23.59,1797488380000,0,25,\"25_1\",3,1],"
+      "[\"12\",\"312\",46.77,23.61,1797488381000,18,8,\"8_0\",3,1]"
+      "]}";
+  LiveBus buses[4];
+  int total = 0, d0 = 0, d1 = 0;
+  int matched = parseLiveVehicles(sample, 25, 0, buses, 4, &total, &d0, &d1);
+  CHECK_EQ(total, 2);
+  CHECK_EQ(d0, 1);
+  CHECK_EQ(d1, 1);
+  CHECK_EQ(matched, 1);
+  CHECK(strcmp(buses[0].label, "428") == 0);
+  CHECK_EQ(buses[0].speed, 24);
+  CHECK_EQ(buses[0].dir, 0);
+
+  // MCP line_info parser (https://clujbus.live/mcp).
+  const char *mcpLine =
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"structuredContent\":{"
+      "\"line\":\"32\",\"vehicles_now\":4,\"timetable\":{\"departures\":["
+      "{\"from\":\"Disp. Alverna\",\"next\":[\"08:52\",\"09:02\",\"09:12\"]},"
+      "{\"from\":\"P-ta M. Viteazul Vest\",\"next\":[\"08:56\",\"09:05\"]}]}}}}";
+  McpLineInfo info{};
+  CHECK(parseMcpLineInfo(mcpLine, &info));
+  CHECK_EQ(info.vehiclesNow, 4);
+  CHECK_EQ(info.nextCount[0], 3);
+  CHECK(strcmp(info.next[0][0], "08:52") == 0);
+  CHECK_EQ(info.nextCount[1], 2);
+  CHECK(strcmp(info.next[1][1], "09:05") == 0);
+
+  // MCP live_arrivals parser.
+  const char *mcpStop =
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"structuredContent\":{"
+      "\"stop\":\"P-ta Cipariu\",\"data_age_s\":2,\"arrivals\":["
+      "{\"line\":\"32\",\"towards\":\"Disp. Alverna\",\"minutes\":4,\"stops_away\":1,\"vehicle\":\"687\"},"
+      "{\"line\":\"21\",\"towards\":\"Dacia Service\",\"minutes\":6,\"stops_away\":2,\"vehicle\":\"233\"}]}}}";
+  McpArrival arr[4];
+  char stopName[40] = "";
+  int ageS = -1;
+  int an = parseMcpLiveArrivals(mcpStop, arr, 4, stopName, sizeof stopName, &ageS);
+  CHECK_EQ(an, 2);
+  CHECK(strcmp(stopName, "P-ta Cipariu") == 0);
+  CHECK_EQ(ageS, 2);
+  CHECK(strcmp(arr[0].line, "32") == 0 && arr[0].minutes == 4 && arr[0].stopsAway == 1 && strcmp(arr[0].vehicle, "687") == 0);
+  CHECK(strcmp(arr[1].line, "21") == 0 && arr[1].minutes == 6 && arr[1].stopsAway == 2);
+}
+
 int main() {
   testTimeZone();
   testDayType();
@@ -437,6 +508,7 @@ int main() {
   testNames();
   testLayout();
   testSearch();
+  testHourGrid();
   printf("clujbus: %d checks passed, %d failed\n", passed, failed);
   return failed ? 1 : 0;
 }

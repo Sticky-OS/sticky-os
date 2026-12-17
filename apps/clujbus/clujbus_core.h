@@ -74,6 +74,45 @@ int linesOfArea(const Db &db, int area, uint16_t *out, int cap);
 // A line's two ends as listed for direction `dir` (0 tur, 1 retur), from the first day type that has them; false if none.
 bool termini(const Db &db, int line, int dir, int dayTypeFirst, int *from, int *to);
 
+// Full-day hour-grid helpers for one (line, dir, dayType):
+// activeHours fills `hours` (sorted ascending, 0..25) with hours that have >= 1 departure; returns count.
+int activeHours(const Db &db, int line, int dir, int dayType, uint8_t *hours, int cap);
+// hourDepartures fills `mins` (sorted ascending, 0..59, deduped) for `hour`; returns count.
+int hourDepartures(const Db &db, int line, int dir, int dayType, int hour, uint8_t *mins, int cap);
+// Next `cap` upcoming departures (in minutes from today's midnight) for one (line, dir) starting at `utc`.
+// Also sets *outNowMin (current minute of day) and *outDayType (today's DAY_LV/S/D).
+int upcomingForLine(const Db &db, int64_t utc, int line, int dir, int32_t *outAbs, int cap, int *outNowMin, int *outDayType);
+
+// One live vehicle parsed from https://clujbus.live/api/vehicles:
+// row format: [id, label, lat, lon, ts_ms, speed_kmh, route_id, trip_id, type, wheelchair]
+struct LiveBus {
+  char label[12];  // fleet number, e.g. "428"
+  int16_t speed;   // km/h
+  int8_t dir;      // 0 outbound (_0), 1 return (_1), -1 unknown
+};
+// Parses vehicles matching `routeId` from `json`. Fills up to `cap` matching entries in `out`
+// (preferring `wantDir` when >= 0) and reports counts for the whole route.
+int parseLiveVehicles(const char *json, uint16_t routeId, int wantDir, LiveBus *out, int cap,
+                      int *outTotal, int *outDir0, int *outDir1);
+
+// Parsed result from POST https://clujbus.live/mcp tool `line_info` (structuredContent):
+struct McpLineInfo {
+  int vehiclesNow;           // live active vehicles on route (-1 if missing)
+  char next[2][5][8];        // up to 5 next "HH:MM" departures per direction (0..1)
+  int nextCount[2];
+};
+bool parseMcpLineInfo(const char *json, McpLineInfo *out);
+
+// Parsed arrival from POST https://clujbus.live/mcp tool `live_arrivals` (structuredContent):
+struct McpArrival {
+  char line[12];
+  char towards[40];
+  char vehicle[12];
+  int minutes;
+  int stopsAway;
+};
+int parseMcpLiveArrivals(const char *json, McpArrival *out, int cap, char *stopOut, int stopCap, int *ageS);
+
 // Layout decisions, apart from the fonts (the screen measures the text, these decide): a "from -> to" pair
 // fits one row when both names and the arrow (ARROW_W wide, ARROW_GAP either side) fit `room` pixels.
 static const int ARROW_W = 26, ARROW_GAP = 8;
