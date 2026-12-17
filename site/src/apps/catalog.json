@@ -72,13 +72,13 @@
   {
    "id": "hello",
    "name": "Hello",
-   "version": "1.0.1",
+   "version": "1.0.2",
    "api": 1,
    "description": "The smallest Sticky OS app: proves a package from microSD loads, draws and answers taps.",
    "author": "Sticky OS",
    "size": 10240,
-   "sha256": "40860d2eae44826de51d47b682b9b78de2a3041509ac63a29b7662cbd3120c44",
-   "url": "hello-1.0.1.sapp",
+   "sha256": "ab60a04c13567830c2a9dddcde6264adb8d78a4257f1fde130bd85e2b948c444",
+   "url": "hello-1.0.2.sapp",
    "category": "developer",
    "tags": [
     "example",
@@ -89,7 +89,7 @@
     "en"
    ],
    "needs": {},
-   "updated": "2026-12-09"
+   "updated": "2026-12-17"
   },
   {
    "id": "sysmon",
