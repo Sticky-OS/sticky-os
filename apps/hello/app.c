@@ -42,7 +42,7 @@ static void hello_draw(void *state, const sticky_api *api) {
   api->round_rect(bx + 1, by + 1, bw - 2, bh - 2, 17, STICKY_INK, 0);
   api->format(line, sizeof line, s && s->taps ? "Tapped %d time%s" : "Tap me", s ? s->taps : 0, s && s->taps == 1 ? "" : "s");
   centre(api, by + bh / 2 + 9, STICKY_FONT_BOLD, line);
-  centre(api, h - 22, STICKY_FONT_SMALL, "hello 1.0.0 - API v1");
+  centre(api, h - 22, STICKY_FONT_SMALL, "hello 1.0.2 - API v1");
 }
 
 static int hello_tap(void *state, const sticky_api *api, int x, int y) {
