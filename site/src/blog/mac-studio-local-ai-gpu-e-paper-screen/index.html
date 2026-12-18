@@ -121,6 +121,41 @@ Uptime|2d 13h|-|up</code></pre>
         <pre><code>pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"</code></pre></li>
       <li><strong>Connect them:</strong> plug the board into the Mac and run <code>sticky-monitor --install</code>. It starts by itself at login from then on. For a Mac the board isn’t plugged into, use your own broker: <code>sticky-monitor --broker mqtts://your-broker:8883 --user you --install</code>.</li>
     </ol>
+    <h3>What the terminal shows</h3>
+    <p>This is a real run, recorded for the video on a Mac Studio on 18 December 2026 (pipx 1.21.8, sticky-monitor 0.3.0). The install takes about eight seconds:</p>
+    <pre><code>$ pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"
+creating virtual environment...
+creating shared libraries...
+upgrading shared libraries...
+determining package name from 'git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host'...
+creating virtual environment...
+installing sticky-monitor from spec 'git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host'...
+done! ✨ 🌟 ✨
+  installed package sticky-monitor 0.3.0, installed using Python 3.12.10
+  These apps are now available
+    - sticky-monitor</code></pre>
+    <p>Plug the board in. To check that the Mac sees it (optional: the program finds it by itself), list the USB serial devices. The number after <code>usbmodem</code> is different on every board:</p>
+    <pre><code>$ ls /dev/cu.usbmodem*
+/dev/cu.usbmodem5CE61215071</code></pre>
+    <p><code>--print</code> shows what would be sent without sending it: a title line, one line per reading, then the history lines the graphs are drawn from (shortened here):</p>
+    <pre><code>$ sticky-monitor --print
+studio|12:29|1797589797
+CPU|13%|13|cpu
+GPU|11%|11|gpu
+Memory|20.9 / 48.0 GB|44|mem
+Disk|823 / 995 GB|83|disk
+Temp|45 C|-|temp
+Load|3.38 3.39 2.79|-|load
+Uptime|3d 3h|-|up
+@h|0|CDCCCCCCCCCCCCCCDCCDCDCCCCCCCCCGCCCCDDCCCDDCCDEEEHKVMSFIEmLI
+…</code></pre>
+    <p><code>--once</code> measures and sends one message, and System Monitor on the board redraws:</p>
+    <pre><code>$ sticky-monitor --once --name studio
+sent over USB</code></pre>
+    <p>After <code>sticky-monitor --install</code>, <code>--status</code> says whether it starts by itself (the lines after the first list the last few sends):</p>
+    <pre><code>$ sticky-monitor --status
+starts at login, now running</code></pre>
+
     <p>The full guide, with Linux and the troubleshooting, is at <a href="../../monitor/">stickyos.org/monitor</a>.</p>
 
     <h2>What it doesn’t do</h2>
