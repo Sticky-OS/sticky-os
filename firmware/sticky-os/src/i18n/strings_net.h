@@ -119,10 +119,11 @@ S(S_N_MIC_NOTHING, "The microphone sent nothing.")
 // Recipes show it as a message that wraps, two or three lines)
 S(S_N_AI_NO_CREDIT, "The AI account is out of credit (quota).")
 S(S_N_AI_KEY_REJECTED, "AI key rejected: it's expired or wrong. Change it in the setup app.")
-S(S_N_AI_NO_MODEL, "OpenAI doesn't know the model in the settings.")
+S(S_N_AI_NO_MODEL, "%s doesn't know the model in the settings.")  // %s: "OpenAI", "OpenRouter" or the relay
+S(S_N_AI_PRIVACY, "Your privacy settings at %s don't allow this model.")  // %s: "OpenRouter"
 S(S_N_VOICE_NO_KEY, "Voice notes need an OpenAI key: add it in the setup app.")
 S(S_N_VOICE_NO_WIFI, "No WiFi: I can't turn speech into text.")
-S(S_N_VOICE_NOT_STT, "%s sent a reply that isn't speech to text.")  // %s: "OpenAI" or the relay
+S(S_N_VOICE_NOT_STT, "%s sent a reply that isn't speech to text.")  // %s: "OpenAI", "OpenRouter" or the relay
 S(S_N_VOICE_NO_WORDS, "I didn't hear any words.")
 S(S_N_NOTES_NO_KEY, "No OpenAI key set, so no AI.")
 S(S_N_NOTES_NO_WIFI, "No WiFi, so no AI.")

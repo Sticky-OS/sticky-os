@@ -117,6 +117,7 @@ What each section needs:
 | Calendar | the iCalendar parser and repeating events | `firmware/test/ics/run.sh` |
 | Background refresh | timer-wake scheduling, quiet hours, daily targeting, exponential failure backoff, battery floor | `firmware/test/refresh/run.sh` |
 | Screen lock | the PIN pad's steps (unlock, turn on, turn off, change), the wait after wrong tries, when the board locks | `firmware/test/lock/run.sh` |
+| AI service | OpenAI or OpenRouter by the key: the address, the model asked for, the errors told apart | `firmware/test/ai/run.sh` |
 | QR codes | the QR encoder (V1–V10, RS syndromes), WiFi QR escaping, and QR cards config | `firmware/test/qr/run.sh` |
 | Books | the readers (EPUB, MOBI, AZW3, PDF), pages, library, fonts | `firmware/test/ebook/run.sh`, `firmware/test/ebook/fonts.sh` |
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them; Bimaru: puzzles at each size (a proper fleet, one solution by two solvers and a brute-force search), its play helpers; Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |

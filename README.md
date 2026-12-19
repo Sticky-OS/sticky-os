@@ -19,7 +19,7 @@ firmware.
 
 - **Weather station**: now, five days and each day's hours (Open-Meteo, no key)
 - **E-ink calendar**: Google, iCloud or Outlook through an iCal link; day and week views
-- **Notes and voice notes**: typed or spoken, sorted by AI (your own OpenAI key)
+- **Notes and voice notes**: typed or spoken, sorted by AI (your own OpenAI or OpenRouter key)
 - **E-reader**: EPUB, MOBI, AZW3 (without DRM), FB2, PDF (as text) and plain text from a microSD card
 - **E-paper photo frame**: photos in four greys, sent from the browser or read from microSD
 - **Clock, timer, quote of the day, recipes, and games**: 2048, Solitaire, Mines, Chess, Bimaru and more, and a daily Sudoku, the same puzzle on every board
@@ -54,7 +54,7 @@ The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy
 | Clock | Large time and date, indoor temperature and humidity |
 | Weather | Now and five days, and any day's hours (Open-Meteo, no key needed) |
 | Calendar | What's on now and next, the week, the agenda (your Google, iCloud or Outlook calendar's iCal link; or your InfluxDB) |
-| Notes | Tasks and notes, typed or spoken; the AI sorts them (needs an OpenAI key) |
+| Notes | Tasks and notes, typed or spoken; the AI sorts them (needs an OpenAI or OpenRouter key) |
 | Timer | A countdown that rings even with sounds off |
 | Photos | Photos sent from the setup app, and JPEGs from a microSD card; double-tap for full screen |
 | Quote | Quote of the Day from ZenQuotes, or the board's own list offline; double-tap for full screen |
@@ -63,7 +63,7 @@ The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy
 | QR codes | A Guest WiFi QR code (password kept secret and never shown on screen) and up to six website, link or text QR cards; double-tap for full screen. Hidden until configured |
 | ClujBus | An optional app (install it from the setup app: *Apps* → *Get more apps*). Cluj-Napoca's buses, trams and trolleybuses from the timetables in the app (no network or key): the departures of your favorite neighborhood for the next 20 minutes, all lines or each end's, or only your favorite lines; every neighborhood, and every line's own page. Romanian too. Live arrivals on the map: [clujbus.live](https://clujbus.live/en/) |
 | Calculator | An optional app (install it from the setup app: *Apps* → *Get more apps*). A pocket calculator with big seven-segment digits: + − × ÷ (× and ÷ first, as on a phone), percent, ± and a back key, the sum shown above the result; OK is =. The decimal comma in every language but English |
-| Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI key) |
+| Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI or OpenRouter key) |
 | Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels), Bimaru (battleship solitaire, three sizes, every puzzle with one solution) |
 | Claude | Your weekly Claude Code usage, from your own MQTT broker |
 | Settings | Language, rotation, sound, sleep, background refresh, screen lock (a PIN), WiFi, which apps show, software update |
@@ -193,10 +193,11 @@ board. In it:
 
   The link is a password to that calendar: the board keeps it and never
   sends it back. If one leaks, reset it in the calendar service.
-- **OpenAI key** (optional): voice notes, dictation, sorting notes,
-  recipes, and AI quizzes and stories. Everything else works without it.
-  The requests go from the board straight to OpenAI (or a relay of your
-  own), on your OpenAI account.
+- **OpenAI or OpenRouter key** (optional): voice notes, dictation, sorting
+  notes, recipes, and AI quizzes and stories. Everything else works without
+  it. The requests go from the board straight to the service the key is from
+  (or a relay of your own), on your account there. With an OpenRouter key the
+  board asks [free models](docs/guide.md#openrouter) first.
 - **For power users** (optional): an MQTT broker (Claude usage, System Monitor, telemetry),
   InfluxDB (calendar events you write there yourself; merged with the
   links), your own CA, a relay on your network.

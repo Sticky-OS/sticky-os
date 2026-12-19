@@ -23,7 +23,7 @@ static const CfgKey KEYS[] = {
   {"weather.place",       "wx_place",    CFG_STR,    false, CHK_TEXT,   0,    40,    "",                       "Town shown with the weather"},
   {"weather.lat",         "wx_lat",      CFG_FLOAT,  false, CHK_TEXT,   -90,  90,    "",                       "Latitude"},
   {"weather.lon",         "wx_lon",      CFG_FLOAT,  false, CHK_TEXT,   -180, 180,   "",                       "Longitude"},
-  {"openai.api_key",      "oai_key",     CFG_STR,    true,  CHK_TOKEN,  20,   256,   "",                       "OpenAI API key"},
+  {"openai.api_key",      "oai_key",     CFG_STR,    true,  CHK_TOKEN,  20,   256,   "",                       "OpenAI or OpenRouter API key"},
   {"openai.relay_host",   "oai_relay",   CFG_STR,    false, CHK_HOST,   0,    253,   "",                       "Relay host on your network; empty: straight to OpenAI"},
   {"openai.relay_port",   "oai_rport",   CFG_INT,    false, CHK_TEXT,   1,    65535, "8460",                   "Relay port"},
   {"voice.stt_local",     "stt_local",   CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Speech to text through the relay's own engine"},

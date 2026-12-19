@@ -98,11 +98,11 @@ then 1, 2, 4 and every 5 minutes.
 | `device.timezone` | A POSIX TZ string; the app picks it from a city. Not set: the clock follows the weather's place (the UTC offset open-meteo gives for it, so summer time changes within the hour), and UTC until the first forecast | the weather's |
 | `weather.locate` | Find the town from the board's internet address (ip-api.com, once per start) | on |
 | `weather.place`, `weather.lat`, `weather.lon` | The town shown, and where the forecast is for (used until the lookup answers, or always when it's off) | none |
-| `openai.api_key` | Secret. Voice notes, dictation and sorting notes with AI. Without it, typed notes are sorted by how they start | none |
-| `openai.relay_host`, `openai.relay_port` | A relay on your own network that passes OpenAI requests on (see [A relay](#a-relay)); empty: straight to `api.openai.com` | none, 8460 |
+| `openai.api_key` | Secret. An OpenAI key, or an OpenRouter one (see [OpenRouter](#openrouter)). Voice notes, dictation and sorting notes with AI. Without it, typed notes are sorted by how they start | none |
+| `openai.relay_host`, `openai.relay_port` | A relay on your own network that passes OpenAI requests on (see [A relay](#a-relay)); empty: straight to `api.openai.com` (or `openrouter.ai`) | none, 8460 |
 | `voice.stt_local` | Ask the relay to use its own speech-to-text engine. Only builds that know your relay's header send the request (see [A relay](#a-relay)); release builds leave it to the relay | off |
-| `notes.stt_model` | The speech-to-text model | `gpt-4o-mini-transcribe` |
-| `notes.ai_model` | The model that turns words into tasks and notes, and writes recipes | `gpt-5-mini` |
+| `notes.stt_model` | The speech-to-text model | `gpt-4o-mini-transcribe`; with an OpenRouter key `fish-audio/transcribe-2-pro:free` |
+| `notes.ai_model` | The model that turns words into tasks and notes, and writes recipes | `gpt-5-mini`; with an OpenRouter key `~z-ai/glm-latest:free,openai/gpt-6-luna` |
 | `mqtt.host`, `mqtt.port`, `mqtt.tls` | Your MQTT broker (Claude usage, System Monitor, telemetry) | none, 8883, on |
 | `mqtt.ca` | Your own CA certificate (PEM), for your broker, relay and InfluxDB; empty: the public CAs | none |
 | `mqtt.user`, `mqtt.password` | The broker login (the password is secret) | none |
@@ -117,7 +117,7 @@ then 1, 2, 4 and every 5 minutes.
 | `update.auto` | Install a new release by itself (see [Updates](../README.md#updates)). Releases aren't signed yet, so it starts off | off |
 | `update.url` | The release feed, for a fork: a `releases/latest` JSON like GitHub's. Empty: GitHub. Must be https (plain `http://` only in a test build, see [development](development.md)) | none |
 | `quotes.online` | Quote of the Day from ZenQuotes (zenquotes.io); off: only the board's own list, and the board never asks ZenQuotes. Also a switch in Settings | on |
-| `games.ai` | Quiz and Adventure ask the AI (`notes.ai_model`, with the OpenAI key) for a quiz on any theme and each scene of a story; off: only their built-in questions and story, and nothing is sent. Also a switch in Settings (*AI in games*) | on |
+| `games.ai` | Quiz and Adventure ask the AI (`notes.ai_model`, with the OpenAI or OpenRouter key) for a quiz on any theme and each scene of a story; off: only their built-in questions and story, and nothing is sent. Also a switch in Settings (*AI in games*) | on |
 | `refresh.interval` | Silent timer-wake refresh while asleep: `off`, `30m`, `1h`, `2h`, `3h`, `6h` or `daily` (once a day at `refresh.start_hour`). Also in Settings → Background refresh on the board | `off` |
 | `refresh.start_hour`, `refresh.end_hour` | Active window for background refresh (`0` to `23`, local time). Quiet hours outside `[start_hour, end_hour)` are skipped; equal values mean 24/7 with no quiet hours, and `start_hour > end_hour` wraps overnight. In `daily` mode, `start_hour` is the wake hour | `7`, `22` |
 | `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar) | `weather` |
@@ -222,11 +222,36 @@ CAs, straight from the calendar service: nothing goes through anyone else.
   calendars shows once. At most 200 events, the soonest first. Tap an
   event to see which calendar it's from (its label).
 
+## OpenRouter
+
+The AI key can be one from [OpenRouter](https://openrouter.ai) instead of
+OpenAI: paste it in the same place. Its keys start with `sk-or-`, which is
+how the board knows to send its requests to `openrouter.ai`. Nothing else
+needs setting. With the two models left alone:
+
+- Notes, Recipes, Quiz and Adventure ask the newest free GLM
+  (`~z-ai/glm-latest:free`) and, when it's busy, `openai/gpt-6-luna`, which
+  is paid from your OpenRouter credit: in December 2026 a quiz cost about
+  $0.0004. You can give a key its own limit on openrouter.ai.
+- Voice notes and dictation use `fish-audio/transcribe-2-pro:free`.
+
+To use others, put their full names in `notes.ai_model` or
+`notes.stt_model`. `notes.ai_model` can be several with commas between them,
+tried in that order; only `~z-ai/glm-latest:free` there means never paying.
+Recipes, Quiz and Adventure need models that support structured outputs. A
+name without its maker is taken as OpenAI's (`gpt-5-mini` is
+`openai/gpt-5-mini`).
+
+Free models have a limit of requests a day, can be slow or busy, and some of
+their providers may keep what's sent to them or train on it, so mind what you
+put in your notes. OpenRouter's own privacy settings say which of them your
+key may use.
+
 ## A relay
 
 `openai.relay_host` points the AI's requests (voice notes, dictation,
 recipes, the games) at an HTTPS server on your own network instead of
-`api.openai.com`. It must take the same paths and answer as OpenAI does:
+`api.openai.com` (or `openrouter.ai`). It must take the same paths and answer as OpenAI does:
 `/v1/audio/transcriptions` (speech to text) and `/v1/responses` (the
 model). The board sends the request as it would to OpenAI, with the OpenAI
 key in the `Authorization` header, and checks the relay's certificate
