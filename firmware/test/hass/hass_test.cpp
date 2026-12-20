@@ -33,9 +33,9 @@ int main() {
   CHECK(!hassParseUrl("http://x y", u, why));
 
   hassParseUrl("http://192.168.1.100:8123", u, why);
-  std::string h = wsHandshake(u, "dGhlIHNhbXBsZSBub25jZQ==");
+  std::string h = wsHandshake(u, "dGhlIHNhbXBsZSBub25jZQ==");  // RFC 6455's sample nonce, not a secret. gitleaks:allow
   CHECK(h.find("GET /api/websocket HTTP/1.1\r\n") == 0 && h.find("Host: 192.168.1.100:8123\r\n") != std::string::npos);
-  CHECK(h.find("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n") != std::string::npos && h.size() > 4 && h.substr(h.size() - 4) == "\r\n\r\n");
+  CHECK(h.find("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n") != std::string::npos && h.size() > 4 && h.substr(h.size() - 4) == "\r\n\r\n");  // RFC 6455's sample nonce, not a secret. gitleaks:allow
   CHECK(wsHandshakeOk("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n", why));
   CHECK(!wsHandshakeOk("HTTP/1.1 404 Not Found\r\n\r\n", why) && why.find("404") != std::string::npos);
   CHECK(!wsHandshakeOk("HTTP/1.1 200 OK\r\n\r\n", why));
