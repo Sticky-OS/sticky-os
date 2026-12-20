@@ -68,6 +68,21 @@ and hears of a new one as `STICKY_EV_HOST`; see `sdk/sticky_app.h` and
 [the protocol](../docs/protocol.md). Such an app parses text from anyone on the broker, so it
 needs a test that feeds it hostile messages under the sanitizers. `apps/sysmon` is the first.
 
+## Home Assistant (app interface 5)
+
+An app whose `app.json` has `"needs": {"hass": true}` can talk to the owner's Home Assistant over
+its websocket API. The firmware holds the connection (`firmware/sticky-os/hass.cpp`): it opens it
+when the app opens and closes it when the app does, logs in with `hass.token` itself (the app never
+sees the token), pings, and reconnects after a drop. The app sends requests with `hass_send` (the
+firmware numbers nothing: the app writes its own `id`s), hears each message as `STICKY_EV_HASS`
+(`a` 0, `text` the JSON) and each change of the connection as `STICKY_EV_HASS` with `a` -1
+(`hass_state` says which, and why it failed). `hass_redraw` is the owner's `hass.redraw`. Messages
+come from the owner's server, but the app still parses them as hostile: `apps/hass` has the tests.
+
+On a timer wake from deep sleep with the Home Assistant app on screen, the firmware reconnects,
+waits until the app has had its messages and Home Assistant has gone quiet (30 s at most), draws
+once and sleeps again (`refresh.*` sets when).
+
 ## ClujBus
 
 It was built into the firmware until it became the first optional app: now it's on a board's Home

@@ -104,8 +104,11 @@ then 1, 2, 4 and every 5 minutes.
 | `notes.stt_model` | The speech-to-text model | `gpt-4o-mini-transcribe` |
 | `notes.ai_model` | The model that turns words into tasks and notes, and writes recipes | `gpt-5-mini` |
 | `mqtt.host`, `mqtt.port`, `mqtt.tls` | Your MQTT broker (Claude usage, System Monitor, telemetry) | none, 8883, on |
-| `mqtt.ca` | Your own CA certificate (PEM), for your broker, relay and InfluxDB; empty: the public CAs | none |
+| `mqtt.ca` | Your own CA certificate (PEM), for your broker, relay, InfluxDB and an `https://` Home Assistant; empty: the public CAs | none |
 | `mqtt.user`, `mqtt.password` | The broker login (the password is secret) | none |
+| `hass.url` | Your Home Assistant's address (`http://homeassistant.local:8123`, an `https://` one, or with a path prefix). `https://` is checked against `mqtt.ca` when set, then the public CAs. The Home Assistant app connects to it only while it's on screen | none |
+| `hass.token` | Secret. A long-lived access token from a Home Assistant user's profile (Security). Best a user of its own, set to log in from the local network only | none |
+| `hass.redraw` | The Home Assistant app redraws for changes at most once in this many seconds (0: at once). Something new to check is drawn at once | 60 |
 | `claude.topic` | The topic prefix you publish the Claude usage numbers under | none |
 | `bus.stops` | The Bus UK app's stops, one or two: ATCO codes (`490008660N`, `2500717`) or their bustimes.org addresses (`https://bustimes.org/stops/2500717`), with spaces, commas or new lines between them | none |
 | `bus.tapi_id`, `bus.tapi_key` | Your TransportAPI app ID and key (developer.transportapi.com), for stops outside London: NextBuses' times. The key is secret. Free for 30 requests a day | none |
@@ -120,7 +123,7 @@ then 1, 2, 4 and every 5 minutes.
 | `games.ai` | Quiz and Adventure ask the AI (`notes.ai_model`, with the OpenAI key) for a quiz on any theme and each scene of a story; off: only their built-in questions and story, and nothing is sent. Also a switch in Settings (*AI in games*) | on |
 | `refresh.interval` | Silent timer-wake refresh while asleep: `off`, `30m`, `1h`, `2h`, `3h`, `6h` or `daily` (once a day at `refresh.start_hour`). Also in Settings → Background refresh on the board | `off` |
 | `refresh.start_hour`, `refresh.end_hour` | Active window for background refresh (`0` to `23`, local time). Quiet hours outside `[start_hour, end_hour)` are skipped; equal values mean 24/7 with no quiet hours, and `start_hour > end_hour` wraps overnight. In `daily` mode, `start_hour` is the wake hour | `7`, `22` |
-| `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar) | `weather` |
+| `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar). Asleep on the Home Assistant app, a wake updates it whatever this says: it reconnects, draws the dashboard once Home Assistant has sent the latest states (30 s at most) and sleeps again | `weather` |
 | `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
 | `buttons.hold_ok` | What holding OK does: one action, `menu` (the OK menu), `off`, `sleep`, `voice`, `refresh`, `clean`, `home`, `quick` (quick settings), `lock`, or `app:<id>` (a built-in app's id, such as `app:weather`, or an installed app's package id). In Notes and the Recipes list holding OK always records. Never set, a board with `openai.api_key` records (`voice`). Also in Settings → Buttons | `menu` |
 | `buttons.menu` | The OK menu's tiles: up to 4 actions, comma-separated, none twice, not `menu`. `off` goes first when it's missing; `voice` is `clean` on a board that can't record. Also in Settings → Buttons | `off,sleep,voice,home` |
