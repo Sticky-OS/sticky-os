@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 mkdir -p build/out
 CXX=${CXX:-c++}
 FLAGS=(-std=c++17 -O2 -Wall -Wextra -Werror -I../../sticky-os)
+# SANITIZE=1 ./run.sh: with AddressSanitizer and UBSan (a write past a buffer fails here, not only on Linux)
+[ -n "${SANITIZE:-}" ] && FLAGS+=(-g -fsanitize=address,undefined -fno-sanitize-recover=all)
 # Some macOS command line tools don't find libc++'s headers by themselves.
 if ! echo '#include <new>' | "$CXX" -std=c++17 -x c++ -fsyntax-only - 2>/dev/null; then
   SDK=$(xcrun --show-sdk-path 2>/dev/null || true)
