@@ -83,6 +83,10 @@ jobs:
         run: firmware/test/bus/run.sh
       - name: QR encoder, WiFi payload, and cards config
         run: firmware/test/qr/run.sh
+      - name: Home Assistant connection (addresses, the websocket handshake and frames, the login message)
+        run: firmware/test/hass/run.sh
+      - name: Home Assistant app (dashboards to views, every common card type, a stand-in Home Assistant and firmware)
+        run: apps/hass/test/run.sh
       - name: ClujBus (Romania's time, the 20 minute window, the timetables)
         run: apps/clujbus/test/run.sh
       - name: Calculator (its sums; the app with a stand-in firmware)

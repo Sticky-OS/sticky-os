@@ -25,6 +25,7 @@ enum RefreshScreenKind : uint8_t {
   REFRESH_SCREEN_HOME,
   REFRESH_SCREEN_WEATHER,
   REFRESH_SCREEN_CALENDAR,
+  REFRESH_SCREEN_HASS,  // an installed app showing Home Assistant (needs.hass): it updates itself on a wake
 };
 
 struct RefreshConfig {

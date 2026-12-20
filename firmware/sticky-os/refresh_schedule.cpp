@@ -91,7 +91,7 @@ bool refreshBatteryAllowed(const RefreshConfig &cfg, const RefreshContext &ctx) 
 }
 
 bool refreshScreenEligible(RefreshTarget target, RefreshScreenKind screen) {
-  if (screen == REFRESH_SCREEN_HOME || screen == REFRESH_SCREEN_WEATHER) return true;
+  if (screen == REFRESH_SCREEN_HOME || screen == REFRESH_SCREEN_WEATHER || screen == REFRESH_SCREEN_HASS) return true;
   if (screen == REFRESH_SCREEN_CALENDAR && target == REFRESH_WEATHER_CALENDAR) return true;
   return false;
 }

@@ -1,3 +1,3 @@
-# Findings gitleaks reports that aren't secrets. One fingerprint a line.
-# The WebSocket handshake test uses RFC 6455's own sample key ("the sample nonce").
+# False positives, by fingerprint (gitleaks). Each with why.
+# RFC 6455's sample websocket nonce in a test, before it was marked gitleaks:allow (PR #112).
 be16d52e3254a3e7cb4e5eeb345c0bb4c089195c:firmware/test/hass/hass_test.cpp:generic-api-key:38

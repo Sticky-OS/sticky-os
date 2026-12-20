@@ -430,6 +430,10 @@ footer p { margin: 0 0 .5rem; }
 
 /* In the blog post */
 .post-body .video { margin: .5rem 0 2rem; }
+/* a film's chapters under its poster in a post: pills, flush with the text */
+.post-body .video:has(+ .watch-chapters) { margin-bottom: 1rem; }
+.post-body .watch-chapters { padding-left: 0; margin: 0 0 2.2rem; }
+.post-body .watch-chapters li { margin: 0; }
 .post-body .videos { display: grid; gap: 1.5rem; margin: 2rem 0 1.4rem; }
 .post-body .videos .video { margin: 0; }
 @media (min-width: 34.01rem) { .post-body .videos { grid-template-columns: 1fr 1fr; } }
