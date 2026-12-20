@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
   {
     std::vector<uint8_t> paper(NW / 8 * NH, 0xFF), noise(NW / 8 * NH), text(NW / 8 * NH, 0xFF), grey(NW / 4 * NH);
     for (auto &b : noise) b = next();
-    for (int y = 40; y < NH; y += 24)  // rows of "letters": short ink runs on paper
+    for (int y = 40; y + 14 <= NH; y += 24)  // rows of "letters", 14 px tall: short ink runs on paper
       for (int x = 4; x < NW / 8 - 4; x++)
         for (int k = 0; k < 14; k++) text[(y + k) * (NW / 8) + x] = next() | 0x81;
     for (int y = 0; y < NH; y++)  // a photo: a gradient with noise
