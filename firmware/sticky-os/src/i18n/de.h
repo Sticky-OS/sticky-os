@@ -878,6 +878,7 @@
 {S_N_AI_KEY_REJECTED, "KI-Schlüssel abgelehnt: abgelaufen oder falsch. Ändere ihn in der Setup-App."},
 {S_N_AI_NO_MODEL, "%s kennt das Modell in den Einstellungen nicht."},
 {S_N_AI_PRIVACY, "Deine Datenschutzeinstellungen bei %s erlauben dieses Modell nicht."},
+{S_N_AI_VOICE_CREDIT, "Sprachnotizen über OpenRouter brauchen Guthaben im Konto (mindestens 0,50 $), auch mit einem kostenlosen Modell."},
 {S_N_VOICE_NO_KEY, "Sprachnotizen brauchen einen OpenAI-Schlüssel: füge ihn in der Setup-App hinzu."},
 {S_N_VOICE_NO_WIFI, "Kein WiFi: Ich kann Sprache nicht in Text umwandeln."},
 {S_N_VOICE_NOT_STT, "%s schickte keine Sprache-zu-Text-Antwort."},

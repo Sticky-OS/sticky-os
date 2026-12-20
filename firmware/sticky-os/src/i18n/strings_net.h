@@ -121,6 +121,7 @@ S(S_N_AI_NO_CREDIT, "The AI account is out of credit (quota).")
 S(S_N_AI_KEY_REJECTED, "AI key rejected: it's expired or wrong. Change it in the setup app.")
 S(S_N_AI_NO_MODEL, "%s doesn't know the model in the settings.")  // %s: "OpenAI", "OpenRouter" or the relay
 S(S_N_AI_PRIVACY, "Your privacy settings at %s don't allow this model.")  // %s: "OpenRouter"
+S(S_N_AI_VOICE_CREDIT, "Voice notes through OpenRouter need credit on the account (at least $0.50), even with a free model.")
 S(S_N_VOICE_NO_KEY, "Voice notes need an OpenAI key: add it in the setup app.")
 S(S_N_VOICE_NO_WIFI, "No WiFi: I can't turn speech into text.")
 S(S_N_VOICE_NOT_STT, "%s sent a reply that isn't speech to text.")  // %s: "OpenAI", "OpenRouter" or the relay

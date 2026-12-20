@@ -881,6 +881,7 @@
 {S_N_AI_KEY_REJECTED, "Chiave IA rifiutata: è scaduta o sbagliata. Cambiala nell'app di configurazione."},
 {S_N_AI_NO_MODEL, "%s non conosce il modello nelle impostazioni."},
 {S_N_AI_PRIVACY, "Le tue impostazioni di privacy su %s non consentono questo modello."},
+{S_N_AI_VOICE_CREDIT, "Le note vocali con OpenRouter richiedono credito sull'account (almeno 0,50 $), anche con un modello gratuito."},
 {S_N_VOICE_NO_KEY, "Le note vocali richiedono una chiave OpenAI: aggiungila nell'app di configurazione."},
 {S_N_VOICE_NO_WIFI, "Nessun WiFi: non posso trascrivere la voce."},
 {S_N_VOICE_NOT_STT, "%s ha inviato una risposta che non è una trascrizione."},

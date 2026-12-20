@@ -916,6 +916,7 @@
 {S_N_AI_KEY_REJECTED, "Cheie IA respinsă: e expirată sau greșită. Schimbați-o în aplicația de configurare."},
 {S_N_AI_NO_MODEL, "%s nu cunoaște modelul din setări."},
 {S_N_AI_PRIVACY, "Setările dvs. de confidențialitate din %s nu permit acest model."},
+{S_N_AI_VOICE_CREDIT, "Notițele vocale prin OpenRouter au nevoie de credit în cont (cel puțin 0,50 $), chiar și cu un model gratuit."},
 {S_N_VOICE_NO_KEY, "Notele vocale au nevoie de o cheie OpenAI: adăugați-o în aplicația de configurare."},
 {S_N_VOICE_NO_WIFI, "Fără WiFi: nu pot transforma vorbirea în text."},
 {S_N_VOICE_NOT_STT, "%s a trimis un răspuns care nu e o transcriere."},

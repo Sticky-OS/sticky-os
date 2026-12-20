@@ -65,6 +65,10 @@ int main() {
   CHECK(aiFailure(404, "{\"error\":{\"message\":\"0 endpoints out of 1 requested are available matching your guardrail "
                        "restrictions and data policy.\",\"code\":404}}") == AI_FAIL_PRIVACY);
   CHECK(aiFailure(404, "{\"error\":{\"message\":\"No endpoints found matching your data policy\",\"code\":404}}") == AI_FAIL_PRIVACY);
+  // Speech to text on OpenRouter, an account with less than $0.50: not "out of credit" in general.
+  CHECK(aiFailure(402, "{\"error\":{\"message\":\"This request requires at least $0.50 in balance for audio. To increase, visit "
+                       "https://openrouter.ai/settings/credits\",\"code\":402}}") == AI_FAIL_VOICE_CREDIT);
+  CHECK(aiFailure(402, "{\"error\":{\"message\":\"Insufficient credits\",\"code\":402}}") == AI_FAIL_CREDIT);
   CHECK(aiFailure(429, "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day\",\"code\":429}}") == AI_FAIL_OTHER);
   CHECK(aiFailure(503, "") == AI_FAIL_OTHER);
 

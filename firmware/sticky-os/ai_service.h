@@ -68,9 +68,11 @@ inline std::string aiHeard(const std::string &text) {
 }
 
 // Why a request failed, when the reply says: the two services word it differently.
-enum AiFailure { AI_FAIL_OTHER, AI_FAIL_CREDIT, AI_FAIL_KEY, AI_FAIL_MODEL, AI_FAIL_PRIVACY };
+enum AiFailure { AI_FAIL_OTHER, AI_FAIL_CREDIT, AI_FAIL_KEY, AI_FAIL_MODEL, AI_FAIL_PRIVACY, AI_FAIL_VOICE_CREDIT };
 inline AiFailure aiFailure(int code, const char *reply) {
   auto has = [&](const char *what) { return strstr(reply, what) != nullptr; };
+  // OpenRouter: speech to text wants some credit on the account, even with a free model.
+  if (has("balance for audio")) return AI_FAIL_VOICE_CREDIT;
   if (code == 402 || has("insufficient_quota")) return AI_FAIL_CREDIT;
   if (code == 401 || has("expired") || has("invalid_api_key")) return AI_FAIL_KEY;
   // OpenRouter: who serves the model may keep or train on what's sent, and the account doesn't allow that.

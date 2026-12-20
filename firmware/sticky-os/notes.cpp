@@ -22,6 +22,16 @@
 // An error reply for the log: its first n characters, with any API key in it
 // ("Incorrect API key provided: sk-proj-abc...xyz") cut to "sk-...", so a
 // pasted log never carries part of a key.
+static String logSafe(const String &reply, unsigned n);
+
+// A failed reply for the log: only its error's message when it has one (not
+// the account's ids around it).
+static String logError(const String &reply) {
+  int at = reply.indexOf("\"error\"");
+  String message = at >= 0 ? jsonString(reply, "message", at) : String();
+  return logSafe(message.length() ? message : reply, 160);
+}
+
 static String logSafe(const String &reply, unsigned n) {
   String s = reply.substring(0, n);
   for (int at = s.indexOf("sk-"); at >= 0; at = s.indexOf("sk-", at + 3)) {
@@ -215,8 +225,10 @@ void notesTestRelay(const String &host, int port) {
 
 static bool viaRelay() { return testHost.length() || cfg::str("openai.relay_host").length() > 0; }
 
-// The key is OpenRouter's (ai_service.h). A relay gets every request as OpenAI's.
-static bool viaOpenRouter() { return !viaRelay() && aiKeyIsOpenRouter(cfg::str("openai.api_key").c_str()); }
+// The key is OpenRouter's (ai_service.h): the requests are OpenRouter's, its
+// models and all, straight to openrouter.ai or through the relay, which must
+// then pass them on there.
+static bool viaOpenRouter() { return aiKeyIsOpenRouter(cfg::str("openai.api_key").c_str()); }
 
 // Who answers, for the screen.
 static const char *serviceName() { return viaRelay() ? T(S_N_SVC_RELAY) : viaOpenRouter() ? "OpenRouter" : "OpenAI"; }
@@ -320,6 +332,7 @@ static String failure(int code, const String &reply) {
     case AI_FAIL_KEY: return T(S_N_AI_KEY_REJECTED);
     case AI_FAIL_MODEL: return capFirst(TF(S_N_AI_NO_MODEL, serviceName()));
     case AI_FAIL_PRIVACY: return TF(S_N_AI_PRIVACY, serviceName());
+    case AI_FAIL_VOICE_CREDIT: return T(S_N_AI_VOICE_CREDIT);
     default: break;
   }
   return netFailText(viaRelay() ? T(S_N_SVC_RELAY) : T(S_N_SVC_AI), code);
@@ -358,7 +371,7 @@ static bool hear(const int16_t *pcm, size_t samples, String &heard, String &erro
   free(body);
   if (code != 200) {
     error = failure(code, reply);
-    Serial.printf("notes: speech to text failed, %d: %s\n", code, logSafe(reply, 160).c_str());
+    Serial.printf("notes: speech to text failed, %d: %s\n", code, logError(reply).c_str());
     return false;
   }
   if (reply.indexOf("\"text\"") < 0) {  // a 200 that isn't speech to text (a captive portal, a wrong server)
@@ -401,6 +414,12 @@ static String listText() {
   return list;
 }
 
+// Which model answered, for the log: on OpenRouter the free one or the one after it.
+static String byModel(const String &reply) {
+  String model = jsonString(reply, "model");
+  return model.length() ? ", by " + logSafe(model, 80) : String();
+}
+
 // The AI's turn, on the job's task: the HTTP status (0: no AI, no WiFi) and its text.
 static int askAi(const String &list, const String &heard, String &out, String &reply) {
   out = "";
@@ -412,7 +431,7 @@ static int askAi(const String &list, const String &heard, String &out, String &r
   int code = post("/v1/responses", "application/json", (const uint8_t *)body.c_str(), body.length(), reply);
   int at = reply.indexOf("\"output_text\"");
   if (code == 200 && at >= 0) out = jsonString(reply, "text", at);
-  Serial.printf("notes: AI answered %d in %lu ms, %u characters\n", code, (unsigned long)(millis() - start), out.length());
+  Serial.printf("notes: AI answered %d in %lu ms, %u characters%s\n", code, (unsigned long)(millis() - start), out.length(), byModel(reply).c_str());
   return code;
 }
 
@@ -431,7 +450,7 @@ static int askJson(const char *name, const String &instructions, const String &s
   int code = post("/v1/responses", "application/json", (const uint8_t *)body.c_str(), body.length(), reply, waitMs);
   int at = reply.indexOf("\"output_text\"");
   if (code == 200 && at >= 0) out = jsonString(reply, "text", at);
-  Serial.printf("%s: AI answered %d in %lu ms, %u characters\n", name, code, (unsigned long)(millis() - start), out.length());
+  Serial.printf("%s: AI answered %d in %lu ms, %u characters%s\n", name, code, (unsigned long)(millis() - start), out.length(), byModel(reply).c_str());
   return code;
 }
 
@@ -462,7 +481,7 @@ static void applyAnswer(const String &heard, int code, const String &out, const 
                  : code == 200        ? String(T(S_N_NOTES_NO_ANSWER))
                                       : failure(code, reply);
     say = why + T(task.length() ? S_N_NOTES_ADDED_TASK : S_N_NOTES_SAVED_NOTE);
-    Serial.printf("notes: %s\n", logSafe(reply, 160).c_str());
+    Serial.printf("notes: %s\n", logError(reply).c_str());
     return;
   }
 

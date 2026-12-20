@@ -233,11 +233,15 @@ needs setting. With the two models left alone:
   (`~z-ai/glm-latest:free`) and, when it's busy, `openai/gpt-6-luna`, which
   is paid from your OpenRouter credit: in December 2026 a quiz cost about
   $0.0004. You can give a key its own limit on openrouter.ai.
-- Voice notes and dictation use `fish-audio/transcribe-2-pro:free`.
+- Voice notes and dictation use `fish-audio/transcribe-2-pro:free`. It costs
+  nothing, but OpenRouter only takes voice from an account with some credit
+  (at least $0.50 in December 2026); without it the board says so.
 
 To use others, put their full names in `notes.ai_model` or
 `notes.stt_model`. `notes.ai_model` can be several with commas between them,
-tried in that order; only `~z-ai/glm-latest:free` there means never paying.
+tried in that order (160 characters in all); only `~z-ai/glm-latest:free`
+there means never paying. The board's log says which model answered
+(`AI answered 200 in ... ms, ... characters, by <model>`).
 Recipes, Quiz and Adventure need models that support structured outputs. A
 name without its maker is taken as OpenAI's (`gpt-5-mini` is
 `openai/gpt-5-mini`).
@@ -253,8 +257,10 @@ key may use.
 recipes, the games) at an HTTPS server on your own network instead of
 `api.openai.com` (or `openrouter.ai`). It must take the same paths and answer as OpenAI does:
 `/v1/audio/transcriptions` (speech to text) and `/v1/responses` (the
-model). The board sends the request as it would to OpenAI, with the OpenAI
-key in the `Authorization` header, and checks the relay's certificate
+model). The board sends the request as it would to OpenAI, with the key in
+the `Authorization` header. With an OpenRouter key the requests are
+OpenRouter's (its model names, and a list of models to try), so the relay
+must pass them on to `https://openrouter.ai/api`. The board checks the relay's certificate
 against your own CA (`mqtt.ca`) when one is set, else the public CAs. A relay
 can log, cache, or send speech to a speech-to-text engine of its own.
 

@@ -879,6 +879,7 @@
 {S_N_AI_KEY_REJECTED, "YZ anahtarı reddedildi: süresi dolmuş ya da yanlış. Kurulum uygulamasından değiştirin."},
 {S_N_AI_NO_MODEL, "%s ayarlardaki modeli tanımıyor."},
 {S_N_AI_PRIVACY, "%s gizlilik ayarlarınız bu modele izin vermiyor."},
+{S_N_AI_VOICE_CREDIT, "OpenRouter üzerinden sesli notlar, ücretsiz bir modelle bile hesapta bakiye ister (en az 0,50 $)."},
 {S_N_VOICE_NO_KEY, "Sesli notlar için OpenAI anahtarı gerekir: kurulum uygulamasından ekleyin."},
 {S_N_VOICE_NO_WIFI, "WiFi yok: konuşmayı metne çeviremiyorum."},
 {S_N_VOICE_NOT_STT, "%s: gelen yanıt konuşmadan metin değil."},
