@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Home Assistant dashboards on a $50 e-paper screen, with nothing to install in Home Assistant</title>
+<meta name="description" content="{{NAME}} 1.24’s Home Assistant app shows your own Home Assistant dashboards on the reTerminal Sticky’s e-paper screen. The board talks to Home Assistant directly with a long-lived access token: no MQTT broker, no add-on, no integration. What it shows, how it works, and how to set it up.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Your Home Assistant dashboards on a $50 e-paper screen">
+<meta property="og:description" content="The reTerminal Sticky shows your own Home Assistant dashboards, read straight from Home Assistant with a token. Nothing to install in Home Assistant, days on a charge, in eleven languages.">
+<meta property="og:url" content="https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home-assistant.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-home-assistant.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The reTerminal Sticky showing a Home Assistant dashboard: Climate with outside temperature and humidity, Lights with Kitchen and Living room at 71%. Text: Your Home Assistant dashboards on e-paper">
+<meta property="article:published_time" content="2026-12-20">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Home Assistant dashboards on a $50 e-paper screen">
+<meta name="twitter:description" content="Your own Home Assistant dashboards on the reTerminal Sticky, read straight from Home Assistant with a token: no broker, no add-on, no integration.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home-assistant.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "Your Home Assistant dashboards on a $50 e-paper screen, with nothing to install in Home Assistant",
+ "description": "Sticky OS 1.24’s Home Assistant app shows your own Home Assistant dashboards on the reTerminal Sticky’s e-paper screen. The board talks to Home Assistant directly with a long-lived access token: no MQTT broker, no add-on, no integration.",
+ "datePublished": "2026-12-20",
+ "dateModified": "2026-12-20",
+ "image": "https://stickyos.org/shots/social-home-assistant.jpg",
+ "url": "https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/",
+ "mainEntityOfPage": "https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/",
+ "about": [{ "@type": "SoftwareApplication", "name": "Home Assistant", "url": "https://www.home-assistant.io/" }],
+ "author": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" },
+ "publisher": { "@type": "Organization", "@id": "https://stickyos.org/#org", "name": "Sticky OS", "url": "https://stickyos.org/" }
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://stickyos.org/" },
+  { "@type": "ListItem", "position": 2, "name": "Blog", "item": "https://stickyos.org/blog/" },
+  { "@type": "ListItem", "position": 3, "name": "Home Assistant dashboards on e-paper", "item": "https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/" }
+ ]
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "HowTo",
+ "name": "Show your Home Assistant dashboards on a reTerminal Sticky",
+ "totalTime": "PT10M",
+ "step": [
+  { "@type": "HowToStep", "name": "Make a user for the board", "text": "In Home Assistant, Settings, People, add a person who can log in, with “Can only log in from the local network” on." },
+  { "@type": "HowToStep", "name": "Create a long-lived access token", "text": "Log in as that user, open the profile, Security, and create a long-lived access token. Copy it: Home Assistant shows it once." },
+  { "@type": "HowToStep", "name": "Give the board the address and the token", "text": "In the Sticky OS setup app, under Home Assistant, paste the address you open Home Assistant at and the token, and save." },
+  { "@type": "HowToStep", "name": "Install the app", "text": "In the setup app’s Apps page, install Home Assistant, then open it on the board." }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article class="post">
+    <header class="post-head wrap narrow">
+      <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-20">20 December 2026</time></p>
+      <h1>Your Home Assistant dashboards on a $50 e-paper screen, with nothing to install in Home Assistant</h1>
+      <p class="lede">{{NAME}} 1.24 brings a Home Assistant app to the reTerminal Sticky. It shows the dashboards you already made in <a href="https://www.home-assistant.io/" target="_blank" rel="noopener noreferrer">Home Assistant</a>, laid out for e-paper, and only what needs looking at is drawn in black. The board talks to Home Assistant itself with a token: no MQTT broker, no add-on, no integration.</p>
+    </header>
+
+    <div class="post-body wrap narrow">
+      <div class="shots single">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/hass-demo-home.png"><img src="../../shots/hass-demo-home.png" width="800" height="480" alt="The Home Assistant app on the board, a Home dashboard, page 1 of 3: Climate with Outside 15.6 °C, Humidity 54%, a heat pump at 25.0 °C and an Ecobee at 23 °C in black, then Lights with Kitchen and Living room at 71% in black and Bedroom Off"></a></div>
+          <figcaption>A Home Assistant dashboard on the board. What’s on (a light, the heating) is drawn in black; the rest stays quiet. Tap a screenshot to see it whole.</figcaption>
+        </figure>
+      </div>
+
+      <h2>What it is</h2>
+      <p>Most Home Assistant wall panels are a tablet or an old phone showing the web interface: bright, always charging, and a screen you have to wake. The Sticky is a small 3.97-inch e-paper board (800 × 480) with a battery and a magnet in each corner. It goes on the fridge, by the door or on a shelf, and what it shows stays there with no power drawn at all.</p>
+      <ul>
+        <li><strong>Your dashboards, not a copy.</strong> The app reads the dashboards you made in Home Assistant: sections views, tiles, entities cards, glance, gauges, buttons, stacks, conditional cards, entity filters and markdown notes. Each view becomes a page or two; UP and DOWN, or a swipe, turn them.</li>
+        <li><strong>Only what needs you in black.</strong> A door left open, a light on, a low battery, something offline: drawn black, and the dashboards list says how many each view has to check. Everything else is plain, so a glance is enough.</li>
+        <li><strong>Every dashboard.</strong> Tap the title for the list of dashboards and views, and pick one. The board remembers it.</li>
+        <li><strong>In your language.</strong> All eleven of the board’s languages, and Home Assistant’s own words for states (“Open”, “Locked”, “Not detected”) come in the same language.</li>
+        <li><strong>Honest about what it can’t draw.</strong> Graphs, maps, cameras and custom cards such as Mushroom aren’t drawn; the page says how many cards it left out instead of guessing.</li>
+      </ul>
+
+      <div class="shots">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/hass-demo-energy.png"><img src="../../shots/hass-demo-energy.png" width="800" height="480" alt="An Energy view: Power now 100 W with a bar, then Air with carbon dioxide 54 ppm, carbon monoxide 54 ppm, CO2 sensor battery 99% and outside sensor battery 12%"></a></div>
+          <figcaption>Gauges get a bar. Page 2 of 3, turned with DOWN.</figcaption>
+        </figure>
+        <figure class="device">
+          <div class="screen"><a href="../../shots/hass-demo-outside.png"><img src="../../shots/hass-demo-outside.png" width="800" height="480" alt="An Outside view: the weather, then Covers with Front Gate Closed, and Hall Window Open 10%, Pergola Roof Open and Bedroom Curtains Open 40% in black"></a></div>
+          <figcaption>Covers: what’s open is black, what’s closed isn’t.</figcaption>
+        </figure>
+      </div>
+
+      <h2>How it works</h2>
+      <p>Home Assistant has a <a href="https://developers.home-assistant.io/docs/api/websocket/" target="_blank" rel="noopener noreferrer">websocket API</a>, the one its own web interface uses. {{NAME}}’s firmware connects to it with a <a href="https://www.home-assistant.io/docs/authentication/#your-account-profile" target="_blank" rel="noopener noreferrer">long-lived access token</a>, asks for your dashboards and the states of the entities on them, and then Home Assistant sends each change as it happens.</p>
+      <ul>
+        <li><strong>The token stays in the firmware.</strong> It’s a secret setting: the setup app never shows it again, and the Home Assistant app on the board never sees it. The firmware logs in for it.</li>
+        <li><strong>Changes come to the board, the board redraws calmly.</strong> E-paper doesn’t want to redraw every second. The app redraws for changes at most once a minute (the <code>hass.redraw</code> setting, from 0 to an hour). Something new to check, such as a door opening, is drawn at once.</li>
+        <li><strong>On battery, it sleeps.</strong> After the sleep time you chose, the connection closes and the last dashboard stays on screen. With background refresh on (every 30 minutes up to once a day, between the hours you pick), the board wakes, reconnects, waits until Home Assistant has sent the latest states, draws the dashboard once and goes back to sleep. Press a button and it wakes straight onto the dashboard.</li>
+        <li><strong>It copes with your network.</strong> If Home Assistant restarts or the Wi-Fi drops, the dashboard stays on screen with the time of its last update, and the board reconnects by itself. If Home Assistant goes silent, the board notices within about a minute and a quarter.</li>
+        <li><strong>https too.</strong> An <code>https://</code> address works with a certificate from a public authority (Nabu Casa, Let’s Encrypt), from your own certificate authority, or self-signed: paste the CA or the certificate under Advanced, MQTT broker, CA certificate.</li>
+      </ul>
+
+      <div class="shots single">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/hass-sections.png"><img src="../../shots/hass-sections.png" width="800" height="480" alt="A sections view, page 1 of 2: Living room 71%, Bedroom blind Open 40.0% and Back door Locked; Heating Off and Kitchen light Off; then House mode Home, Target temperature 21.0 °C and Visitors today 3"></a></div>
+          <figcaption>A sections view: its headings become the board’s headings, and its tiles keep their order.</figcaption>
+        </figure>
+      </div>
+
+      <h2>Set it up in about ten minutes</h2>
+      <p>You need Home Assistant on your network, a reTerminal Sticky on {{NAME}} 1.24 or later (<a href="../../install/">install it from your browser</a>), and Chrome or Edge for the setup app.</p>
+      <ol>
+        <li><strong>Make a user for the board.</strong> In Home Assistant: Settings, People, Add person, allow it to log in, and turn on <em>Can only log in from the local network</em>. It doesn’t need to be an administrator. The board can then see what that user can see, and nothing more.</li>
+        <li><strong>Create a long-lived access token.</strong> Log in as that user, open the profile (bottom left), the Security tab, and under <em>Long-lived access tokens</em>, Create token. Name it “Sticky” and copy it: Home Assistant shows it only once.</li>
+        <li><strong>Give the board the address and the token.</strong> Plug the Sticky in over USB, open the <a href="../../setup/">setup app</a>, and under <strong>Home Assistant</strong> paste the address you open Home Assistant at (for example <code>http://homeassistant.local:8123</code>) and the token. Save: the board restarts with them.</li>
+        <li><strong>Install the app.</strong> In the setup app’s Apps page, install <strong>Home Assistant</strong> (it says “Needs your Home Assistant”), then open it on the board. The first dashboard appears in a few seconds.</li>
+        <li><strong>Choose how it refreshes</strong> (optional). Under Board, Background refresh: how often the board wakes on battery to update the dashboard, and between which hours. Under Advanced, how often it redraws while awake.</li>
+      </ol>
+      <p>If something’s wrong, the board says what: no Wi-Fi, an address it can’t reach, a token Home Assistant refused, a certificate it can’t trust. A refused token isn’t tried again until you change it.</p>
+
+      <h2>One for each room</h2>
+      <p>Each Sticky keeps its own choice of dashboard. Make a small dashboard for each place it lives, give each board the same address and token (or a user of its own), and pick the dashboard on each: the kitchen board shows the bins and the fridge door sensor, the hall board shows the locks and the windows, the bedside board shows the heating and the alarm.</p>
+      <p>Dashboards made for a phone usually read well on the board as they are. A few things help: short names, one heading per group, and tiles rather than graphs.</p>
+
+      <h2>What it doesn’t do</h2>
+      <ul>
+        <li><strong>It shows, it doesn’t switch.</strong> Tapping a tile doesn’t turn a light on. The board is for glancing at.</li>
+        <li><strong>No graphs, maps, cameras or custom cards.</strong> They’re counted as “cards not shown”. Attributes (such as the sun’s elevation) aren’t shown either: give them a template sensor of their own if you want them on the board.</li>
+        <li><strong>Not to the second.</strong> Awake, changes are drawn within a minute by default; asleep, at the background refresh you chose.</li>
+        <li><strong>An auto-generated dashboard has no layout to show.</strong> Take control of it in Home Assistant (or make a new one) first.</li>
+        <li><strong>Some limits:</strong> up to 6 dashboards, 8 views each and 160 entities.</li>
+      </ul>
+      <p>The app is open source like the rest of {{NAME}}: its code and its tests (built from real Home Assistant dashboards) are in <a href="https://github.com/Sticky-OS/sticky-os/tree/main/apps/hass" target="_blank" rel="noopener noreferrer">apps/hass on GitHub</a>. It began with a request on <a href="https://github.com/Sticky-OS/sticky-os/issues/109" target="_blank" rel="noopener noreferrer">issue #109</a>.</p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>{{NAME}} is an independent, open-source firmware for the Seeed reTerminal Sticky. Not made or endorsed by Seeed Studio. Home Assistant is a project of the Open Home Foundation; this app isn’t made or endorsed by it.</p>
+      <p><a href="../../">Home</a> · <a href="../../setup/">Setup app</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
