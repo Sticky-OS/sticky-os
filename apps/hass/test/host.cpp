@@ -143,7 +143,7 @@ static const char *HOME_STATES = R"({
  "weather.home":{"s":"partlycloudy","a":{"friendly_name":"Home","temperature":8,"temperature_unit":"°C"}},
  "sun.sun":{"s":"below_horizon","a":{"friendly_name":"Sun"}}})";
 
-static std::string listJson = R"([{"id":"g","url_path":"gradina-moldovenesti","title":"Grădina","mode":"storage"},{"id":"s","url_path":"sticky-home","title":"Sticky Home","mode":"storage"}])";
+static std::string listJson = R"([{"id":"g","url_path":"gradina","title":"Grădina","mode":"storage"},{"id":"s","url_path":"sticky-home","title":"Sticky Home","mode":"storage"}])";
 static std::map<std::string, std::string> configs;  // url_path ("" the default) -> config, or absent: config_not_found
 static std::string statesJson;                       // the "a" of subscribe_entities' first event
 static int subId;
@@ -216,7 +216,7 @@ int main() {
 
     // Not set up; connecting; can't.
     store.clear(), outbox.clear(), sentAll.clear(), saves = 0, conn = STICKY_HASS_OFF;
-    configs.clear(), configs["gradina-moldovenesti"] = garden, configs["sticky-home"] = HOME_CFG, statesJson = allStates;
+    configs.clear(), configs["gradina"] = garden, configs["sticky-home"] = HOME_CFG, statesJson = allStates;
     langCode = "en";
     st = app->open(&api);
     draw("not set up");
@@ -276,7 +276,7 @@ int main() {
       else break;
     }
     printf("  garden view pages: %d\n", pagesSeen);
-    CHECK(has("Internet 4G") && has("2/4") && store["view"] == "gradina-moldovenesti#1");
+    CHECK(has("Internet 4G") && has("2/4") && store["view"] == "gradina#1");
     // A state on screen changes: redrawn; one that changes nothing seen: not.
     CHECK(change(app, st, &api, R"({"sensor.date_4g_azi_mb":{"+":{"s":"77"}}})") == STICKY_REDRAW);
     draw("changed");
@@ -414,7 +414,7 @@ int main() {
     CHECK(app->event(st, &api, &nul) == STICKY_IGNORED);
     draw("after junk");
     app->close(st, &api);
-    listJson = R"([{"id":"g","url_path":"gradina-moldovenesti","title":"Grădina","mode":"storage"},{"id":"s","url_path":"sticky-home","title":"Sticky Home","mode":"storage"}])";
+    listJson = R"([{"id":"g","url_path":"gradina","title":"Grădina","mode":"storage"},{"id":"s","url_path":"sticky-home","title":"Sticky Home","mode":"storage"}])";
   }
   if (fails) return printf("%d failed\n", fails), 1;
   puts("hass: all passed");

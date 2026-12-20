@@ -56,9 +56,9 @@ int main() {
     if (s.find("lovelace/config") != std::string::npos) {
       asks++;
       if (s.find("\"url_path\":null") != std::string::npos) defId = idOf(s);
-      if (s.find("gradina-moldovenesti") != std::string::npos) gardenId = idOf(s);
+      if (s.find("gradina") != std::string::npos) gardenId = idOf(s);
     }
-  CHECK(asks == 3 && defId > 0 && gardenId > 0);  // default, map, gradina-moldovenesti
+  CHECK(asks == 3 && defId > 0 && gardenId > 0);  // default, map, gradina
   int mapId = -1;
   for (auto &s : sent) if (s.find("\"url_path\":\"map\"") != std::string::npos) mapId = idOf(s);
   sent.clear();
@@ -89,7 +89,7 @@ int main() {
   }
   std::string chan;
   view(&h, 0, &chan);
-  CHECK(chan == "gradina-moldovenesti#0");
+  CHECK(chan == "gradina#0");
   // A state that changes, as subscribe_entities sends it; one that goes; one with an attribute gone.
   std::string t1 = view(&h, 1);
   CHECK(feed(&h, "{\"id\":" + std::to_string(subId) + ",\"type\":\"event\",\"event\":{\"c\":{\"sensor.date_4g_azi_mb\":{\"+\":{\"s\":\"123.456\",\"lu\":1}}}}}") == HA_STATES);
@@ -103,7 +103,7 @@ int main() {
   // A dashboard edited: asked for again, the subscription kept while the entities are the same.
   int evId = 2;
   sent.clear();
-  feed(&h, "{\"id\":" + std::to_string(evId) + ",\"type\":\"event\",\"event\":{\"event_type\":\"lovelace_updated\",\"data\":{\"url_path\":\"gradina-moldovenesti\"}}}");
+  feed(&h, "{\"id\":" + std::to_string(evId) + ",\"type\":\"event\",\"event\":{\"event_type\":\"lovelace_updated\",\"data\":{\"url_path\":\"gradina\"}}}");
   CHECK(find("lovelace/dashboards/list"));
   // Coalesced messages, broken ones: nothing breaks.
   CHECK(feed(&h, "[{\"id\":1,\"type\":\"pong\"},{\"id\":" + std::to_string(subId) + ",\"type\":\"event\",\"event\":{\"a\":{}}}]") == HA_NOTHING);
