@@ -14,7 +14,7 @@ import {
   ESSENTIALS, LANGUAGES, languageName, browserLanguage,
   toGrey, resample, adjust, dither4, pack2, unpack2, cropFor, fitSize, buildPhoto, photoFile, parsePhotoHead, photoTitle, titleFromName,
   joinPath, parentPath, crc32Hex, pathCrumbs, lockedPath, badName, fileDestination, readerDirs, uploadCardFile, downloadCardFile,
-  appGroupId, AREAS, untar, installApp, appRows, appView, hereCountry, appWhere, uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
+  appGroupId, installedGroupId, AREAS, untar, installApp, appRows, appView, hereCountry, appWhere, uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
 } from '../src/setup/app.js';
 import { MockDevice, MockTransport, MockSerial, CH343, parsePhoto, PHOTO_LIMITS, appPick } from '../src/setup/mock.js';
 
@@ -491,6 +491,8 @@ test('apps: the board lists its home screen apps, Show / Hide changes them, and 
   }
   for (const g of GROUPS.filter((x) => x.area === 'apps')) for (const id of g.apps) assert.ok(ids.has(id), `${g.id} belongs to ${id}, which the board lists`);
   assert.equal(appGroupId('clock'), null, 'Clock has nothing to set: no ⚙');
+  assert.equal(installedGroupId('hass'), 'hass', 'the installed Home Assistant app\'s ⚙ opens its settings (hass.url, hass.token)');
+  assert.equal(installedGroupId('clujbus'), null, 'an installed app without board settings: no ⚙');
 });
 
 test('wifi value shapes: value [{ssid}], value [ssid] or ssids [...]; set keeps passwords by omission', () => {
