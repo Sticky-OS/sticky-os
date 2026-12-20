@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch a Mac Studio run local AI on a $50 e-paper screen</title>
+<meta name="description" content="A 30-billion-parameter model running on a Mac Studio, and a $50 e-paper board on the desk showing its GPU, memory and CPU, once a minute, with no login and no cloud. Real numbers, how it works, and how to set it up in five minutes.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Watch a Mac Studio run local AI on a $50 e-paper screen">
+<meta property="og:description" content="qwen3-coder:30b on a Mac Studio: GPU 96% with the model, 4% without; memory 43.9 GB with it, 18.3 GB without, shown on a reTerminal Sticky running Sticky OS. No login, no cloud, once a minute.">
+<meta property="og:url" content="https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/">
+<meta property="og:image" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Mac Studio with the reTerminal Sticky on its front, showing System Monitor: GPU 93%, memory 42.9 of 48.0 GB. Text: Local AI usage, GPU at work, on a $50 screen">
+<meta property="og:video" content="https://www.youtube.com/watch?v=V6DbCIVKnis">
+<meta property="article:published_time" content="2026-12-20">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Watch a Mac Studio run local AI on a $50 e-paper screen">
+<meta name="twitter:description" content="qwen3-coder:30b on a Mac Studio: GPU 96% with the model, 4% without; memory 43.9 GB with it, 18.3 GB without, shown on a reTerminal Sticky running Sticky OS. No login, no cloud, once a minute.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "headline": "Watch a Mac Studio run local AI on a $50 e-paper screen",
+   "description": "A 30-billion-parameter model running on a Mac Studio, and a $50 e-paper board on the desk showing its GPU, memory and CPU, once a minute, with no login and no cloud. Real numbers, how it works, and how to set it up in five minutes.",
+   "datePublished": "2026-12-20",
+   "dateModified": "2026-12-20",
+   "image": "https://stickyos.org/shots/social-mac-studio-local-ai.jpg",
+   "url": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/",
+   "mainEntityOfPage": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/",
+   "video": {
+    "@type": "VideoObject",
+    "name": "A $50 E-Paper Screen That Shows a Mac Studio's GPU (Local 30B AI)",
+    "description": "A Mac Studio runs qwen3-coder:30b completely locally, and a $49.90 e-paper board on its front, a reTerminal Sticky running Sticky OS, shows what the GPU is doing: right now, over the last hour, a day, a week and a month. Then how the readings get there, and the setup.",
+    "thumbnailUrl": "https://stickyos.org/shots/video-mac-studio-local-ai.jpg",
+    "uploadDate": "2026-12-20",
+    "duration": "PT1M49S",
+    "embedUrl": "https://www.youtube.com/embed/V6DbCIVKnis",
+    "url": "https://www.youtube.com/watch?v=V6DbCIVKnis"
+   },
+   "author": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "publisher": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "inLanguage": "en"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Sticky OS",
+     "item": "https://stickyos.org/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://stickyos.org/blog/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Watch a Mac Studio run local AI on a $50 e-paper screen",
+     "item": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<!-- Sources (see ~/sticky-os-shorts/mac-studio-video/LOG.md and captures/manifest.jsonl):
+     every screen here is the board's own capture, taken with capture.py, with its time, the numbers the Mac
+     measured and a sha256 in the manifest. g03 22:44, g04 22:46, g05 22:47 and g06 22:50 on 17 Dec 2026, Mac Studio
+     M5 Max 48 GB, Ollama 0.40.22, qwen3-coder:30b at 100% GPU, ~145 tokens a second.
+     Board facts: Seeed product page and hardware overview, read 17 Dec 2026. App facts: apps/sysmon/README.md,
+     sticky-monitor 0.3.0 --help, stickyos.org/monitor. -->
+<a class="skip" href="#main">Skip to content</a>
+{{HEADER}}
+<main id="main">
+<article class="post">
+  <header class="post-head wrap narrow">
+    <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-20">20 December 2026</time></p>
+    <h1>Watch a Mac Studio run local AI on a $50 e-paper screen</h1>
+    <p class="lede">A Mac Studio running a 30-billion-parameter model, and next to it a small e-paper board that shows what the machine is doing: GPU, memory, CPU, temperature. No dashboard in a browser, no app on a phone, no login. It updates once a minute and draws nothing in between.</p>
+  </header>
+  <div class="post-body wrap narrow">
+    <figure class="video">
+      <a href="https://www.youtube.com/watch?v=V6DbCIVKnis" target="_blank" rel="noopener noreferrer">
+        <img src="../../shots/video-mac-studio-local-ai.jpg" width="1280" height="720" loading="lazy" alt="Watch the film on YouTube (1 min 49 s): a Mac Studio running a 30B model, its GPU on a $50 e-paper screen">
+        <span class="video-play" aria-hidden="true"></span>
+        <span class="video-time" aria-hidden="true">1:49</span>
+      </a>
+      <figcaption>The whole story in 1 min 49 s, in 4K. It plays here when you click; nothing loads from YouTube until you do. The voice is synthetic and the 3D shots are renders; the board’s screens and the terminal are real captures.</figcaption>
+    </figure>
+    <ul class="watch-chapters" aria-label="Video chapters">
+      <li><span>0:00</span> The Mac and the screen</li>
+      <li><span>0:12</span> The board</li>
+      <li><span>0:26</span> GPU, memory, the last hour</li>
+      <li><span>0:54</span> 24 hours, 7 days, 30 days</li>
+      <li><span>1:07</span> How the readings get there</li>
+      <li><span>1:17</span> Setup</li>
+      <li><span>1:34</span> Limits</li>
+    </ul>
+    <div class="shots">
+      <figure class="device">
+        <div class="screen">
+          <a href="../../shots/sysmon-ai-load.png"><img src="../../shots/sysmon-ai-load.png" width="800" height="480" alt="System Monitor for a computer named studio, measured at 22:43 with the model running: CPU 6%, GPU 96% with an almost full bar, Memory 43.9 of 48.0 GB, Disk 792 of 995 GB, Temp 56 C, Load 2.34 2.61 2.48, Uptime 2d 14h"></a>
+        </div>
+        <figcaption>22:44, the model generating: GPU 96%, memory 43.9 GB, 56 °C</figcaption>
+      </figure>
+      <figure class="device">
+        <div class="screen">
+          <a href="../../shots/sysmon-ai-after.png"><img src="../../shots/sysmon-ai-after.png" width="800" height="480" alt="The same screen at 22:49, after the model was unloaded: CPU 6%, GPU 4%, Memory 18.3 of 48.0 GB, Disk 794 of 995 GB, Temp 49 C, Load 1.87 2.21 2.33, Uptime 2d 14h"></a>
+        </div>
+        <figcaption>22:50, two and a half minutes after stopping it: GPU 4%, memory 18.3 GB</figcaption>
+      </figure>
+    </div>
+    <p>Below, the same story in stills. Both pictures are the board’s own screen, captured as drawn, six minutes apart. Nothing is mocked up, and the numbers are the ones the Mac measured.</p>
+
+    <h2>What was running</h2>
+    <p>The computer is a Mac Studio with an M5 Max and 48 GB of memory. The model is <code>qwen3-coder:30b</code> in <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a>, a 30-billion-parameter coding model, 18 GB on disk. Ollama put it entirely on the GPU and it wrote code non-stop, at about 145 tokens a second, while the board was watching.</p>
+    <p>Three numbers moved:</p>
+    <ul>
+      <li><strong>GPU</strong>, 96% with the model running, 4% after: the model’s work happens on the GPU, so this is the one to watch.</li>
+      <li><strong>Memory</strong>, 43.9 GB of 48 with the model, 18.3 GB without: about 25 GB for the model and its working space. Apple silicon shares one memory between the CPU and the GPU, so a loaded model shows up here, and on a 48 GB Mac this is how you see how much room is left for a bigger one.</li>
+      <li><strong>Temperature</strong>, 56 °C with the model, 49 °C after.</li>
+    </ul>
+    <p>The CPU hardly moved: 6% with the model, 6% without. Running a model locally on a Mac is GPU work; the CPU mostly waits.</p>
+
+    <h2>The last hour</h2>
+    <p>Tap a row and you get its graph: the last hour, a bar a minute, or 24 hours, 7 days and 30 days. This is the GPU’s last hour, ten minutes into the run, and the memory’s:</p>
+    <div class="shots">
+      <figure class="device">
+        <div class="screen">
+          <a href="../../shots/sysmon-ai-gpu-1h.png"><img src="../../shots/sysmon-ai-gpu-1h.png" width="800" height="480" alt="The GPU row’s graph for studio, 1h chosen: 96% now; low bars for most of the hour, a block of tall bars, a few empty minutes, then tall bars near 100% up to now; underneath, min 0%, avg 32%, max 97%"></a>
+        </div>
+        <figcaption>GPU, the last hour. The block on the right is the model. The first tall block is Blender rendering the 3D pictures for the video on the same Mac; the empty minutes between are when the monitor program was stopped.</figcaption>
+      </figure>
+      <figure class="device">
+        <div class="screen">
+          <a href="../../shots/sysmon-ai-memory-1h.png"><img src="../../shots/sysmon-ai-memory-1h.png" width="800" height="480" alt="The Memory row’s graph for studio, 1h chosen: 43.6 of 48.0 GB now; bars around two thirds full for most of the hour, a few empty minutes, then bars near 90% up to now; min 52%, avg 72%, max 90%"></a>
+        </div>
+        <figcaption>Memory, the last hour: the step up on the right is the model being loaded</figcaption>
+      </figure>
+    </div>
+    <p>The history is kept on the Mac, in one file of a fixed size (432 KB for 30 days), not on the board. A minute with no bar is a minute the program wasn’t running.</p>
+
+    <h2>How the board knows</h2>
+    <p>The board measures nothing itself. A small program on the Mac, <code>sticky-monitor</code>, reads the CPU, GPU, memory, disk and temperature once a minute and sends one short line of text for each. Over the USB cable, or through an MQTT broker you run yourself. This is the message it measured a moment before the first picture, as it left the Mac (the history lines after it are left out):</p>
+    <pre><code>studio|22:43|1797540206
+CPU|6%|6|cpu
+GPU|96%|96|gpu
+Memory|43.9 / 48.0 GB|91|mem
+Disk|792 / 995 GB|80|disk
+Temp|56 C|-|temp
+Load|2.38 2.63 2.49|-|load
+Uptime|2d 13h|-|up</code></pre>
+    <p>The System Monitor app on the board lays that out. There is no account, no server of ours in between and nothing in the cloud: with the cable, the numbers go a few centimetres; with a broker, they go only where you point them.</p>
+
+    <h2>Why e-paper for this</h2>
+    <ul>
+      <li>It keeps showing the last numbers without using power, so the board can sit on the desk all day.</li>
+      <li>It’s readable in daylight and doesn’t glow at night.</li>
+      <li>It updates once a minute, which is the right pace for “is the model still running, and how full is memory?”, not for watching frames.</li>
+    </ul>
+
+    <h2>The board</h2>
+    <p>It’s Seeed Studio’s reTerminal Sticky: a 3.97-inch e-paper touch screen (800 by 480, four greys), an ESP32-S3, a 750 mAh battery and magnets in the four corners, 106 by 65.5 by 7.3 mm. It costs USD 49.90 before shipping and tax. {{NAME}} is our own free, MIT-licensed firmware for it, not made by Seeed. System Monitor is one of its optional apps.</p>
+
+    <h2>Set it up in about five minutes</h2>
+    <ol>
+      <li><strong>On the board:</strong> install {{NAME}} 1.15 or newer, then in the <a href="../../setup/">setup app</a> (Chrome or Edge): <strong>Apps</strong> → <strong>Get more apps</strong> → <strong>System Monitor</strong> → <strong>Install</strong>.</li>
+      <li><strong>On the Mac:</strong> with <a href="https://pipx.pypa.io" target="_blank" rel="noopener noreferrer">pipx</a> (<code>brew install pipx</code>):
+        <pre><code>pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"</code></pre></li>
+      <li><strong>Connect them:</strong> plug the board into the Mac and run <code>sticky-monitor --install</code>. It starts by itself at login from then on. For a Mac the board isn’t plugged into, use your own broker: <code>sticky-monitor --broker mqtts://your-broker:8883 --user you --install</code>.</li>
+    </ol>
+    <h3>What the terminal shows</h3>
+    <p>This is a real run, recorded for <a href="https://www.youtube.com/watch?v=V6DbCIVKnis&amp;t=77s" target="_blank" rel="noopener noreferrer">the video’s setup part (1:17)</a> on a Mac Studio on 18 December 2026 (pipx 1.21.8, sticky-monitor 0.3.0). The install takes about eight seconds:</p>
+    <pre><code>$ pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"
+creating virtual environment...
+creating shared libraries...
+upgrading shared libraries...
+determining package name from 'git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host'...
+creating virtual environment...
+installing sticky-monitor from spec 'git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host'...
+done! ✨ 🌟 ✨
+  installed package sticky-monitor 0.3.0, installed using Python 3.12.10
+  These apps are now available
+    - sticky-monitor</code></pre>
+    <p>Plug the board in. To check that the Mac sees it (optional: the program finds it by itself), list the USB serial devices. The number after <code>usbmodem</code> is different on every board:</p>
+    <pre><code>$ ls /dev/cu.usbmodem*
+/dev/cu.usbmodem5CE61215071</code></pre>
+    <p><code>--print</code> shows what would be sent without sending it: a title line, one line per reading, then the history lines the graphs are drawn from (shortened here):</p>
+    <pre><code>$ sticky-monitor --print
+studio|12:29|1797589797
+CPU|13%|13|cpu
+GPU|11%|11|gpu
+Memory|20.9 / 48.0 GB|44|mem
+Disk|823 / 995 GB|83|disk
+Temp|45 C|-|temp
+Load|3.38 3.39 2.79|-|load
+Uptime|3d 3h|-|up
+@h|0|CDCCCCCCCCCCCCCCDCCDCDCCCCCCCCCGCCCCDDCCCDDCCDEEEHKVMSFIEmLI
+…</code></pre>
+    <p><code>--once</code> measures and sends one message, and System Monitor on the board redraws:</p>
+    <pre><code>$ sticky-monitor --once --name studio
+sent over USB</code></pre>
+    <p>After <code>sticky-monitor --install</code>, <code>--status</code> says whether it starts by itself (the lines after the first list the last few sends):</p>
+    <pre><code>$ sticky-monitor --status
+starts at login, now running</code></pre>
+
+    <p>The full guide, with Linux and the troubleshooting, is at <a href="../../monitor/">stickyos.org/monitor</a>.</p>
+
+    <h2>What it doesn’t do</h2>
+    <ul>
+      <li>It isn’t live: once a minute by default (<code>--every 10</code> is the fastest).</li>
+      <li>macOS and Linux only; Windows isn’t written yet.</li>
+      <li>It shows how busy the GPU is, not which model or how many tokens a second. Those are in Ollama (<code>ollama ps</code>).</li>
+    </ul>
+
+    <nav class="more-posts" aria-labelledby="more-h">
+      <h2 id="more-h">More from the blog</h2>
+      <ul>
+        <li><a href="../sticky-os-1-15-system-monitor-mac-studio-mini-pc-usage/">{{NAME}} 1.15: System Monitor, your computers’ CPU and memory on the desk</a></li>
+        <li><a href="../mqtt-broker-system-monitor-telemetry-reterminal-sticky/">How to use your own MQTT broker with {{NAME}}</a></li>
+        <li><a href="../install-sticky-os-from-your-browser-no-command-line/">Install {{NAME}} from your browser</a></li>
+      </ul>
+    </nav>
+    <p class="post-end"><a class="button" href="../../setup/">Open the setup app</a> <a href="../../#install">Install {{NAME}}</a></p>
+  </div>
+</article>
+</main>
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made or endorsed by Seeed Studio. Seeed and reTerminal are trademarks of their owners, named here only to say which board this firmware runs on.</p>
+      <p>Links to buy the board are affiliate links: if you buy through one, the project earns a commission at no cost to you.</p>
+      <p>Every screenshot is the board’s own picture, captured as drawn.</p>
+      <p><a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="https://www.youtube.com/@stickyosapp" target="_blank" rel="noopener noreferrer">YouTube</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">Issues</a> · <a href="https://github.com/Sticky-OS/sticky-os/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a></p>
+      <p>Hosted on <a href="https://spacefast.com/" target="_blank" rel="noopener noreferrer">Spacefast</a>, by <a href="https://automattic.com/" target="_blank" rel="noopener noreferrer">Automattic</a>.</p>
+    </div>
+  </div>
+</footer>
+<script src="../../site.js" defer></script>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
