@@ -5,8 +5,16 @@
   <link href="https://stickyos.org/blog/feed.xml" rel="self"/>
   <link href="https://stickyos.org/blog/"/>
   <id>https://stickyos.org/blog/</id>
-  <updated>2026-12-20T20:00:00Z</updated>
+  <updated>2026-12-20T22:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Sticky OS 1.24: free AI models with OpenRouter, for notes, voice, recipes and quizzes</title>
+    <link href="https://stickyos.org/blog/sticky-os-1-24-free-ai-openrouter-notes-recipes-quiz/"/>
+    <id>https://stickyos.org/blog/sticky-os-1-24-free-ai-openrouter-notes-recipes-quiz/</id>
+    <published>2026-12-20T22:00:00Z</published>
+    <updated>2026-12-20T22:00:00Z</updated>
+    <summary>An OpenRouter key works as well as an OpenAI one: the board asks a free model first for your notes, recipes, quizzes and stories. Set up in a minute, with a way to never pay.</summary>
+  </entry>
   <entry>
     <title>Watch a Mac Studio run local AI on a $50 e-paper screen</title>
     <link href="https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/"/>
