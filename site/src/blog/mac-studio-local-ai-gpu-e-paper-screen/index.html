@@ -14,21 +14,95 @@
 <meta property="og:title" content="Watch a Mac Studio run local AI on a $50 e-paper screen">
 <meta property="og:description" content="qwen3-coder:30b on a Mac Studio: GPU 96% with the model, 4% without; memory 43.9 GB with it, 18.3 GB without, shown on a reTerminal Sticky running Sticky OS. No login, no cloud, once a minute.">
 <meta property="og:url" content="https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/">
-<!-- TODO: og:image from the video's thumbnail (1200x630) once it exists -->
-<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="og:image" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
+<meta property="og:image:secure_url" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="article:published_time" content="2026-12-XX">
+<meta property="og:image:alt" content="A Mac Studio with the reTerminal Sticky on its front, showing System Monitor: GPU 93%, memory 42.9 of 48.0 GB. Text: Local AI usage, GPU at work, on a $50 screen">
+<meta property="og:video" content="https://www.youtube.com/watch?v=V6DbCIVKnis">
+<meta property="article:published_time" content="2026-12-20">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Watch a Mac Studio run local AI on a $50 e-paper screen">
 <meta name="twitter:description" content="qwen3-coder:30b on a Mac Studio: GPU 96% with the model, 4% without; memory 43.9 GB with it, 18.3 GB without, shown on a reTerminal Sticky running Sticky OS. No login, no cloud, once a minute.">
-<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-mac-studio-local-ai.jpg">
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../../site.css">
 <link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
-<!-- TODO before publishing: JSON-LD BlogPosting + BreadcrumbList as in the 1.15 post; list in blog/index.html and feed.xml -->
+<!-- TODO before publishing: list in blog/index.html and feed.xml (and check the date above and in the JSON-LD) -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "BlogPosting",
+   "headline": "Watch a Mac Studio run local AI on a $50 e-paper screen",
+   "description": "A 30-billion-parameter model running on a Mac Studio, and a $50 e-paper board on the desk showing its GPU, memory and CPU, once a minute, with no login and no cloud. Real numbers, how it works, and how to set it up in five minutes.",
+   "datePublished": "2026-12-20",
+   "dateModified": "2026-12-20",
+   "image": "https://stickyos.org/shots/social-mac-studio-local-ai.jpg",
+   "url": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/",
+   "mainEntityOfPage": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/",
+   "video": {
+    "@type": "VideoObject",
+    "name": "A $50 E-Paper Screen That Shows a Mac Studio's GPU (Local 30B AI)",
+    "description": "A Mac Studio runs qwen3-coder:30b completely locally, and a $49.90 e-paper board on its front, a reTerminal Sticky running Sticky OS, shows what the GPU is doing: right now, over the last hour, a day, a week and a month. Then how the readings get there, and the setup.",
+    "thumbnailUrl": "https://stickyos.org/shots/video-mac-studio-local-ai.jpg",
+    "uploadDate": "2026-12-20",
+    "duration": "PT1M49S",
+    "embedUrl": "https://www.youtube.com/embed/V6DbCIVKnis",
+    "url": "https://www.youtube.com/watch?v=V6DbCIVKnis"
+   },
+   "author": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "publisher": {
+    "@type": "Organization",
+    "@id": "https://stickyos.org/#org",
+    "name": "Sticky OS",
+    "url": "https://stickyos.org/",
+    "logo": "https://stickyos.org/brand/assets/png/sticky-os-mark-colour-512.png",
+    "sameAs": [
+     "https://github.com/Sticky-OS/sticky-os"
+    ]
+   },
+   "inLanguage": "en"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Sticky OS",
+     "item": "https://stickyos.org/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Blog",
+     "item": "https://stickyos.org/blog/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Watch a Mac Studio run local AI on a $50 e-paper screen",
+     "item": "https://stickyos.org/blog/mac-studio-local-ai-gpu-e-paper-screen/"
+    }
+   ]
+  }
+ ]
+}
+</script>
 </head>
 <body>
 <!-- Sources (see ~/sticky-os-shorts/mac-studio-video/LOG.md and captures/manifest.jsonl):
@@ -42,12 +116,28 @@
 <main id="main">
 <article class="post">
   <header class="post-head wrap narrow">
-    <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-XX">XX December 2026</time></p>
+    <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-20">20 December 2026</time></p>
     <h1>Watch a Mac Studio run local AI on a $50 e-paper screen</h1>
     <p class="lede">A Mac Studio running a 30-billion-parameter model, and next to it a small e-paper board that shows what the machine is doing: GPU, memory, CPU, temperature. No dashboard in a browser, no app on a phone, no login. It updates once a minute and draws nothing in between.</p>
   </header>
   <div class="post-body wrap narrow">
-    <!-- TODO: the video (YouTube link card, as the 1.15 post's Short), once it is published -->
+    <figure class="video">
+      <a href="https://www.youtube.com/watch?v=V6DbCIVKnis" target="_blank" rel="noopener noreferrer">
+        <img src="../../shots/video-mac-studio-local-ai.jpg" width="1280" height="720" loading="lazy" alt="Watch the film on YouTube (1 min 49 s): a Mac Studio running a 30B model, its GPU on a $50 e-paper screen">
+        <span class="video-play" aria-hidden="true"></span>
+        <span class="video-time" aria-hidden="true">1:49</span>
+      </a>
+      <figcaption>The whole story in 1 min 49 s, in 4K. It plays here when you click; nothing loads from YouTube until you do. The voice is synthetic and the 3D shots are renders; the board’s screens and the terminal are real captures.</figcaption>
+    </figure>
+    <ul class="watch-chapters" aria-label="Video chapters">
+      <li><span>0:00</span> The Mac and the screen</li>
+      <li><span>0:12</span> The board</li>
+      <li><span>0:26</span> GPU, memory, the last hour</li>
+      <li><span>0:54</span> 24 hours, 7 days, 30 days</li>
+      <li><span>1:07</span> How the readings get there</li>
+      <li><span>1:17</span> Setup</li>
+      <li><span>1:34</span> Limits</li>
+    </ul>
     <div class="shots">
       <figure class="device">
         <div class="screen">
@@ -62,7 +152,7 @@
         <figcaption>22:50, two and a half minutes after stopping it: GPU 4%, memory 18.3 GB</figcaption>
       </figure>
     </div>
-    <p>Both pictures are the board’s own screen, captured as drawn, six minutes apart. Nothing is mocked up, and the numbers are the ones the Mac measured.</p>
+    <p>Below, the same story in stills. Both pictures are the board’s own screen, captured as drawn, six minutes apart. Nothing is mocked up, and the numbers are the ones the Mac measured.</p>
 
     <h2>What was running</h2>
     <p>The computer is a Mac Studio with an M5 Max and 48 GB of memory. The model is <code>qwen3-coder:30b</code> in <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a>, a 30-billion-parameter coding model, 18 GB on disk. Ollama put it entirely on the GPU and it wrote code non-stop, at about 145 tokens a second, while the board was watching.</p>
@@ -122,7 +212,7 @@ Uptime|2d 13h|-|up</code></pre>
       <li><strong>Connect them:</strong> plug the board into the Mac and run <code>sticky-monitor --install</code>. It starts by itself at login from then on. For a Mac the board isn’t plugged into, use your own broker: <code>sticky-monitor --broker mqtts://your-broker:8883 --user you --install</code>.</li>
     </ol>
     <h3>What the terminal shows</h3>
-    <p>This is a real run, recorded for the video on a Mac Studio on 18 December 2026 (pipx 1.21.8, sticky-monitor 0.3.0). The install takes about eight seconds:</p>
+    <p>This is a real run, recorded for <a href="https://www.youtube.com/watch?v=V6DbCIVKnis&amp;t=77s" target="_blank" rel="noopener noreferrer">the video’s setup part (1:17)</a> on a Mac Studio on 18 December 2026 (pipx 1.21.8, sticky-monitor 0.3.0). The install takes about eight seconds:</p>
     <pre><code>$ pipx install "git+https://github.com/Sticky-OS/sticky-os#subdirectory=apps/sysmon/host"
 creating virtual environment...
 creating shared libraries...
@@ -164,7 +254,6 @@ starts at login, now running</code></pre>
       <li>macOS and Linux only; Windows isn’t written yet.</li>
       <li>It shows how busy the GPU is, not which model or how many tokens a second. Those are in Ollama (<code>ollama ps</code>).</li>
     </ul>
-    <!-- TODO: optional section on the Claude usage gauge if the video keeps that part -->
 
     <nav class="more-posts" aria-labelledby="more-h">
       <h2 id="more-h">More from the blog</h2>
@@ -190,6 +279,7 @@ starts at login, now running</code></pre>
     </div>
   </div>
 </footer>
+<script src="../../site.js" defer></script>
 <script src="../../lightbox.js" defer></script>
 <script type="module" src="../../menu.js"></script>
 </body>
