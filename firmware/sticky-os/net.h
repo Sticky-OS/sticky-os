@@ -114,9 +114,11 @@ String capFirst(const String &s);  // the first letter in upper case: "the relay
 static const int NET_ERR_BAD_BODY = -200;  // for netFailText: the reply came broken, or too long
 
 // Reads an HTTP reply's body, `max` bytes at most (a reply that's longer
-// is refused, not cut): false when it's too long or the read failed.
+// is refused, not cut): false when it's too long or the read failed. waitMs:
+// the longest the whole of it may take (0: only each read's own timeout
+// counts); *late is set when it took longer.
 class HTTPClient;
-bool netReadBody(HTTPClient &http, String &out, size_t max);
+bool netReadBody(HTTPClient &http, String &out, size_t max, uint32_t waitMs = 0, bool *late = nullptr);
 
 // TLS sessions open now, for telemetry: each costs 40-50 KB of internal
 // RAM. Hold a NetTls while one is open.

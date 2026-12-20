@@ -611,7 +611,7 @@ export const GROUPS = [
   { id: 'weather', title: 'Weather', prefixes: ['weather'], area: 'apps', apps: ['weather'],
     blurb: 'Where the Weather app’s forecast is for. Forecasts come from Open-Meteo, which needs no key.' },
   { id: 'voice', title: 'Notes', prefixes: ['openai', 'voice', 'notes'], area: 'apps', apps: ['notes', 'recipes'],
-    blurb: 'Notes turns what you say into tasks and notes with an AI model, using your own OpenAI key; Recipes uses the same key. Without a key, every other app works the same.' },
+    blurb: 'Notes turns what you say into tasks and notes with an AI model, using your own OpenAI or OpenRouter key; Recipes uses the same key. Without a key, every other app works the same.' },
   { id: 'calendar', title: 'Calendar', prefixes: ['calendar', 'influx'], area: 'apps', apps: ['calendar'],
     blurb: 'The Calendar app shows your calendars: paste their secret iCal links (Google, iCloud, Outlook). The board reads them every 30 minutes, straight from your calendar service. An InfluxDB bucket you keep filled works too; both are merged.' },
   { id: 'bus', title: 'Bus UK', prefixes: ['bus'], area: 'apps', apps: ['bus'],
@@ -621,7 +621,7 @@ export const GROUPS = [
   { id: 'quotes', title: 'Quote', prefixes: ['quotes'], area: 'apps', apps: ['quote'],
     blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
   { id: 'games', title: 'Games', prefixes: ['games'], area: 'apps', apps: ['games'],
-    blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key in Notes) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
+    blurb: 'Quiz and Adventure can ask your AI model (the AI key in Notes) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
   { id: 'hass', title: 'Home Assistant', prefixes: ['hass'], area: 'apps', apps: [],  // an installed app: no built-in ⚙
     blurb: 'The Home Assistant app shows your Home Assistant dashboards, read straight from your Home Assistant: no broker, nothing to install there. In Home Assistant, make a user for the board (Settings → People, “Can only log in from the local network” on), log in as it, and under Profile → Security create a long-lived access token. Paste the address and the token here. The board keeps the token and never sends it back.' },
   { id: 'claude', title: 'Claude usage', prefixes: ['claude'], area: 'apps', apps: ['claude'],
@@ -646,12 +646,12 @@ export const KEY_INFO = {
   'weather.place':     { label: 'Town', placeholder: 'e.g. Lisbon', help: 'The name the Weather app shows. Used until the automatic lookup answers, or always when it is off.' },
   'weather.lat':       { label: 'Latitude', placeholder: 'e.g. 38.72', inputmode: 'decimal', geo: 'lat', help: 'Two decimals are plenty: about a kilometre.' },
   'weather.lon':       { label: 'Longitude', placeholder: 'e.g. -9.14', inputmode: 'decimal', geo: 'lon' },
-  'openai.api_key':    { label: 'OpenAI API key', placeholder: 'sk-…', help: 'From platform.openai.com, under API keys. What the board uses is billed to that account.' },
-  'openai.relay_host': { label: 'Relay host', advanced: true, placeholder: 'e.g. homeserver.local', help: 'A relay on your own network that passes requests on. Empty: the board talks to OpenAI directly.' },
+  'openai.api_key':    { label: 'OpenAI or OpenRouter API key', placeholder: 'sk-…', help: 'From platform.openai.com, under API keys: what the board uses is billed to that account. Or from openrouter.ai, under Keys (they start with sk-or-): the board asks a free model first and, only when that one is busy, a cheap paid one (about $0.0004 a quiz), charged to your OpenRouter credit. To never pay, set List model to ~z-ai/glm-latest:free. Voice needs some credit on the account (at least $0.50), even though its model is free. Free models have a daily limit, and their providers may keep what you send.' },
+  'openai.relay_host': { label: 'Relay host', advanced: true, placeholder: 'e.g. homeserver.local', help: 'A relay on your own network that passes requests on. Empty: the board talks to OpenAI or OpenRouter directly. With an OpenRouter key, the relay must pass the requests on to openrouter.ai/api, not to OpenAI.' },
   'openai.relay_port': { label: 'Relay port', advanced: true },
   'voice.stt_local':   { label: 'Speech to text through the relay', advanced: true, help: 'Asks your relay to use its own speech-to-text engine instead of OpenAI’s. Only for a relay and a firmware build that agree on how to ask; release builds leave the choice to the relay.' },
-  'notes.stt_model':   { label: 'Speech-to-text model', advanced: true, help: 'The OpenAI model that turns your voice into text. Leave it unless you want another.' },
-  'notes.ai_model':    { label: 'List model', advanced: true, help: 'The OpenAI model that turns the text into tasks and notes.' },
+  'notes.stt_model':   { label: 'Speech-to-text model', advanced: true, help: 'The model that turns your voice into text. Leave it unless you want another: with an OpenRouter key, the board then uses a free one.' },
+  'notes.ai_model':    { label: 'List model', advanced: true, help: 'The model that turns the text into tasks and notes, and writes recipes, quizzes and stories. Leave it unless you want another. With an OpenRouter key: the full name, or several with commas between them, tried in turn.' },
   'mqtt.host':         { label: 'Broker host', placeholder: 'e.g. broker.local or mqtt.example.com' },
   'mqtt.port':         { label: 'Port', help: '8883 is the usual port for TLS, 1883 for plain MQTT.' },
   'mqtt.tls':          { label: 'Use TLS', help: 'Encrypts the connection. Keep it on unless the broker is plain MQTT on your own network.' },
@@ -677,7 +677,7 @@ export const KEY_INFO = {
   'qr.cards':          { label: 'QR cards', type: 'qrcards', help: 'Up to six. Each card shows a label (optional) and a QR code for a website URL, link or short text (at most 200 bytes).' },
   'telemetry.enabled': { label: 'Send readings to my broker' },
   'quotes.online':     { label: 'Quotes from ZenQuotes', help: 'Once a day, and when you tap New quote, the board asks zenquotes.io for a quote. Without WiFi, or when ZenQuotes asks for a pause, the board’s own list stands in.' },
-  'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an OpenAI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
+  'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an AI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
   'refresh.interval':  { label: 'Frequency', options: {
     off: 'Off', '30m': 'Every 30 minutes', '1h': 'Every hour', '2h': 'Every 2 hours',
     '3h': 'Every 3 hours', '6h': 'Every 6 hours', daily: 'Once a day',
@@ -2016,7 +2016,7 @@ class App {
     const ai = this.key('openai.api_key');
     if (ai) {
       const e = this.edits.get(ai.key)?.kind, has = e ? e === 'set' : isSet(ai);
-      item('voice', 'OpenAI key (Notes)', e === 'set' ? 'New key, sent when you save' : e === 'clear' ? 'Will be cleared' : has ? 'Set' : 'Optional: only for voice notes', has, true);
+      item('voice', 'AI key (Notes)', e === 'set' ? 'New key, sent when you save' : e === 'clear' ? 'Will be cleared' : has ? 'Set' : 'Optional: only for voice notes', has, true);
     }
 
     return h('div.card',
@@ -2578,7 +2578,7 @@ class App {
         if (!links && !influx) return 'Not set up: no calendar links yet';
         return [links ? n(links, 'calendar', 'calendars') + (labels.length ? `: ${labels.join(', ')}` : '') : null, influx ? 'InfluxDB' : null].filter(Boolean).join(' · ');
       }
-      case 'notes': case 'recipes': return isSet('openai.api_key') ? 'OpenAI key set' : 'Not set up: no OpenAI key (typed notes still work)';
+      case 'notes': case 'recipes': return isSet('openai.api_key') ? 'AI key set' : 'Not set up: no AI key (typed notes still work)';
       case 'bus': { const st = String(v('bus.stops') || '').split(/[\n,]+/).map((x) => x.trim()).filter(Boolean); return st.length ? n(st.length, 'stop', 'stops') : 'Not set up: no stop yet'; }
       case 'qr': {
         const cards = qrCardsFromValue(v('qr.cards')).length, wifi = !!v('qr.wifi_ssid');

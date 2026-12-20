@@ -10,7 +10,7 @@ vulnerability** on <https://github.com/Sticky-OS/sticky-os/security>.
 - **The USB cable is full access.** The board's flash isn't encrypted and
   secure boot isn't on. Anyone who has the board and a USB cable can read
   everything stored on it (`esptool read_flash`): the WiFi passwords, the
-  OpenAI key, the MQTT password and the InfluxDB token, your notes and
+  OpenAI or OpenRouter key, the MQTT password and the InfluxDB token, your notes and
   photos. The serial port also takes commands without a password, by design.
   Over the setup protocol (USB or Bluetooth) secrets can be written but are
   never sent back.

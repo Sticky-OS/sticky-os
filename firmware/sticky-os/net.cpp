@@ -181,10 +181,11 @@ String netFailText(const char *who, int code, const char *secret) {
 // writeToStream() decodes chunked replies into it and stops at the cap.
 class CapSink : public Stream {
  public:
-  CapSink(String &out, size_t max) : out(out), max(max) {}
+  CapSink(String &out, size_t max, uint32_t waitMs = 0) : out(out), max(max), waitMs(waitMs) {}
   size_t write(uint8_t b) override { return write(&b, 1); }
   size_t write(const uint8_t *b, size_t n) override {
     if (out.length() + n > max) return over = true, 0;
+    if (waitMs && millis() - start > waitMs) return late = true, 0;
     out.concat((const char *)b, n);
     return n;
   }
@@ -193,10 +194,11 @@ class CapSink : public Stream {
   int peek() override { return -1; }
   String &out;
   size_t max;
-  bool over = false;
+  uint32_t waitMs, start = millis();
+  bool over = false, late = false;
 };
 
-bool netReadBody(HTTPClient &http, String &out, size_t max) {
+bool netReadBody(HTTPClient &http, String &out, size_t max, uint32_t waitMs, bool *late) {
   out = "";
   int size = http.getSize();
   if (size > (int)max) {
@@ -204,10 +206,11 @@ bool netReadBody(HTTPClient &http, String &out, size_t max) {
     return false;
   }
   if (size > 0) out.reserve(size);
-  CapSink sink(out, max);
+  CapSink sink(out, max, waitMs);
   int n = http.writeToStream(&sink);
+  if (late) *late = sink.late;
   if (sink.over) Serial.printf("net: a reply longer than %u bytes: refused\n", (unsigned)max);
-  return n >= 0 && !sink.over;
+  return n >= 0 && !sink.over && !sink.late;
 }
 
 // ---------------------------------------------------------------- WiFi

@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "freertos/idf_additions.h"
 
+#include "ai_service.h"
 #include "config.h"
 #include "glyphs.h"
 #include "i18n.h"
@@ -21,6 +22,16 @@
 // An error reply for the log: its first n characters, with any API key in it
 // ("Incorrect API key provided: sk-proj-abc...xyz") cut to "sk-...", so a
 // pasted log never carries part of a key.
+static String logSafe(const String &reply, unsigned n);
+
+// A failed reply for the log: only its error's message when it has one (not
+// the account's ids around it).
+static String logError(const String &reply) {
+  int at = reply.indexOf("\"error\"");
+  String message = at >= 0 ? jsonString(reply, "message", at) : String();
+  return logSafe(message.length() ? message : reply, 160);
+}
+
 static String logSafe(const String &reply, unsigned n) {
   String s = reply.substring(0, n);
   for (int at = s.indexOf("sk-"); at >= 0; at = s.indexOf("sk-", at + 3)) {
@@ -201,7 +212,7 @@ size_t micRecord(bool (*keepGoing)(), int16_t **pcm) {
   return n;
 }
 
-// ---------------------------------------------------------------- OpenAI, or the relay
+// ---------------------------------------------------------------- OpenAI, OpenRouter, or the relay
 
 static String testHost;  // the serial "airelay" command: a fake server, RAM only
 static int testPort;
@@ -214,10 +225,55 @@ void notesTestRelay(const String &host, int port) {
 
 static bool viaRelay() { return testHost.length() || cfg::str("openai.relay_host").length() > 0; }
 
-// OpenAI's API, straight (checked against the public CAs), or through a
-// relay on your own network (openai.relay_host): an HTTPS server that takes
-// the same paths and passes them on, checked against your own CA (mqtt.ca)
-// when that's set. Runs on the job's task.
+// The key is OpenRouter's (ai_service.h): the requests are OpenRouter's, its
+// models and all, straight to openrouter.ai or through the relay, which must
+// then pass them on there.
+static bool viaOpenRouter() { return aiKeyIsOpenRouter(cfg::str("openai.api_key").c_str()); }
+
+// Who answers, for the screen.
+static const char *serviceName() { return viaRelay() ? T(S_N_SVC_RELAY) : viaOpenRouter() ? "OpenRouter" : "OpenAI"; }
+
+// The model a setting names, or what it means on OpenRouter while it isn't set.
+static String modelFor(const char *setting, const char *openRouterDefault) {
+  return aiModel(viaOpenRouter(), cfg::str(setting).c_str(), cfg::isSet(setting), openRouterDefault).c_str();
+}
+
+// The start of a request to the model: which one (or OpenRouter's list to try in turn), and how hard to think.
+static String requestHead(bool json) {
+  std::string model = modelFor("notes.ai_model", OPENROUTER_AI_MODEL).c_str();
+  std::vector<std::string> list = aiModels(model);
+  String head;
+  if (viaOpenRouter() && list.size() > 1) {
+    for (const std::string &m : list) head += String(head.length() ? "," : "{\"models\":[") + "\"" + jsonEscape(m.c_str()) + "\"";
+    head += "]";
+  } else {
+    head = "{\"model\":\"" + jsonEscape(model.c_str()) + "\"";
+  }
+  if (json && viaOpenRouter()) head += ",\"provider\":{\"require_parameters\":true}";  // only who holds the model to the schema
+  return head + (aiReasons(model) ? ",\"reasoning\":{\"effort\":\"low\"}," : ",");
+}
+
+// HTTPClient waits for a reply's next piece in loops that never let go of the
+// processor, and after 5 s of that the watchdog restarts the board: OpenRouter
+// sends its headers at once and nothing more while the model thinks. This
+// connection sleeps between looks, and closes when the whole time is up.
+class PatientTls : public WiFiClientSecure {
+ public:
+  using WiFiClientSecure::read;  // read(), a byte, comes through here too
+  int read(uint8_t *buf, size_t size) override {
+    int n = WiFiClientSecure::read(buf, size);
+    if (n > 0 || !size) return n;  // size 0: connected() asking
+    if (millis() - start < waitMs) delay(5);
+    else setTimeout(0), stop();
+    return n;
+  }
+  uint32_t start = millis(), waitMs = UINT32_MAX;
+};
+
+// OpenAI's API or OpenRouter's, by the key, straight (checked against the
+// public CAs), or through a relay on your own network (openai.relay_host): an
+// HTTPS server that takes the same paths and passes them on, checked against
+// your own CA (mqtt.ca) when that's set. Runs on the job's task.
 static volatile bool cancelled;
 const char *cfgRelaySttHeader(bool local, const char **value);  // config_seed.cpp
 
@@ -225,7 +281,7 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
   reply = "";
   if (cancelled) return -1;
   NetTls use;
-  WiFiClientSecure tls;
+  PatientTls tls;
   bool relay = viaRelay(), test = testHost.length() > 0;
   netTrust(tls, relay);  // and the 8 s handshake
   if (test) tls.setInsecure();
@@ -235,7 +291,7 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
   http.setConnectTimeout(NET_CONNECT_MS);
   String base = test    ? "https://" + testHost + ":" + testPort
                 : relay ? "https://" + cfg::str("openai.relay_host") + ":" + cfg::num("openai.relay_port")
-                        : String("https://api.openai.com");
+                        : String(aiBase(viaOpenRouter()));
   if (!http.begin(tls, base + path)) return -1;
   if (!test) http.addHeader("Authorization", "Bearer " + cfg::str("openai.api_key"));
   // Which speech-to-text engine the relay uses: OpenAI's, or its own
@@ -246,13 +302,18 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
     if (name) http.addHeader(name, value);
   }
   http.addHeader("Content-Type", type);
-  uint32_t start = millis();
+  uint32_t start = tls.start = millis();
+  tls.waitMs = waitMs;
   int code = http.POST((uint8_t *)body, len);
   // A TLS handshake that ran out of time comes back as "connection refused": say it didn't answer.
   if (code == HTTPC_ERROR_CONNECTION_REFUSED && millis() - start >= NET_HANDSHAKE_S * 1000UL - 500) code = HTTPC_ERROR_READ_TIMEOUT;
-  if (code > 0 && !netReadBody(http, reply, 65536)) {
+  // The headers can come at once and the answer much later, with blanks sent
+  // meanwhile (OpenRouter): each read is quick, so the whole is timed too.
+  bool late = false;
+  uint32_t spent = millis() - start;
+  if (code > 0 && !netReadBody(http, reply, 65536, spent < waitMs ? waitMs - spent : 1, &late)) {
     reply = "";
-    code = NET_ERR_BAD_BODY;  // without its whole body a reply is no answer
+    code = late || millis() - start >= waitMs ? HTTPC_ERROR_READ_TIMEOUT : NET_ERR_BAD_BODY;  // without its whole body a reply is no answer
   }
   if (code < 0) {
     char err[80] = "";
@@ -265,11 +326,15 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
 
 // What went wrong, in plain words for the screen.
 static String failure(int code, const String &reply) {
-  const char *who = viaRelay() ? T(S_N_SVC_RELAY) : "OpenAI";
-  if (code < 0) return netFailText(who, code);
-  if (reply.indexOf("insufficient_quota") >= 0) return T(S_N_AI_NO_CREDIT);
-  if (reply.indexOf("expired") >= 0 || reply.indexOf("invalid_api_key") >= 0 || code == 401) return T(S_N_AI_KEY_REJECTED);
-  if (reply.indexOf("model_not_found") >= 0 || reply.indexOf("does not exist") >= 0) return T(S_N_AI_NO_MODEL);
+  if (code < 0) return netFailText(serviceName(), code);
+  switch (aiFailure(code, reply.c_str())) {
+    case AI_FAIL_CREDIT: return T(S_N_AI_NO_CREDIT);
+    case AI_FAIL_KEY: return T(S_N_AI_KEY_REJECTED);
+    case AI_FAIL_MODEL: return capFirst(TF(S_N_AI_NO_MODEL, serviceName()));
+    case AI_FAIL_PRIVACY: return TF(S_N_AI_PRIVACY, serviceName());
+    case AI_FAIL_VOICE_CREDIT: return T(S_N_AI_VOICE_CREDIT);
+    default: break;
+  }
   return netFailText(viaRelay() ? T(S_N_SVC_RELAY) : T(S_N_SVC_AI), code);
 }
 
@@ -280,7 +345,7 @@ static bool hear(const int16_t *pcm, size_t samples, String &heard, String &erro
   static const char *BOUNDARY = "----stickynote5d1e";
   // The board's language (ISO-639-1, "ro") helps the speech to text: better
   // words, and the right letters. Every part is in `head`, so the length below holds.
-  String head = String("--") + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + cfg::str("notes.stt_model") + "\r\n--" +
+  String head = String("--") + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + modelFor("notes.stt_model", OPENROUTER_STT_MODEL) + "\r\n--" +
                 BOUNDARY + "\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n" + LANGS[i18nLang()].code + "\r\n--" +
                 BOUNDARY + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.wav\"\r\n"
                 "Content-Type: audio/wav\r\n\r\n";
@@ -306,14 +371,14 @@ static bool hear(const int16_t *pcm, size_t samples, String &heard, String &erro
   free(body);
   if (code != 200) {
     error = failure(code, reply);
-    Serial.printf("notes: speech to text failed, %d: %s\n", code, logSafe(reply, 160).c_str());
+    Serial.printf("notes: speech to text failed, %d: %s\n", code, logError(reply).c_str());
     return false;
   }
   if (reply.indexOf("\"text\"") < 0) {  // a 200 that isn't speech to text (a captive portal, a wrong server)
     Serial.printf("notes: speech to text sent no text: %s\n", logSafe(reply, 80).c_str());
-    return error = capFirst(TF(S_N_VOICE_NOT_STT, viaRelay() ? T(S_N_SVC_RELAY) : "OpenAI")), false;
+    return error = capFirst(TF(S_N_VOICE_NOT_STT, serviceName())), false;
   }
-  heard = jsonString(reply, "text");
+  heard = aiHeard(jsonString(reply, "text").c_str()).c_str();
   heard.trim();
   Serial.printf("notes: heard \"%s\" in %lu ms\n", heard.c_str(), (unsigned long)(millis() - start));
   if (!heard.length()) return error = T(S_N_VOICE_NO_WORDS), false;
@@ -349,22 +414,24 @@ static String listText() {
   return list;
 }
 
+// Which model answered, for the log: on OpenRouter the free one or the one after it.
+static String byModel(const String &reply) {
+  String model = jsonString(reply, "model");
+  return model.length() ? ", by " + logSafe(model, 80) : String();
+}
+
 // The AI's turn, on the job's task: the HTTP status (0: no AI, no WiFi) and its text.
 static int askAi(const String &list, const String &heard, String &out, String &reply) {
   out = "";
   if (!notesAiConfigured() || !netUp()) return 0;
   String input = "The list now:\n" + (list.length() ? list : String("(empty)\n")) + "\nThe person said: " + heard;
-  String model = cfg::str("notes.ai_model");
-  // Reasoning models take an effort; the older GPT-4 and 3.5 ones refuse the field.
-  bool reasons = !model.startsWith("gpt-4") && !model.startsWith("gpt-3");
-  String body = "{\"model\":\"" + jsonEscape(model) + "\"," + (reasons ? "\"reasoning\":{\"effort\":\"low\"}," : "") +
-                "\"max_output_tokens\":2000,\"store\":false,\"instructions\":\"" + jsonEscape(instructions()) +
+  String body = requestHead(false) + "\"max_output_tokens\":2000,\"store\":false,\"instructions\":\"" + jsonEscape(instructions()) +
                 "\",\"input\":\"" + jsonEscape(input) + "\"}";
   uint32_t start = millis();
   int code = post("/v1/responses", "application/json", (const uint8_t *)body.c_str(), body.length(), reply);
   int at = reply.indexOf("\"output_text\"");
   if (code == 200 && at >= 0) out = jsonString(reply, "text", at);
-  Serial.printf("notes: AI answered %d in %lu ms, %u characters\n", code, (unsigned long)(millis() - start), out.length());
+  Serial.printf("notes: AI answered %d in %lu ms, %u characters%s\n", code, (unsigned long)(millis() - start), out.length(), byModel(reply).c_str());
   return code;
 }
 
@@ -376,17 +443,14 @@ static int askJson(const char *name, const String &instructions, const String &s
                    String &out, String &reply) {
   out = "";
   if (!notesAiConfigured() || !netUp()) return 0;
-  String model = cfg::str("notes.ai_model");
-  bool reasons = !model.startsWith("gpt-4") && !model.startsWith("gpt-3");
-  String body = "{\"model\":\"" + jsonEscape(model) + "\"," + (reasons ? "\"reasoning\":{\"effort\":\"low\"}," : "") +
-                "\"max_output_tokens\":6000,\"store\":false,\"instructions\":\"" + jsonEscape(instructions) +
+  String body = requestHead(true) + "\"max_output_tokens\":6000,\"store\":false,\"instructions\":\"" + jsonEscape(instructions) +
                 "\",\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"" + name + "\",\"strict\":true,\"schema\":" + schema +
                 "}},\"input\":\"" + jsonEscape(input) + "\"}";
   uint32_t start = millis();
   int code = post("/v1/responses", "application/json", (const uint8_t *)body.c_str(), body.length(), reply, waitMs);
   int at = reply.indexOf("\"output_text\"");
   if (code == 200 && at >= 0) out = jsonString(reply, "text", at);
-  Serial.printf("%s: AI answered %d in %lu ms, %u characters\n", name, code, (unsigned long)(millis() - start), out.length());
+  Serial.printf("%s: AI answered %d in %lu ms, %u characters%s\n", name, code, (unsigned long)(millis() - start), out.length(), byModel(reply).c_str());
   return code;
 }
 
@@ -417,7 +481,7 @@ static void applyAnswer(const String &heard, int code, const String &out, const 
                  : code == 200        ? String(T(S_N_NOTES_NO_ANSWER))
                                       : failure(code, reply);
     say = why + T(task.length() ? S_N_NOTES_ADDED_TASK : S_N_NOTES_SAVED_NOTE);
-    Serial.printf("notes: %s\n", logSafe(reply, 160).c_str());
+    Serial.printf("notes: %s\n", logError(reply).c_str());
     return;
   }
 

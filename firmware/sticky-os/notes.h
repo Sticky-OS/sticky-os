@@ -36,13 +36,13 @@ void notesApplyAi(const String &out, String &say);
 size_t micRecord(bool (*keepGoing)(), int16_t **pcm);
 const char *micError();
 
-// An OpenAI key is set (openai.api_key): voice notes, dictation and the AI
+// An OpenAI or OpenRouter key is set (openai.api_key): voice notes, dictation and the AI
 // sorting work. Without one, typed notes are sorted by how they start.
 bool notesAiConfigured();
 
 // The network part of a voice note, a typed note or dictation runs on its
 // own task (its stack in PSRAM), so the screen, the buttons, the timer and
-// the USB setup keep going while OpenAI or the relay answers. Every wait is
+// the USB setup keep going while the AI service or the relay answers. Every wait is
 // bounded (connect 5 s, TLS handshake 8 s, an answer 25 s), and Cancel
 // stops waiting at once (the answer, if one comes, is dropped).
 enum NotesJob : uint8_t {

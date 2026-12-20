@@ -3,6 +3,7 @@ firmware/sticky-os/build/
 firmware/test/ebook/build/
 firmware/test/bus/build/
 firmware/test/refresh/build/
+firmware/test/ai/build/
 firmware/test/lock/build/
 firmware/test/buttons/build/
 firmware/test/files/build/
