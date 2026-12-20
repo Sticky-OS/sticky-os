@@ -241,6 +241,23 @@ static String requestHead(bool json) {
   return head + (aiReasons(model) ? ",\"reasoning\":{\"effort\":\"low\"}," : ",");
 }
 
+// HTTPClient waits for a reply's next piece in loops that never let go of the
+// processor, and after 5 s of that the watchdog restarts the board: OpenRouter
+// sends its headers at once and nothing more while the model thinks. This
+// connection sleeps between looks, and closes when the whole time is up.
+class PatientTls : public WiFiClientSecure {
+ public:
+  using WiFiClientSecure::read;  // read(), a byte, comes through here too
+  int read(uint8_t *buf, size_t size) override {
+    int n = WiFiClientSecure::read(buf, size);
+    if (n > 0 || !size) return n;  // size 0: connected() asking
+    if (millis() - start < waitMs) delay(5);
+    else setTimeout(0), stop();
+    return n;
+  }
+  uint32_t start = millis(), waitMs = UINT32_MAX;
+};
+
 // OpenAI's API or OpenRouter's, by the key, straight (checked against the
 // public CAs), or through a relay on your own network (openai.relay_host): an
 // HTTPS server that takes the same paths and passes them on, checked against
@@ -252,7 +269,7 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
   reply = "";
   if (cancelled) return -1;
   NetTls use;
-  WiFiClientSecure tls;
+  PatientTls tls;
   bool relay = viaRelay(), test = testHost.length() > 0;
   netTrust(tls, relay);  // and the 8 s handshake
   if (test) tls.setInsecure();
@@ -273,7 +290,8 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
     if (name) http.addHeader(name, value);
   }
   http.addHeader("Content-Type", type);
-  uint32_t start = millis();
+  uint32_t start = tls.start = millis();
+  tls.waitMs = waitMs;
   int code = http.POST((uint8_t *)body, len);
   // A TLS handshake that ran out of time comes back as "connection refused": say it didn't answer.
   if (code == HTTPC_ERROR_CONNECTION_REFUSED && millis() - start >= NET_HANDSHAKE_S * 1000UL - 500) code = HTTPC_ERROR_READ_TIMEOUT;
@@ -283,7 +301,7 @@ static int post(const char *path, const String &type, const uint8_t *body, size_
   uint32_t spent = millis() - start;
   if (code > 0 && !netReadBody(http, reply, 65536, spent < waitMs ? waitMs - spent : 1, &late)) {
     reply = "";
-    code = late ? HTTPC_ERROR_READ_TIMEOUT : NET_ERR_BAD_BODY;  // without its whole body a reply is no answer
+    code = late || millis() - start >= waitMs ? HTTPC_ERROR_READ_TIMEOUT : NET_ERR_BAD_BODY;  // without its whole body a reply is no answer
   }
   if (code < 0) {
     char err[80] = "";
