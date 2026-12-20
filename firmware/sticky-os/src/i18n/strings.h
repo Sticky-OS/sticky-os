@@ -427,6 +427,11 @@ S(S_OKM_VOICE, "Voice note")
 S(S_OKM_VOICE_HINT, "Speak, OK to stop")
 S(S_OKM_HOME, "Home")
 S(S_OKM_HOME_HINT, "The home screen")
+S(S_OKM_SHOT, "Screenshot")  // the OK menu tile: what is under the menu, to the card
+S(S_OKM_SHOT_HINT, "To the SD card")
+S(S_SHOT_SAVED, "Screenshot saved")  // a note low on the screen for 4 s, bold 12pt, the file name under it
+S(S_SHOT_NO_CARD, "No microSD card: put one in first")  // the same note, bold 12pt, under about 700 px
+S(S_SHOT_FAILED, "Couldn't save the screenshot")  // the same note
 S(S_OKM_KEYS, "UP / DOWN choose, OK selects, tap outside to close")  // 9pt, under the menu
 S(S_BTN_APPS, "Apps")  // Settings > Buttons chooser: the chip that opens the apps on Home, and their page's title, bold 12pt, ~200 px
 S(S_BTN_NO_TILE, "No tile")  // the chooser for one OK menu tile: take it away, bold 12pt, ~250 px

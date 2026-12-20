@@ -21,7 +21,7 @@ static bool btnAvail(const BtnRef &r, void *) { return btnCanRun(r); }
 
 static String btnName(const BtnRef &r) {
   static const StrId NAMES[] = {S_OKM_TITLE, S_OKM_OFF, S_OKM_SLEEP, S_OKM_VOICE, S_OK_REFRESH,
-                                S_Q_CLEAN,   S_OKM_HOME, S_BAR_QUICK, S_Q_LOCK};
+                                S_Q_CLEAN,   S_OKM_HOME, S_BAR_QUICK, S_Q_LOCK, S_OKM_SHOT};
   if (r.kind != BTN_APP) return T(NAMES[r.kind]);
   int a = appById(r.app);
   return a >= 0 ? String(appName(a)) : String(r.app);  // not on this board: its id
@@ -29,7 +29,7 @@ static String btnName(const BtnRef &r) {
 
 static const char *btnHint(const BtnRef &r) {
   static const StrId HINTS[] = {S_BTN_MENU_HINT, S_OKM_OFF_HINT, S_OKM_SLEEP_HINT, S_OKM_VOICE_HINT, S_BTN_REFRESH_HINT,
-                                S_Q_FULL_REFRESH, S_OKM_HOME_HINT, S_BTN_QUICK_HINT, S_Q_LOCK_HINT, S_BTN_APP_HINT};
+                                S_Q_FULL_REFRESH, S_OKM_HOME_HINT, S_BTN_QUICK_HINT, S_Q_LOCK_HINT, S_OKM_SHOT_HINT, S_BTN_APP_HINT};
   return T(HINTS[r.kind]);
 }
 
@@ -123,6 +123,7 @@ static void btnRun(const BtnRef &r, BtnFrom from) {
     case BTN_LOCK:
       lockNow();
       return render(false);
+    case BTN_SHOT: return shotAsk();
     case BTN_APP: {
       int a = appById(r.app);
       if (a >= 0) return openApp(a);
@@ -214,6 +215,7 @@ static std::vector<PickItem> pickItems() {
     return out;
   }
   for (int k = pickFor == PICK_TILE ? BTN_SLEEP : BTN_MENU; k < BTN_APP; k++) {  // a tile: not the menu, and Turn off stays where it is
+    if (k == BTN_SHOT && pickFor != PICK_TILE) continue;  // the card holds PICK_PAGE: a hold key takes "shot" from the setup app
     PickItem it{PI_ACTION, BtnRef()};
     it.ref.kind = (BtnKind)k;
     out.push_back(it);
