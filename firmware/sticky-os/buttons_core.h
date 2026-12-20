@@ -16,11 +16,12 @@ enum BtnKind : uint8_t {
   BTN_HOME,     // the home screen
   BTN_QUICK,    // quick settings
   BTN_LOCK,     // lock now
+  BTN_SHOT,     // a screenshot of what's under the menu, to the microSD card (shot_core.h)
   BTN_APP,      // app:<id>, a built-in app's id (sdhome.ino's APP_IDS) or an installed one's package id
   BTN_KIND_COUNT
 };
 // The ids, BtnKind's order; BTN_APP's is the prefix.
-static const char *const BTN_IDS[BTN_KIND_COUNT] = {"menu", "off", "sleep", "voice", "refresh", "clean", "home", "quick", "lock", "app:"};
+static const char *const BTN_IDS[BTN_KIND_COUNT] = {"menu", "off", "sleep", "voice", "refresh", "clean", "home", "quick", "lock", "shot", "app:"};
 
 static const int BTN_APP_ID_MAX = 31;  // an app id's length, at most (package ids are shorter)
 static const int BTN_MENU_MAX = 4;     // the OK menu's tiles

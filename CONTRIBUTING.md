@@ -48,6 +48,7 @@ without touching the board:
 | `settings buttons` | Settings → Buttons |
 | `demo on` / `demo off` | made-up events, notes, town and network, for screenshots |
 | `shot` | the screen as drawn, as hex: `SHOT 800 480 <rotation>`, 480 rows, `END` |
+| `shot save` | what the OK menu's Screenshot does: the screen (four greys for a photo) as a PNG in the card's `screenshots` folder: `shot: screenshots/<name>.png, <bytes> bytes, ...`, or `shot: no card` |
 | `shot4` | the four-grey frame last sent to the panel (a photo with its status bar): `SHOT4 800 480 <rotation> <on screen 0/1>`, 480 rows of 2 bits a pixel (0 black), `END` |
 | `about` | everything About shows: the website, source and videos, then the device |
 | `gauge` | the battery gauge's registers as read (`gauge: 0x0C Current -1234 (0xFB2E)` ...), then `gauge: design capacity <n>, scale 10`. The board's 100 mOhm sense resistor makes the gauge count current, capacity and power in tenths, so the board always divides them by 10 where it shows or sends them; DesignCapacity (7500 on Seeed's 750 mAh cell) is shown as a check: another value means the gauge lost its setup |
@@ -118,6 +119,7 @@ What each section needs:
 | Background refresh | timer-wake scheduling, quiet hours, daily targeting, exponential failure backoff, battery floor | `firmware/test/refresh/run.sh` |
 | Screen lock | the PIN pad's steps (unlock, turn on, turn off, change), the wait after wrong tries, when the board locks | `firmware/test/lock/run.sh` |
 | AI service | OpenAI or OpenRouter by the key: the address, the model asked for, the errors told apart | `firmware/test/ai/run.sh` |
+| Screenshots | the PNG encoder (black and white and four greys, every way the screen is turned, decoded by Python's own zlib), file names | `firmware/test/shot/run.sh` |
 | QR codes | the QR encoder (V1–V10, RS syndromes), WiFi QR escaping, and QR cards config | `firmware/test/qr/run.sh` |
 | Books | the readers (EPUB, MOBI, AZW3, PDF), pages, library, fonts | `firmware/test/ebook/run.sh`, `firmware/test/ebook/fonts.sh` |
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them; Bimaru: puzzles at each size (a proper fleet, one solution by two solvers and a brute-force search), its play helpers; Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |

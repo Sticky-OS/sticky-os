@@ -103,6 +103,7 @@
 #include "card.h"
 #include "cardfiles.h"
 #include "config.h"
+#include "shot_core.h"
 #include "games.h"
 #include "chess_room.h"
 #include "tutor7_core.h"
@@ -556,6 +557,15 @@ static void drawVoiceCard();
 // The OK menu (holding OK, or Power in quick settings): a card over the screen,
 // drawn by show() as the voice card is. Turn off: only OK, held, wakes it (setup()).
 static bool okMenuOpen;
+// Screenshots (the OK menu's Screenshot): taken by the next show() or showGrey() with no menu
+// over the screen, saved to the card's /screenshots, then a note for a few seconds.
+static bool shotPending;
+static uint32_t shotAskedAt;
+static String shotNote, shotNoteDetail;  // empty: no note
+static uint32_t shotNoteAt;
+static void shotAsk();
+static void shotTake(bool four);
+static void drawShotNote();
 static bool okMenuEdit;  // Settings > Buttons > OK menu: the same card, to change its tiles (Done, not Cancel)
 static void drawOkMenu();
 static void okMenuShow();
@@ -595,6 +605,7 @@ static void show(bool full) {
   drawVoiceCard();
   if (okMenuOpen) drawOkMenu();
   if (pickOpen) drawPicker();
+  if (shotNote.length()) drawShotNote();
   if (sleepingNow && fullScreenOn()) {  // no status bar: the moon in a small badge, top right
     canvas->fillRoundRect(W - 52, 8, 44, 36, 10, PAPER);
     canvas->drawRoundRect(W - 52, 8, 44, 36, 10, INK);
@@ -615,6 +626,7 @@ static void show(bool full) {
   }
   Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
                 (unsigned long)(millis() - t), esp_err_to_name(err));
+  if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
 }
 
 // Shows the canvas with `photo` (H - top rows of four-grey pixels) from row
@@ -622,7 +634,7 @@ static void show(bool full) {
 // screen). The panel's slower four-grey refresh.
 static void showGrey(const uint8_t *photo, int top) {
   if (!panel) return;
-  if (okMenuOpen || pickOpen) return show(false);  // the menu over a photo: on plain paper, in black and white
+  if (okMenuOpen || pickOpen || shotNote.length()) return show(false);  // the menu (or a note) over a photo: on plain paper, in black and white
   uint32_t t = millis();
   const uint8_t *mono = canvas->getBuffer();
   const size_t n = NW / 4 * NH;
@@ -655,6 +667,7 @@ static void showGrey(const uint8_t *photo, int top) {
   greyRefreshes++;
   Serial.printf("screen: four-grey refresh in %lu ms: %s\n", (unsigned long)(millis() - t),
                 esp_err_to_name(err));
+  if (shotPending) shotTake(true);  // the four greys as shown
 }
 
 static bool screenBegin() {
@@ -6401,6 +6414,72 @@ static int shownApp(int from, int step) {
 
 // UP / DOWN: on the home screen they move the ring; in Notes with an item
 // open, the next or previous item; else the next or previous app.
+// ---------------------------------------------------------------- screenshots
+
+static const uint32_t SHOT_NOTE_MS = 4000;  // how long "Screenshot saved" stays
+
+// The OK menu's Screenshot (or `shot save` on the serial port): the menu is gone by now
+// (btnRun closed it), so the next refresh shows what was under it, and that's what's saved.
+static void shotAsk() {
+  shotNote = "";
+  shotPending = true;
+  shotAskedAt = millis();
+  render(false);
+}
+
+static void shotSay(const String &note, const String &detail) {
+  shotNote = note, shotNoteDetail = detail, shotNoteAt = millis();
+  redrawDue = true, redrawAskedAt = 0;  // the loop draws it (not from inside show())
+}
+
+// The picture on the panel, as a PNG on the card: /screenshots/<date>_<time>.png
+// (shot-<n>.png before the clock is set). four: the four-grey frame of a photo.
+static void shotTake(bool four) {
+  shotPending = false;
+  if (millis() - shotAskedAt > 10000) return;  // asked long ago and never drawn: not this screen
+  if (!cardMount()) {
+    Serial.println("shot: no card");
+    return shotSay(T(S_SHOT_NO_CARD), "");
+  }
+  uint32_t t0 = millis();
+  std::vector<uint8_t> png;
+  bool ok = four ? shotPngGrey(grey, NW, NH, rotation, png) : shotPngMono(canvas->getBuffer(), NW, NH, rotation, png);
+  String dir = String(CARD_ROOT) + "/screenshots", name, path;
+  mkdir(dir.c_str(), 0777);
+  time_t now = time(nullptr);
+  struct tm tm;
+  localtime_r(&now, &tm);
+  struct stat st;
+  for (int n = 1; ok && n < 10000; n++) {
+    char buf[32];
+    if (!shotName(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, n, buf, sizeof buf)) break;
+    name = buf;
+    if (tm.tm_year + 1900 >= 2024 && n > 1) name = name.substring(0, name.length() - 4) + "-" + n + ".png";  // two in one second
+    path = dir + "/" + name;
+    if (stat(path.c_str(), &st) != 0) break;
+  }
+  FILE *f = ok ? fopen(path.c_str(), "wb") : nullptr;
+  ok = f && fwrite(png.data(), 1, png.size(), f) == png.size();
+  if (f) ok = fclose(f) == 0 && ok;
+  if (!ok) {
+    if (f) remove(path.c_str());
+    Serial.printf("shot: %s failed\n", path.c_str());
+    return shotSay(T(S_SHOT_FAILED), "");
+  }
+  Serial.printf("shot: screenshots/%s, %u bytes, %s, in %lu ms\n", name.c_str(), (unsigned)png.size(),
+                four ? "four greys" : "black and white", (unsigned long)(millis() - t0));
+  shotSay(T(S_SHOT_SAVED), "screenshots/" + name);
+}
+
+// The note, low on the screen: bold, and the file's name under it.
+static void drawShotNote() {
+  int w = max(textW(&FreeSansBold12pt7b, shotNote.c_str()), textW(&FreeSans9pt7b, shotNoteDetail.c_str())) + 48;
+  int h = shotNoteDetail.length() ? 78 : 54, x = (W - w) / 2, y = H - h - 24;
+  cardOnTop(x, y, w, h);
+  textCentre(W / 2, y + 34, &FreeSansBold12pt7b, shotNote.c_str());
+  if (shotNoteDetail.length()) textCentre(W / 2, y + 60, &FreeSans9pt7b, shotNoteDetail.c_str());
+}
+
 // ---------------------------------------------------------------- the OK menu and Turn off
 
 static const uint32_t OKM_IDLE_MS = 10000;     // nothing done in the menu this long: it closes
@@ -6480,6 +6559,12 @@ static void actionIcon(const BtnRef &t, int cx, int cy) {
     case BTN_REFRESH: settingsIcon(SI_UPDATE, cx, cy); break;
     case BTN_QUICK: settingsIcon(SI_APPS, cx, cy); break;
     case BTN_LOCK: settingsIcon(SI_LOCK, cx, cy); break;
+    case BTN_SHOT:  // a camera
+      canvas->fillRoundRect(cx - 17, cy - 9, 34, 24, 5, INK);
+      canvas->fillRect(cx - 7, cy - 14, 14, 6, INK);
+      canvas->fillCircle(cx, cy + 3, 8, PAPER);
+      canvas->fillCircle(cx, cy + 3, 5, INK);
+      break;
     case BTN_APP: {
       int a = appById(t.app);
       if (a >= 0) appIcon(a, cx, cy, 34);
@@ -7291,6 +7376,8 @@ static void devCommands() {
         Serial.println();
       }
       Serial.println("END");
+    } else if (line == "shot save") {  // what the OK menu's Screenshot does: to the card's /screenshots
+      shotAsk();
     } else if (line == "shot") {
       Serial.printf("SHOT %d %d %d\n", NW, NH, rotation);  // the panel's own layout, whichever way the picture is turned
       const uint8_t *px = canvas->getBuffer();
@@ -7946,6 +8033,7 @@ void loop() {
 
   if (okMenuOpen && !pickOpen && millis() - okMenuAt > (okMenuEdit ? PICK_IDLE_MS : OKM_IDLE_MS)) okMenuClose();  // left alone: it goes away
   if (pickOpen && millis() - pickAt > PICK_IDLE_MS) pickDrop(), render(false);  // and so does the chooser (and the card under it)
+  if (shotNote.length() && millis() - shotNoteAt > SHOT_NOTE_MS) shotNote = "", render(false);  // the screenshot's note goes
 
   // The timer: ring when it's done, and count down on its own screen.
   if (timerRunning) {
