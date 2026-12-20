@@ -133,9 +133,11 @@ const HOME_APPS = [['clock', 'Clock'], ['weather', 'Weather'], ['calendar', 'Cal
   ['games', 'Games'], ['claude', 'Claude'], ['about', 'About']];
 
 export class MockDevice {
-  constructor({ storage = null, mtu = 185, latency = 0, bootMs = 2500, id = 'sticky-a1b2c3', random = Math.random, setupMode = true, appSpace = {} } = {}) {
+  constructor({ storage = null, mtu = 185, latency = 0, bootMs = 2500, id = 'sticky-a1b2c3', random = Math.random, setupMode = true, appSpace = {}, installed = [] } = {}) {
     // Where installed apps can go: the board's room for apps, and a card (in or out). See appOp.
     this.space = { quota: 4 * MB, boardFree: 15 * MB, reserve: 1 * MB, card: true, cardFree: 28 * 1024 * MB, ...appSpace };
+    // Apps already installed ({ id, name, version, bytes }): the demo page's Home Assistant, so its ⚙ shows.
+    this.apps = new Map(installed.map((a) => [a.id, { ok: true, state: 'Signed by the Sticky OS store', where: 'board', ...a }]));
     this.storage = storage; this.mtu = mtu; this.latency = latency; this.bootMs = bootMs;
     this.id = id; this.random = random;
     this.listeners = new Set(); this.link = null; this.booting = false;

@@ -622,7 +622,7 @@ export const GROUPS = [
     blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
   { id: 'games', title: 'Games', prefixes: ['games'], area: 'apps', apps: ['games'],
     blurb: 'Quiz and Adventure can ask your AI model (the AI key in Notes) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
-  { id: 'hass', title: 'Home Assistant', prefixes: ['hass'], area: 'apps', apps: [],  // an installed app: no built-in ⚙
+  { id: 'hass', title: 'Home Assistant', prefixes: ['hass'], area: 'apps', apps: [], installed: ['hass'],  // an installed app's ⚙ (homeRow)
     blurb: 'The Home Assistant app shows your Home Assistant dashboards, read straight from your Home Assistant: no broker, nothing to install there. In Home Assistant, make a user for the board (Settings → People, “Can only log in from the local network” on), log in as it, and under Profile → Security create a long-lived access token. Paste the address and the token here. The board keeps the token and never sends it back.' },
   { id: 'claude', title: 'Claude usage', prefixes: ['claude'], area: 'apps', apps: ['claude'],
     blurb: 'The gauge shows numbers you publish to your MQTT broker (Advanced → MQTT broker) as retained messages.' },
@@ -635,6 +635,8 @@ export const GROUPS = [
 ];
 // The group that holds a home screen app's settings (its ⚙ in Apps), by the board's app id.
 export function appGroupId(appId) { return GROUPS.find((g) => g.apps?.includes(appId))?.id || null; }
+// The settings of an installed app (from the store) that the firmware keeps, such as Home Assistant's hass.*.
+export function installedGroupId(appId) { return GROUPS.find((g) => g.installed?.includes(appId))?.id || null; }
 
 // advanced: shown under a collapsed "Advanced" in its group.
 export const KEY_INFO = {
@@ -659,7 +661,7 @@ export const KEY_INFO = {
   'mqtt.user':         { label: 'Username' },
   'mqtt.password':     { label: 'Password' },
   'hass.url':          { label: 'Address', placeholder: 'e.g. http://homeassistant.local:8123', inputmode: 'url', help: 'The address you open Home Assistant at on your network. https:// works too, with a certificate from a public authority or the CA in Advanced → MQTT broker.' },
-  'hass.token':        { label: 'Long-lived access token', help: 'From your Home Assistant profile, Security tab. It can see what that user can see: a user of its own for the board is best.' },
+  'hass.token':        { label: 'Long-lived access token', help: 'From your Home Assistant profile, Security tab. Home Assistant tokens can’t be made read-only (the app only reads), so a user of its own for the board, not an administrator and local network only, is best.' },
   'hass.redraw':       { label: 'Redraw at most every', advanced: true, help: 'Seconds between redraws for changes, to save the battery and the screen. Something new to check, such as a door opening, is drawn at once. 0: every change at once.' },
   'claude.topic':      { label: 'Topic prefix', placeholder: 'e.g. claude/limits', help: 'Where you publish the usage numbers. The board subscribes to everything under it.' },
   'calendar.ics':      { label: 'Calendar links', type: 'ics', help: 'Up to three. A label (Work, Family) is optional; the board shows it with the event. Each link is a password to that calendar: the board keeps it, and never sends it back.' },
@@ -1634,7 +1636,7 @@ class App {
     if (this.demo) {
       const m = await import('./mock.js');
       this.mockMod = m;
-      this.mockDevice = m.sharedDevice({ storage: window.localStorage, ...this.mockOpts });
+      this.mockDevice = m.sharedDevice({ storage: window.localStorage, installed: [{ id: 'hass', name: 'Home Assistant', version: '1.0.0', bytes: 61440 }], ...this.mockOpts });
       // The demo board's card taken out or put back: the apps list follows, as with a real board.
       window.addEventListener('sticky-demo-card', () => { if (this.connected && this.info?.apps) this.loadApps(true); });
       this.mockSerial = m.sharedSerial(this.mockDevice);
@@ -1960,7 +1962,7 @@ class App {
       const g = this.groups().find((x) => x.id === id);
       if (!g) return this.show('overview', { focus });
       view = this.groupCard(g);
-      if (g.area === 'apps') view = this.appBack(view, g.apps?.[0]);
+      if (g.area === 'apps') view = this.appBack(view, g.apps?.[0] || g.installed?.[0]);
     }
     this.panel(view);
     if (focus) { const hd = $('#panel h2'); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: false }); } }
@@ -2594,7 +2596,7 @@ class App {
 
   homeRow(r) {
     const ap = this.ap, hm = this.home, busy = ap.busy === r.id;
-    const gid = r.builtin ? (r.id === 'photos' && this.info?.photos ? 'photos' : appGroupId(r.id)) : null;
+    const gid = r.builtin ? (r.id === 'photos' && this.info?.photos ? 'photos' : appGroupId(r.id)) : installedGroupId(r.id);
     const hasSettings = gid && (gid === 'photos' || this.groups().some((g) => g.id === gid));
     const b = r.pkg;
     let sub = r.builtin ? (this.appSummary(r.id) || APP_BLURBS[r.id] || '') : b ? [b.present === false ? 'Card out: put the microSD card back in to use it'
@@ -2764,7 +2766,7 @@ class App {
       r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted || r.needs?.host || r.needs?.hass ? null : h('span.pill', 'Works offline'),
       r.needs?.location ? h('span.pill.uses', 'Uses the Weather location') : null,
       r.needs?.host ? h('span.pill.uses', 'Needs a program on your computer') : null,
-      r.needs?.hass ? h('span.pill.uses', 'Needs your Home Assistant (Settings → Home Assistant)') : null,
+      r.needs?.hass ? h('span.pill.uses', 'Needs your Home Assistant: its address and a token, from its ⚙ once installed') : null,
       r.sample ? h('span.pill.sample', 'Sample listing') : null);
     const st = ap.storage, cardIn = !!st?.card;
     const need = (r.size || 0) + 8192;
