@@ -5,8 +5,16 @@
   <link href="https://stickyos.org/blog/feed.xml" rel="self"/>
   <link href="https://stickyos.org/blog/"/>
   <id>https://stickyos.org/blog/</id>
-  <updated>2026-12-20T22:00:00Z</updated>
+  <updated>2026-12-20T23:00:00Z</updated>
   <author><name>Sticky OS</name></author>
+  <entry>
+    <title>Your Home Assistant dashboards on a $50 e-paper screen, with nothing to install in Home Assistant</title>
+    <link href="https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/"/>
+    <id>https://stickyos.org/blog/home-assistant-dashboards-e-paper-reterminal-sticky/</id>
+    <published>2026-12-20T23:00:00Z</published>
+    <updated>2026-12-20T23:00:00Z</updated>
+    <summary>The Home Assistant app shows the dashboards you already made, laid out for e-paper, with what needs looking at in black. The board talks to Home Assistant itself with a token: no MQTT broker, no add-on. How it works and how to set it up.</summary>
+  </entry>
   <entry>
     <title>Sticky OS 1.24: free AI models with OpenRouter, for notes, voice, recipes and quizzes</title>
     <link href="https://stickyos.org/blog/sticky-os-1-24-free-ai-openrouter-notes-recipes-quiz/"/>
