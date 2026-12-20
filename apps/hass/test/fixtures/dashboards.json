@@ -1,0 +1,1 @@
+{"id": 1, "type": "result", "success": true, "result": [{"id": "map", "icon": "mdi:map", "title": "Map", "url_path": "map", "require_admin": false, "show_in_sidebar": true, "mode": "storage"}, {"id": "gradina_moldovenesti", "url_path": "gradina-moldovenesti", "title": "Grădina", "icon": "mdi:sprout", "show_in_sidebar": true, "require_admin": false, "mode": "storage"}]}

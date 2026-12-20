@@ -104,8 +104,11 @@ then 1, 2, 4 and every 5 minutes.
 | `notes.stt_model` | The speech-to-text model | `gpt-4o-mini-transcribe` |
 | `notes.ai_model` | The model that turns words into tasks and notes, and writes recipes | `gpt-5-mini` |
 | `mqtt.host`, `mqtt.port`, `mqtt.tls` | Your MQTT broker (Claude usage, System Monitor, telemetry) | none, 8883, on |
-| `mqtt.ca` | Your own CA certificate (PEM), for your broker, relay and InfluxDB; empty: the public CAs | none |
+| `mqtt.ca` | Your own CA certificate (PEM), for your broker, relay, InfluxDB and an `https://` Home Assistant; empty: the public CAs | none |
 | `mqtt.user`, `mqtt.password` | The broker login (the password is secret) | none |
+| `hass.url` | Your Home Assistant's address (`http://homeassistant.local:8123`, an `https://` one, or with a path prefix). `https://` is checked against `mqtt.ca` when set, then the public CAs. The Home Assistant app connects to it only while it's on screen | none |
+| `hass.token` | Secret. A long-lived access token from a Home Assistant user's profile (Security). Best a user of its own, set to log in from the local network only | none |
+| `hass.redraw` | The Home Assistant app redraws for changes at most once in this many seconds (0: at once). Something new to check is drawn at once | 60 |
 | `claude.topic` | The topic prefix you publish the Claude usage numbers under | none |
 | `bus.stops` | The Bus UK app's stops, one or two: ATCO codes (`490008660N`, `2500717`) or their bustimes.org addresses (`https://bustimes.org/stops/2500717`), with spaces, commas or new lines between them | none |
 | `bus.tapi_id`, `bus.tapi_key` | Your TransportAPI app ID and key (developer.transportapi.com), for stops outside London: NextBuses' times. The key is secret. Free for 30 requests a day | none |

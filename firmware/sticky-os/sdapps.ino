@@ -24,6 +24,7 @@
 #include <WiFiClientSecure.h>
 #include "src/sdapp/sticky_app.h"
 #include "src/sdapp/appstore.h"
+#include "hass.h"
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 #include <esp_attr.h>
@@ -62,6 +63,7 @@ struct SdPkg {
   uint8_t *icon;     // 64x64, a bit a pixel (icon.bin), or null: the app's initial
   bool hidden;       // taken off the home screen (the board's .hidden list, read at the scan)
   bool host;         // its manifest's needs.host: computers send it messages (the cable, the broker)
+  bool hass;         // its manifest's needs.hass: it talks to the owner's Home Assistant (v5, hass.cpp)
   char hosts[4][48]; // its manifest's needs.hosts[]: HTTPS hosts allowed for api->http_get (v4)
   uint8_t hostCount;
   int rowY;          // where its row was drawn, for taps
@@ -225,7 +227,7 @@ static bool sdBlocked(const char *id) { return appstore::listHas(sdLists(), ".bl
 static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen = nullptr) {
   if (p.icon) heap_caps_free(p.icon), p.icon = nullptr;
   strlcpy(p.name, p.id, sizeof p.name);
-  p.version[0] = 0, p.api = 0, p.host = false, p.hostCount = 0;
+  p.version[0] = 0, p.api = 0, p.host = false, p.hass = false, p.hostCount = 0;
   String dir = sdDir(p);
   String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
   if (!m.length()) return void(p.state = PKG_BAD);
@@ -234,6 +236,7 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   p.api = jsonInt(m, "api");
   int needs = m.indexOf("\"needs\"");
   p.host = needs >= 0 && jsonTrue(m, "host", needs);
+  p.hass = needs >= 0 && jsonTrue(m, "hass", needs);
   if (needs >= 0) {
     int hp = m.indexOf("\"hosts\"", needs);
     if (hp >= 0) {
@@ -623,13 +626,25 @@ static int apiHttpReq(const char *method, const char *url, const char *body, cha
   return ret;
 }
 
+// v5: the owner's Home Assistant, for an app that asked for it (hass.cpp holds the connection).
+static bool sdHassAllowed() { return sdRunning >= 0 && sdPkgs && sdPkgs[sdRunning].hass; }
+static int apiHassSend(const char *json) { return sdHassAllowed() ? hassSend(json) : -1; }
+static int apiHassRedraw() { return (int)cfg::num("hass.redraw"); }
+static int apiHassState(char *why, uint32_t n) {
+  if (!sdHassAllowed()) {
+    if (why && n) strlcpy(why, "This app didn't ask for Home Assistant", n);
+    return STICKY_HASS_FAILED;
+  }
+  return hassState(why, n);
+}
+
 static sticky_api sdApi;
 static void sdApiFill() {
   sdApi = sticky_api{STICKY_API_VERSION, sizeof(sticky_api), (int16_t)W, (int16_t)H, (int16_t)sdTop(),
                      apiFillRect, apiRect, apiRoundRect, apiLine, apiCircle, apiText, apiTextWidth,
                      apiMillis, apiLocalTime, apiLog, apiRedraw, apiAlloc, apiFree, apiFormat, apiReadFile,
                      apiUtc, apiLanguage, apiTriangle, apiThickLine, apiLoad, apiSave, apiTextInput,
-                     apiHostRead, apiHttpReq};
+                     apiHostRead, apiHttpReq, apiHassSend, apiHassState, apiHassRedraw};
 }
 
 // ---------------------------------------------------------------- open and close
@@ -645,7 +660,9 @@ static void sdAppClose() {
   if (sdElfLoaded) esp_elf_deinit(&sdElf);
   if (sdRunId[0] && (sdApp || sdElfLoaded)) Serial.printf("sdapps: closed %s\n", sdRunId);
   sdElfLoaded = false, sdApp = nullptr, sdAppState = nullptr, sdRunning = -1, sdTyping = false, sdRunId[0] = 0;
+  hassEnd();  // whichever app it was: no one is listening now
 }
+
 
 // An event for the running app (v2 apps; a v1 app has none): SD_TOOK when it took it,
 // SD_DREW when the screen was drawn for it (so the caller doesn't draw it again).
@@ -802,6 +819,22 @@ static void sdHostPoll() {
   if (wants) render(false);
 }
 
+// On the loop: what came from Home Assistant goes to the app on screen (held while its keyboard is up),
+// and the screen is drawn once for all of it. 64 messages a turn at most, so the loop keeps turning.
+static void sdHassPoll() {
+  if (!sdHassAllowed() || !sdHostShown()) return;
+  bool wants = false;
+  if (hassStateChanged() && (sdSendEv(STICKY_EV_HASS, -1, 0, nullptr, false) & SD_WANTS)) wants = true;
+  for (int i = 0; i < 64; i++) {
+    size_t len = 0;
+    char *m = hassTake(&len);
+    if (!m) break;
+    if (sdSendEv(STICKY_EV_HASS, 0, (int)len, m, false) & SD_WANTS) wants = true;
+    hassFree(m);
+  }
+  if (wants) render(false);
+}
+
 // The keyboard's answer: a key (redraw once the typing pauses), Cancel or Done (to the app).
 static void sdTypeResult(int r) {
   if (r == KB_CHANGED) return redrawSoon();
@@ -876,6 +909,7 @@ static bool sdAppOpen(int i) {
     return false;
   }
   sdApp = desc;
+  if (p.hass && desc->api >= 5) hassBegin();  // before open: the app may ask how it is straight away
   sdAppState = sdApp->open ? sdApp->open(&sdApi) : nullptr;
   sdGuardClear();
   Serial.printf("sdapps: opened %s %s in %u ms (checks %u ms): PSRAM %d B, internal %d B in use\n", p.id, p.version,
@@ -899,6 +933,7 @@ static void sdAppsBegin() {
   }
   sdGuardClear();
   sdGuardHung = 0;
+  if (rtcHassApp[0] && !sdLastId[0]) strlcpy(sdLastId, rtcHassApp, sizeof sdLastId);  // woken on it: opened again
   static esp_timer_handle_t hangTimer;
   if (!hangTimer) {
     esp_timer_create_args_t a = {};
@@ -922,6 +957,10 @@ static void sdAppsOpen(int k) {
 }
 
 // Leaving the app for another or for home: it's closed, its memory freed.
+// The open app's id when it is a Home Assistant one (deepSleep(): a wake comes back to it).
+static void sdAppsHassId(char *out, size_t n) {
+  if (sdRunning >= 0 && sdPkgs && sdPkgs[sdRunning].hass) strlcpy(out, sdPkgs[sdRunning].id, n);
+}
 static void sdAppsLeave() {
   if (sdApp || sdElfLoaded) sdAppClose();
 }

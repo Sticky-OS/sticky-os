@@ -126,6 +126,7 @@
 #include "json.h"
 #include "lock.h"
 #include "net.h"
+#include "hass.h"
 #include "notes.h"
 #include "photos.h"
 #include "photostore.h"
@@ -333,6 +334,11 @@ RTC_DATA_ATTR static int screen = SCREEN_HOME;
 RTC_DATA_ATTR static int photoIndex = 0;
 RTC_DATA_ATTR static Weather rtcWeather;            // last forecast, kept across deep sleep
 RTC_DATA_ATTR static uint8_t refreshFailCount = 0;  // consecutive failed silent timer wakes
+// The installed Home Assistant app the board went to sleep on (its id), or "": a wake goes back to it,
+// and a timer wake (refresh.interval) lets it update itself and sleeps again (hassWake).
+RTC_DATA_ATTR static char rtcHassApp[25];
+static bool hassWake;            // this is such a timer wake: back to sleep once its states have come
+static uint32_t hassWakeInput;   // lastActivity when it started: a touch or a button since ends it
 
 // Declared up here: Arduino writes its function prototypes above the first function.
 enum Sky { SKY_CLEAR, SKY_PARTLY, SKY_CLOUD, SKY_FOG, SKY_RAIN, SKY_SNOW, SKY_THUNDER };
@@ -578,8 +584,9 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // flashes, comes at 60: after 12 partials while in use, as before, but only
 // about once an hour on a board left on USB updating its clock, instead of
 // every 12 minutes.
+static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's back to sleep (one full refresh)
 static void show(bool full) {
-  if (!panel) return;
+  if (!panel || quietWake) return;
   bool idle = (int32_t)(millis() - lastActivity) > 60000;
   if (greyShown || partials + (idle ? 1 : 5) > 60) full = true;  // partial refreshes leave ghosts that add up
   greyShown = false;
@@ -3159,6 +3166,7 @@ static RefreshContext makeRefreshContext() {
 
 static RefreshScreenKind currentRefreshScreen() {
   if (screen == SCREEN_HOME) return REFRESH_SCREEN_HOME;
+  if (screen == SCREEN_APP && app == APP_SDAPPS && rtcHassApp[0]) return REFRESH_SCREEN_HASS;
   if (screen == SCREEN_APP) {
     if (app == APP_WEATHER) return REFRESH_SCREEN_WEATHER;
     if (app == APP_CALENDAR) return REFRESH_SCREEN_CALENDAR;
@@ -5864,7 +5872,9 @@ static void deepSleep(bool redraw, bool off) {
   okMenuOpen = false;
   lockPadClose();
   if (lockEnabled && !setupMode) lockedNow = true;  // it wakes locked: the screen it leaves says so
-  sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
+  // A Home Assistant app on screen: a wake comes back to it (see rtcHassApp).
+  rtcHassApp[0] = 0;
+  if (screen == SCREEN_APP && app == APP_SDAPPS && !off) sdAppsHassId(rtcHassApp, sizeof rtcHassApp);
   updMarkGood("deep sleep");  // waking is a restart: it mustn't go back to the old firmware
   booksSync();  // the place in the book, onto the card
   // Persist the latest weather in RTC memory so wakes show it right away.
@@ -5875,8 +5885,10 @@ static void deepSleep(bool redraw, bool off) {
   // once more with a full refresh and the moon that says it's asleep.
   if (redraw && panel) {
     sleepingNow = true;
-    render(true);
+    quietWake = false;
+    render(true);  // with an installed app still open: it's drawn as it is, not as it would start
   }
+  sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
   if (panel) seeed_epaper_panel_sleep(panel);
   // Any button wakes it, so all must be up first (UP + DOWN held is how it's often put to sleep).
   while (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);
@@ -6003,7 +6015,8 @@ static bool sendTelemetry() {
   add("app", String(screen == SCREEN_APP ? app : -1));  // -1: the home screen or quick settings
 
   String info;
-  char *buf = infoSent ? nullptr : (char *)heap_caps_malloc(1024, MALLOC_CAP_SPIRAM);
+  const size_t INFO_CAP = 1024;  // buf is a pointer: sizeof it would be 4, and the info a few bytes
+  char *buf = infoSent ? nullptr : (char *)heap_caps_malloc(INFO_CAP, MALLOC_CAP_SPIRAM);
   if (buf) {
     char booted[24] = "null";
     if (timeKnown()) {
@@ -6012,7 +6025,7 @@ static bool sendTelemetry() {
     }
     String id = deviceId(), mac = netMac();
     mac.toLowerCase();
-    snprintf(buf, sizeof buf,
+    snprintf(buf, INFO_CAP,
              "{\"sensor_id\":\"%s\",\"firmware\":\"reterminal-sticky\",\"firmware_version\":\"" STICKY_STR(STICKY_VERSION) "\","
              "\"built\":\"" __DATE__ " " __TIME__ "\",\"git_commit\":\"" STICKY_STR(STICKY_COMMIT) "\",\"arduino_esp32\":\"" ESP_ARDUINO_VERSION_STR "\","
              "\"board\":\"Seeed reTerminal Sticky\",\"chip\":\"%s rev %d\",\"flash_bytes\":%u,\"psram_bytes\":%u,"
@@ -7509,6 +7522,13 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
     deepSleep(false);
     return false;
   }
+  // Home Assistant on screen: the ordinary start brings the app back (rtcHassApp), and the loop puts
+  // the board to sleep again once its states have come. Nothing is drawn until then.
+  if (rscr == REFRESH_SCREEN_HASS) {
+    Serial.println("refresh: Home Assistant, the app updates itself");
+    hassWake = quietWake = true;
+    return true;
+  }
 
   netBegin();
   netInited = true;
@@ -7631,7 +7651,8 @@ void setup() {
   setupMode = prefs.getBool("setup_next", false);
   if (setupMode) prefs.remove("setup_next");  // once: a failed start doesn't come back to it
   lockLoad();  // the screen lock: on, the board starts locked
-  if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && (!appShown(app) || app == APP_SDAPPS))) screen = SCREEN_HOME;
+  if (screen == SCREEN_QUICK || screen == SCREEN_WELCOME || (screen == SCREEN_APP && (!appShown(app) || (app == APP_SDAPPS && !rtcHassApp[0]))))
+    screen = SCREEN_HOME;  // an installed app isn't kept across sleep, but Home Assistant's comes back (rtcHassApp)
   if (cfg::wifiNetworks().empty() && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) screen = SCREEN_WELCOME;
   if (sensorBus) motionBegin();
 
@@ -7650,7 +7671,7 @@ void setup() {
   }
   if ((timerWake || downWake) && !setupMode) {
     if (!runSilentRefresh(screenOk, notesInited, netInited, downWake)) return;
-    Serial.println("refresh: button pressed, promoting to interactive wake");
+    if (!hassWake) Serial.println("refresh: button pressed, promoting to interactive wake");
     noInterrupts();
     upPresses = downPresses = okPresses = 0;
     interrupts();
@@ -7908,6 +7929,7 @@ void loop() {
   }
 
   sdHostPoll();  // messages the broker had for the installed app on screen
+  sdHassPoll();  // what Home Assistant sent the installed app on screen (hass.cpp)
   // Something arrived from the network for the app on screen: show it.
   bool redraw = false;
   for (int i = 0; i < APP_COUNT; i++)
@@ -7963,6 +7985,24 @@ void loop() {
       render(true);
     }
     turnSeen = wanted;
+  }
+
+  // A Home Assistant timer wake: asleep again once the app's states have come (30 s at most); a touch
+  // or a button meanwhile makes it an ordinary wake.
+  if (hassWake) {
+    if (!hassWakeInput) hassWakeInput = lastActivity ? lastActivity : 1;
+    if (lastActivity != hassWakeInput && lastActivity) {
+      hassWake = quietWake = false;
+      Serial.println("refresh: touched, an ordinary wake");
+      render(true);
+    } else if (hassSettled(2000) || millis() > 30000) {
+      bool ok = hassSettled(0);
+      if (ok) refreshFailCount = 0;
+      else if (refreshFailCount < 10) refreshFailCount++;
+      Serial.printf("refresh: Home Assistant %s in %lu ms, back to sleep\n", ok ? "updated" : "didn't answer", (unsigned long)millis());
+      hassWake = false;
+      deepSleep(ok);  // not answered: the screen as it was, and the next wake later (refreshFailCount)
+    }
   }
 
   // On battery, sleep after the chosen time without a touch or a button.

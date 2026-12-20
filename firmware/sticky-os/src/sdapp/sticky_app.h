@@ -1,4 +1,4 @@
-// The Sticky OS app interface, version 3: the only thing an installable app
+// The Sticky OS app interface, version 5: the only thing an installable app
 // (a package on the microSD card, /sd/apps/<id>/) and the firmware share.
 //
 // An app is a position-independent ELF built with the Sticky OS SDK
@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define STICKY_API_VERSION 4
+#define STICKY_API_VERSION 5
 
 enum { STICKY_INK = 0, STICKY_PAPER = 1, STICKY_GREY = 2 };  // e-paper colours
 // 9pt, 12pt, bold 12pt, bold 18pt; v2 adds 18pt and bold 9pt.
@@ -36,7 +36,14 @@ enum {
   STICKY_EV_HOST = 5,   // v3: a computer sent this app a message (see host_read): a = its index there; text = the message.
                         // a = -1, text null: channels were taken away, so read them all again.
                         // a = -2: the broker couldn't be read; text says why
+  STICKY_EV_HASS = 6,   // v5: Home Assistant (see hass_send). a = -1: the connection changed (hass_state says how);
+                        // a = 0: a message from Home Assistant, text its JSON, b its length
 };
+// v5: hass_state's answer.
+enum { STICKY_HASS_OFF = 0,         // no Home Assistant address and token in Settings
+       STICKY_HASS_CONNECTING = 1,  // on its way (or waiting to try again)
+       STICKY_HASS_READY = 2,       // logged in: hass_send works
+       STICKY_HASS_FAILED = 3 };    // it can't: why says (the token refused, no such address...)
 typedef struct sticky_event {
   int type, a, b;
   const char *text;  // STICKY_EV_TEXT, STICKY_EV_HOST; valid during the call
@@ -104,6 +111,19 @@ typedef struct sticky_api {
   // Copies up to cap - 1 bytes + NUL into buf; sets *http_status (may be null).
   // Returns bytes read (>= 0), or < 0 on refusal / offline / network error.
   int (*http_req)(const char *method, const char *url, const char *body, char *buf, uint32_t cap, int *http_status);
+
+  // ---- v5
+  // The owner's Home Assistant, for an app whose manifest has "needs": {"hass": true}. The firmware
+  // holds the connection to its websocket API (Settings: hass.url, hass.token) while the app is open
+  // and logs in itself: the token never reaches the app. hass_send: one message (JSON, its "id" the
+  // app's to number), 0 when queued, < 0 when not logged in (or too long: 16 KB). What comes back
+  // comes as STICKY_EV_HASS, a message at a time (up to 256 KB), in order.
+  int (*hass_send)(const char *json);
+  // How the connection is: a STICKY_HASS_* value; why (may be null): a line saying why, for FAILED.
+  int (*hass_state)(char *why, uint32_t n);
+  // The owner's choice (Settings: hass.redraw): redraw for changes at most every this many seconds,
+  // 0 as they come. What needs looking at appearing or clearing is drawn at once whatever it says.
+  int (*hass_redraw)(void);
 } sticky_api;
 
 typedef struct sticky_app {

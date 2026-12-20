@@ -622,6 +622,8 @@ export const GROUPS = [
     blurb: 'The Quote app shows a new quote each day from ZenQuotes (zenquotes.io, free, no key). Off: only the board’s own list of public-domain quotes, and the board never asks ZenQuotes.' },
   { id: 'games', title: 'Games', prefixes: ['games'], area: 'apps', apps: ['games'],
     blurb: 'Quiz and Adventure can ask your AI model (the OpenAI key in Notes) for a quiz on any theme and a new story each time. Off: they play the board’s own questions and story, and send nothing.' },
+  { id: 'hass', title: 'Home Assistant', prefixes: ['hass'], area: 'apps', apps: [],  // an installed app: no built-in ⚙
+    blurb: 'The Home Assistant app shows your Home Assistant dashboards, read straight from your Home Assistant: no broker, nothing to install there. In Home Assistant, make a user for the board (Settings → People, “Can only log in from the local network” on), log in as it, and under Profile → Security create a long-lived access token. Paste the address and the token here. The board keeps the token and never sends it back.' },
   { id: 'claude', title: 'Claude usage', prefixes: ['claude'], area: 'apps', apps: ['claude'],
     blurb: 'The gauge shows numbers you publish to your MQTT broker (Advanced → MQTT broker) as retained messages.' },
   { id: 'mqtt', title: 'MQTT broker', prefixes: ['mqtt'], area: 'advanced',
@@ -653,9 +655,12 @@ export const KEY_INFO = {
   'mqtt.host':         { label: 'Broker host', placeholder: 'e.g. broker.local or mqtt.example.com' },
   'mqtt.port':         { label: 'Port', help: '8883 is the usual port for TLS, 1883 for plain MQTT.' },
   'mqtt.tls':          { label: 'Use TLS', help: 'Encrypts the connection. Keep it on unless the broker is plain MQTT on your own network.' },
-  'mqtt.ca':           { label: 'CA certificate (PEM)', type: 'pem', advanced: true, placeholder: '-----BEGIN CERTIFICATE-----', help: 'Needed when your broker’s certificate is signed by your own certificate authority. Paste the whole text, BEGIN to END.' },
+  'mqtt.ca':           { label: 'CA certificate (PEM)', type: 'pem', advanced: true, placeholder: '-----BEGIN CERTIFICATE-----', help: 'Needed when your broker’s (or an https:// Home Assistant’s) certificate is signed by your own certificate authority. Paste the whole text, BEGIN to END.' },
   'mqtt.user':         { label: 'Username' },
   'mqtt.password':     { label: 'Password' },
+  'hass.url':          { label: 'Address', placeholder: 'e.g. http://homeassistant.local:8123', inputmode: 'url', help: 'The address you open Home Assistant at on your network. https:// works too, with a certificate from a public authority or the CA in Advanced → MQTT broker.' },
+  'hass.token':        { label: 'Long-lived access token', help: 'From your Home Assistant profile, Security tab. It can see what that user can see: a user of its own for the board is best.' },
+  'hass.redraw':       { label: 'Redraw at most every', advanced: true, help: 'Seconds between redraws for changes, to save the battery and the screen. Something new to check, such as a door opening, is drawn at once. 0: every change at once.' },
   'claude.topic':      { label: 'Topic prefix', placeholder: 'e.g. claude/limits', help: 'Where you publish the usage numbers. The board subscribes to everything under it.' },
   'calendar.ics':      { label: 'Calendar links', type: 'ics', help: 'Up to three. A label (Work, Family) is optional; the board shows it with the event. Each link is a password to that calendar: the board keeps it, and never sends it back.' },
   'influx.url':        { label: 'InfluxDB URL', advanced: true, placeholder: 'e.g. http://influx.local:8086' },
@@ -1426,7 +1431,7 @@ export function appRows(catalog, board, boardApi) {
 // The store's taxonomy. Each app has one category (from the catalog's fixed
 // list; the release job refuses others), tags for search, the countries it's
 // for (none: anywhere), the place in words, its languages, and what it needs
-// ({ internet: [hosts], location: true, host: true }), shown before Install.
+// ({ internet: [hosts], location: true, host: true, hass: true }), shown before Install.
 export const APP_CATEGORIES = [
   { id: 'transport', name: 'Getting around' }, { id: 'outdoors', name: 'Weather and outdoors' },
   { id: 'home', name: 'Home' }, { id: 'learning', name: 'Learning' }, { id: 'games', name: 'Games' },
@@ -2756,9 +2761,10 @@ class App {
     const tags = h('div.app-tags',
       r.board && cat ? h('span.pill', cat) : null,
       r.unlisted ? null : h('span.pill', r.place || (r.regions?.length ? r.regions.join(', ') : 'Works anywhere')),
-      r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted || r.needs?.host ? null : h('span.pill', 'Works offline'),
+      r.needs?.internet?.length ? h('span.pill.uses', 'Uses the internet') : r.unlisted || r.needs?.host || r.needs?.hass ? null : h('span.pill', 'Works offline'),
       r.needs?.location ? h('span.pill.uses', 'Uses the Weather location') : null,
       r.needs?.host ? h('span.pill.uses', 'Needs a program on your computer') : null,
+      r.needs?.hass ? h('span.pill.uses', 'Needs your Home Assistant (Settings → Home Assistant)') : null,
       r.sample ? h('span.pill.sample', 'Sample listing') : null);
     const st = ap.storage, cardIn = !!st?.card;
     const need = (r.size || 0) + 8192;
