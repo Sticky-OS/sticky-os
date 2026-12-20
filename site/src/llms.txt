@@ -24,6 +24,7 @@
 
 ## Blog
 
+- [Sticky OS 1.24: free AI models with OpenRouter, for notes, voice, recipes and quizzes](https://stickyos.org/blog/sticky-os-1-24-free-ai-openrouter-notes-recipes-quiz/)
 - [Install Sticky OS from your browser: one click over USB, even from stock firmware](https://stickyos.org/blog/install-sticky-os-from-your-browser-no-command-line/)
 - [Sticky OS 1.19: browse the microSD card and send books and photos from your browser](https://stickyos.org/blog/sticky-os-1-19-sd-card-files-browser-uploads/)
 
