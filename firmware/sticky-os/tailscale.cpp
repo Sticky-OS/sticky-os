@@ -12,13 +12,18 @@ static microlink_t *tsMl = nullptr;
 static volatile microlink_state_t tsState = ML_STATE_IDLE;
 static bool tsOn = false;
 static String tsKey, tsName;  // copied in tsBegin(): cfg is read on the main task only
+static volatile bool tsScreenChange = false;
 
 static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
+  bool wasLogin = tsState == ML_STATE_NEEDS_LOGIN;
   tsState = st;
+  if (wasLogin != (st == ML_STATE_NEEDS_LOGIN)) tsScreenChange = true;
   if (st == ML_STATE_CONNECTED) {
     char ip[16];
     microlink_ip_to_str(microlink_get_vpn_ip(ml), ip);
     Serial.printf("tailscale: on the tailnet as %s (%s)\n", tsName.c_str(), ip);
+  } else if (st == ML_STATE_NEEDS_LOGIN) {
+    Serial.println("tailscale: waiting for a login: the QR codes app shows the link");
   } else if (st == ML_STATE_AUTH_FAILED) {
     Serial.println("tailscale: the auth key was rejected or has expired");
   } else {
@@ -32,7 +37,7 @@ static void tsTask(void *) {
   size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   size_t beforePs = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   microlink_config_t c = {};
-  c.auth_key = tsKey.c_str();
+  c.auth_key = tsKey.length() ? tsKey.c_str() : nullptr;  // none: interactive login
   c.device_name = tsName.c_str();
   c.enable_derp = true;
   c.enable_stun = true;
@@ -62,7 +67,7 @@ static void tsTask(void *) {
 void tsBegin() {
   tsKey = cfg::str("tailscale.auth_key");
   tsName = cfg::str("tailscale.name");
-  tsOn = cfg::flag("tailscale.enabled") && tsKey.length() > 0;
+  tsOn = cfg::flag("tailscale.enabled");
   if (!tsOn) return;
   xTaskCreatePinnedToCore(tsTask, "tailscale", 6144, nullptr, 1, nullptr, 0);
 }
@@ -85,6 +90,17 @@ String tsStatus() {
     case ML_STATE_RECONNECTING: return "reconnecting";
     default: return "connecting";
   }
+}
+
+bool tsLoginUrl(char *out, size_t cap) {
+  if (!tsMl || tsState != ML_STATE_NEEDS_LOGIN) return false;
+  return microlink_get_auth_url(tsMl, out, cap) == ESP_OK && out[0];
+}
+
+bool tsTakeScreenChange() {
+  if (!tsScreenChange) return false;
+  tsScreenChange = false;
+  return true;
 }
 
 // ---- URLs

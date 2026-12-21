@@ -7854,6 +7854,15 @@ void loop() {
   if (millis() - cardCheckAt > 1000) {
     cardCheckAt = millis();
     appAutoApplyOnLoop();
+    // Tailscale's login link came or went (tailscale.h): show it in the QR codes app, or redraw.
+    if (tsTakeScreenChange() && !setupMode) {
+      char url[256];
+      if (tsLoginUrl(url, sizeof url) || (screen == SCREEN_APP && app == APP_QR)) {
+        settings.hidden &= ~(1u << APP_QR);
+        qrShowFirst();
+        openApp(APP_QR);
+      }
+    }
     if (sdAppsPoll() && !setupMode &&
         (screen == SCREEN_HOME || (screen == SCREEN_APP && (app == APP_SDAPPS || (app == APP_SETTINGS && settingsPage == SP_APPS)))))
       render(false);
