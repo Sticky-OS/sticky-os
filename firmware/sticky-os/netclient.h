@@ -7,7 +7,8 @@
 // an app makes. The choice is made while connecting, never after: a request is never sent twice.
 //
 // TLS checks the certificate against the name asked for, whichever way it goes. Without TLS a
-// tailnet name or address is only reached through the tunnel (tsroute.h): `refused` is then set.
+// tailnet name or address, or a short name that is or may be a tailnet machine's, is only reached
+// through the tunnel (tsroute.h): `refused` is then set.
 #pragma once
 #include <WiFi.h>
 #include <WiFiClientSecure.h>

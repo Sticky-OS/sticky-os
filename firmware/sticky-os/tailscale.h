@@ -33,6 +33,12 @@ String tsHostName();     // the board's name there: as the tailnet gave it ("sti
 // to join (8 s at most) and for the machine to answer (6 s).
 uint32_t tsTunnelTo(const char *host);
 
+// May `host` be reached without TLS outside the tunnel? Not a tailnet name, nor a short name that is
+// (or may be) a tailnet machine's (tsroute.h).
+bool tsPlainMayGoDirect(const char *host);
+void tsNamesLoad();  // setup(), before the first connection: the short names known so far
+void tsNamesSave();  // loop(): keeps new ones (it writes flash, so not from an app's task)
+
 // The login link while Tailscale waits for one (no auth key); false otherwise.
 bool tsLoginUrl(char *out, size_t cap);
 // True once after the login link appeared or went: the loop redraws (loop()).

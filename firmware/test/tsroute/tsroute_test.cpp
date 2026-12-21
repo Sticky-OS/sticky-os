@@ -41,6 +41,31 @@ int main() {
   CHECK(tsMayGoDirect(false, "192.168.0.100", ip(192, 168, 0, 100)));
   CHECK(tsMayGoDirect(false, "homeassistant.local", ip(192, 168, 0, 100)));
 
+  // Short names: remembered, and without TLS only outside the tunnel when known not to be the tailnet's.
+  char list[32] = "";
+  CHECK(tsKnown(list, "homeserver") == TS_NAME_UNKNOWN);
+  CHECK(tsRemember(list, sizeof list, "homeserver", true));
+  CHECK(tsRemember(list, sizeof list, "nas", false));
+  CHECK(!strcmp(list, "+homeserver -nas "));
+  CHECK(tsKnown(list, "HomeServer") == TS_NAME_TAILNET);
+  CHECK(tsKnown(list, "nas") == TS_NAME_LOCAL);
+  CHECK(tsKnown(list, "home") == TS_NAME_UNKNOWN);
+  CHECK(tsKnown(list, "server") == TS_NAME_UNKNOWN);
+  CHECK(tsKnown(list, "") == TS_NAME_UNKNOWN);
+  CHECK(!tsRemember(list, sizeof list, "homeserver", false));  // stays the tailnet's
+  CHECK(tsKnown(list, "homeserver") == TS_NAME_TAILNET);
+  CHECK(tsRemember(list, sizeof list, "nas", true));  // joined it later
+  CHECK(!tsRemember(list, sizeof list, "nas", true));
+  CHECK(tsRemember(list, sizeof list, "livingroom-pi", false));  // full: the oldest goes
+  CHECK(!strcmp(list, "+nas -livingroom-pi "));
+  CHECK(!tsRemember(list, sizeof list, "", true));
+  CHECK(!tsRemember(list, sizeof list, "a name far too long for this list", true));
+  CHECK(!tsShortMayGoDirect(TS_NAME_TAILNET, true));
+  CHECK(!tsShortMayGoDirect(TS_NAME_TAILNET, false));
+  CHECK(tsShortMayGoDirect(TS_NAME_LOCAL, true));
+  CHECK(!tsShortMayGoDirect(TS_NAME_UNKNOWN, true));  // not looked up yet: wait for the tailnet
+  CHECK(tsShortMayGoDirect(TS_NAME_UNKNOWN, false));
+
   auto named = [](const char *from, const char *want) {
     char n[64];
     tsNameFrom(from, n, sizeof n);
