@@ -611,6 +611,104 @@ static uint32_t sameFrames;  // show() calls that changed nothing on the panel, 
 static const uint32_t FULL_WHEN_QUIET_MS = 5000;  // no touch or button this long: quiet
 static const int GHOST_BUDGET = 60, GHOST_CAP = 120;  // a full refresh when idle past the budget; in use only past the cap
 static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's back to sleep (one full refresh)
+// ---- the display task
+//
+// The panel takes ~470 ms to update itself after a partial refresh is sent,
+// ~1.8 s after a full one. show() no longer waits for that: it hands the frame
+// to this task and returns, so loop() keeps reading touch and buttons and can
+// draw the next screen. Frames that come while the panel is busy wait in
+// `pendingFrame`, newest wins (and a full refresh asked for stays full).
+// Everything else that drives the panel directly (four greys, sleep, the
+// SSD2677's temperature) calls panelWaitIdle() first: only loop() and setup()
+// queue frames, so once idle the panel stays free while they use it.
+static uint8_t *pendingFrame, *sendingFrame;  // PSRAM, 48 KB each; swapped under frameLock
+static bool pendingValid, pendingFull, panelBusy;
+static uint32_t pendingDrawUs, pendingAt;
+static SemaphoreHandle_t frameLock;
+static TaskHandle_t displayTaskHandle;
+static uint32_t framesDropped;  // queued, then replaced by a newer one before it was sent
+
+static bool panelIdle() {
+  if (!frameLock) return true;
+  xSemaphoreTake(frameLock, portMAX_DELAY);
+  bool idle = !pendingValid && !panelBusy;
+  xSemaphoreGive(frameLock);
+  return idle;
+}
+
+static void panelWaitIdle(uint32_t maxMs = 5000) {
+  if (xTaskGetCurrentTaskHandle() == displayTaskHandle) return;
+  for (uint32_t t = millis(); !panelIdle() && millis() - t < maxMs;) vTaskDelay(pdMS_TO_TICKS(5));
+}
+
+static void displayTask(void *) {
+  const size_t frameBytes = NW / 8 * NH;
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    for (;;) {
+      xSemaphoreTake(frameLock, portMAX_DELAY);
+      if (!pendingValid) {
+        panelBusy = false;
+        xSemaphoreGive(frameLock);
+        break;
+      }
+      std::swap(pendingFrame, sendingFrame);
+      bool full = pendingFull;
+      uint32_t drawUs = pendingDrawUs, waited = millis() - pendingAt;
+      pendingValid = pendingFull = false;
+      panelBusy = true;
+      xSemaphoreGive(frameLock);
+
+      uint32_t t = millis(), u0 = micros(), sendUs = 0;
+      esp_err_t err;
+      if (full) {
+        err = seeed_epaper_panel_refresh_area(panel, &FULL, sendingFrame, NW / 8,
+                                              SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
+                                              SEEED_EPAPER_REFRESH_FULL);
+      } else {
+        err = seeed_epaper_panel_write_bitmap(panel, &FULL, sendingFrame, NW / 8,
+                                              SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
+                                              SEEED_EPAPER_REFRESH_PARTIAL);
+        sendUs = micros() - u0;
+        if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
+      }
+      if (err != ESP_OK) lastSentOk = false;  // what the panel shows is unknown: the next frame is sent whatever it is
+      Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
+                    (unsigned long)(millis() - t), esp_err_to_name(err));
+      Serial.printf("perf: screen draw %lu ms, queued %lu ms, send %lu ms, panel %lu ms (%s)\n",
+                    (unsigned long)(drawUs / 1000), (unsigned long)waited, (unsigned long)(sendUs / 1000),
+                    (unsigned long)((micros() - u0 - sendUs) / 1000), full ? "full: send+panel together" : "partial");
+    }
+    (void)frameBytes;
+  }
+}
+
+static bool displayBegin() {
+  const size_t frameBytes = NW / 8 * NH;
+  pendingFrame = (uint8_t *)heap_caps_malloc(frameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  sendingFrame = (uint8_t *)heap_caps_malloc(frameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  frameLock = xSemaphoreCreateMutex();
+  if (!pendingFrame || !sendingFrame || !frameLock) return false;
+  // A restart (any of them: esp_restart() runs this first) waits for a refresh
+  // under way, so the panel isn't left half drawn.
+  esp_register_shutdown_handler([] { panelWaitIdle(3000); });
+  return xTaskCreatePinnedToCore(displayTask, "display", 6144, nullptr, 2, &displayTaskHandle, 0) == pdPASS;
+}
+
+// Queues `frame` (rotated, as the panel takes it) for the display task.
+static void panelQueue(const uint8_t *frame, bool full, uint32_t drawUs) {
+  const size_t frameBytes = NW / 8 * NH;
+  xSemaphoreTake(frameLock, portMAX_DELAY);
+  if (pendingValid) framesDropped++;
+  memcpy(pendingFrame, frame, frameBytes);
+  pendingFull = pendingFull || full;
+  pendingValid = true;
+  pendingDrawUs = drawUs;
+  pendingAt = millis();
+  xSemaphoreGive(frameLock);
+  xTaskNotifyGive(displayTaskHandle);
+}
+
 static void show(bool full) {
   if (!panel || quietWake) return;
   bool idle = (int32_t)(millis() - lastActivity) > 60000;
@@ -629,16 +727,15 @@ static void show(bool full) {
     canvas->drawRoundRect(W - 52, 8, 44, 36, 10, INK);
     moonIcon(W - 40, 17, INK, PAPER);
   }
-  uint32_t t = millis(), u0 = micros();
-  uint32_t drawUs = renderStartUs ? u0 - renderStartUs : 0, rotUs = 0, sendUs = 0;
+  uint32_t u0 = micros();
+  uint32_t drawUs = renderStartUs ? u0 - renderStartUs : 0;
   renderStartUs = 0;
   rotateCanvas();
-  rotUs = micros() - u0;
   const size_t frameBytes = NW / 8 * NH;
+  // lastSent: the newest frame given to the panel (sent, or queued to be).
   if (!full && lastSentOk && !greyShown && memcmp(rotated, lastSent, frameBytes) == 0) {
-    sameFrames++;  // the panel shows this already: no refresh, no ghosting, no wait
+    sameFrames++;  // the panel shows this already (or will): no refresh, no ghosting
     Serial.printf("screen: same frame, not refreshed (%lu us)\n", (unsigned long)(micros() - u0));
-    renderStartUs = 0;
     if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);
     return;
   }
@@ -646,26 +743,9 @@ static void show(bool full) {
   partials = full ? 0 : partials + cost;
   if (full) fullDue = false;
   (full ? fullRefreshes : partialRefreshes)++;
-  esp_err_t err;
-  if (full) {
-    err = seeed_epaper_panel_refresh_area(panel, &FULL, rotated, NW / 8,
-                                          SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                          SEEED_EPAPER_REFRESH_FULL);
-  } else {
-    err = seeed_epaper_panel_write_bitmap(panel, &FULL, rotated, NW / 8,
-                                          SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                          SEEED_EPAPER_REFRESH_PARTIAL);
-    sendUs = micros() - u0 - rotUs;
-    if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
-  }
-  uint32_t totUs = micros() - u0;
-  if (err == ESP_OK) memcpy(lastSent, rotated, frameBytes);
-  lastSentOk = err == ESP_OK;
-  Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
-                (unsigned long)(millis() - t), esp_err_to_name(err));
-  Serial.printf("perf: screen draw %lu ms, rotate %lu us, send %lu ms, panel %lu ms (%s)\n",
-                (unsigned long)(drawUs / 1000), (unsigned long)rotUs, (unsigned long)(sendUs / 1000),
-                (unsigned long)((totUs - rotUs - sendUs) / 1000), full ? "full: send+panel together" : "partial");
+  memcpy(lastSent, rotated, frameBytes);
+  lastSentOk = true;
+  panelQueue(rotated, full, drawUs);  // returns at once: the display task sends it
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
 }
 
@@ -678,13 +758,8 @@ static void showFullWhenQuiet() {
   fullDue = false;
   partials = 0;
   fullRefreshes++;
-  uint32_t t = millis();
-  esp_err_t err = seeed_epaper_panel_refresh_area(panel, &FULL, lastSent, NW / 8,
-                                                  SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                                  SEEED_EPAPER_REFRESH_FULL);
-  lastSentOk = err == ESP_OK;
-  Serial.printf("screen: full refresh (quiet, clearing ghosts) in %lu ms: %s\n",
-                (unsigned long)(millis() - t), esp_err_to_name(err));
+  Serial.println("screen: a full refresh now it's quiet, to clear ghosts");
+  panelQueue(lastSent, true, 0);
 }
 
 // Shows the canvas with `photo` (H - top rows of four-grey pixels) from row
@@ -719,6 +794,7 @@ static void showGrey(const uint8_t *photo, int top) {
     uint8_t b = grey[i];
     greyOut[n - 1 - i] = (b & 0x03) << 6 | (b & 0x0C) << 2 | (b & 0x30) >> 2 | (b & 0xC0) >> 6;
   }
+  panelWaitIdle();  // a black-and-white refresh under way finishes first
   esp_err_t err = seeed_epaper_panel_write_bitmap_gray4(panel, &FULL, greyOut, NW / 4);
   if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_GRAY4);
   greyShown = true;
@@ -798,7 +874,7 @@ static bool screenBegin() {
     cfg.spi_handle = spi;
     if (seeed_epaper_new_panel(SEEED_EPAPER_PANEL_SSD1677, &cfg, &panel) != ESP_OK) return panel = nullptr, false;
   }
-  return true;
+  return displayTaskHandle || displayBegin();  // the display task (show() queues to it)
 }
 
 // ---------------------------------------------------------------- sensors
@@ -909,6 +985,7 @@ static void readSensors() {
   // room. Untested: our board has an SSD1677, which ignores this.
   static float panelTempC = -100;
   if (panel && panelSsd2677 && now.climate && fabsf(now.tempC - panelTempC) >= 1.0f) {
+    panelWaitIdle();
     if (seeed_epaper_panel_set_external_temperature(panel, now.tempC) == ESP_OK) {
       panelTempC = now.tempC;
       Serial.printf("screen: SSD2677 waveforms for %.1f C from the SHT40\n", now.tempC);
@@ -6022,6 +6099,7 @@ static void deepSleep(bool redraw, bool off) {
     render(true);  // with an installed app still open: it's drawn as it is, not as it would start
   }
   sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
+  panelWaitIdle();  // the moon's full refresh, queued by render(), is on the panel first
   if (panel) seeed_epaper_panel_sleep(panel);
   // Any button wakes it, so all must be up first (UP + DOWN held is how it's often put to sleep).
   while (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);
@@ -7822,29 +7900,6 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
   return false;
 }
 
-// The boot screen's full refresh (1.8 s, nearly all of it the panel's own
-// waveform) runs on a task of its own, so setup() loads the apps and touch
-// meanwhile. Nothing else draws or touches the panel until bootShowWait().
-static TaskHandle_t bootShowWaiter;
-static volatile bool bootShowDone = true;
-static void bootShowTask(void *) {
-  show(true);
-  bootShowDone = true;
-  xTaskNotifyGive(bootShowWaiter);
-  vTaskDelete(nullptr);
-}
-static void bootShowStart() {
-  bootShowWaiter = xTaskGetCurrentTaskHandle();
-  bootShowDone = false;
-  if (xTaskCreatePinnedToCore(bootShowTask, "bootshow", 6144, nullptr, 2, nullptr, 0) != pdPASS) {
-    show(true);  // no task: as before, here
-    bootShowDone = true;
-  }
-}
-static void bootShowWait() {
-  while (!bootShowDone) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
-}
-
 // Startup timeline (perf): "boot: <stage> at <ms since reset>".
 static void bootMark(const char *stage) { Serial.printf("boot: %s at %lu ms\n", stage, (unsigned long)millis()); }
 
@@ -7947,11 +8002,11 @@ void setup() {
   setRotation(wantedRotation());
   // The boot screen, the right way up, after a start from off or a restart:
   // a full refresh, so the screen that follows can be a quick partial one.
-  // It runs on its own task (bootShowStart()): touch and the apps load meanwhile.
+  // The display task does it (show() returns at once): touch and the apps load meanwhile.
   bool bootShown = screenOk && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (bootShown) {
     drawBoot();
-    bootShowStart();
+    show(true);  // queued: the display task refreshes while the rest of setup() goes on
   }
   bootMark("boot screen started");
   touchOk = touchBegin() && touchSamplerBegin();
@@ -8019,8 +8074,6 @@ void setup() {
     notesWorkerBegin();
   }
   bootMark("network started");
-  bootShowWait();  // the panel is free again: render() may draw
-  bootMark("boot screen done");
   render(!bootShown);  // on screen at once; the network fills things in as it answers
   lastActivity = millis();
   beep(2000, 60);
