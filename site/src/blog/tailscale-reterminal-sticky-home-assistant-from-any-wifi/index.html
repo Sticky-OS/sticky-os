@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailscale on the reTerminal Sticky: what it gives you</title>
+<meta name="description" content="With Sticky OS 1.27 a reTerminal Sticky joins your Tailscale network: Home Assistant, calendars and MQTT from any Wi-Fi, with no port forwarding. What it gives and how to set it up.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://stickyos.org/blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="What Tailscale gives your reTerminal Sticky: your own machines, from any Wi-Fi">
+<meta property="og:description" content="Each Sticky can now join your tailnet as a device of its own, so its apps reach your Home Assistant, calendar server or MQTT broker from any Wi-Fi, encrypted, with no open ports. What that gives you, how to set it up, and what it doesn’t do.">
+<meta property="og:url" content="https://stickyos.org/blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/">
+<meta property="og:image" content="https://stickyos.org/shots/social-home.jpg">
+<meta property="article:published_time" content="2026-12-21">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="What Tailscale gives your reTerminal Sticky">
+<meta name="twitter:description" content="With Sticky OS 1.27 a reTerminal Sticky joins your Tailscale network: Home Assistant, calendars and MQTT from any Wi-Fi, with no port forwarding. What it gives and how to set it up.">
+<meta name="twitter:image" content="https://stickyos.org/shots/social-home.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../site.css">
+<link rel="alternate" type="application/atom+xml" title="{{NAME}} blog" href="https://stickyos.org/blog/feed.xml">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "headline": "What Tailscale gives your reTerminal Sticky: your own machines, from any Wi-Fi",
+ "description": "With Sticky OS 1.27 a reTerminal Sticky joins your Tailscale network: Home Assistant, calendars and MQTT from any Wi-Fi, with no port forwarding. What it gives and how to set it up.",
+ "datePublished": "2026-12-21",
+ "dateModified": "2026-12-21",
+ "image": "https://stickyos.org/shots/social-home.jpg",
+ "url": "https://stickyos.org/blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/",
+ "mainEntityOfPage": "https://stickyos.org/blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/",
+ "about": [
+  {
+   "@type": "SoftwareApplication",
+   "name": "Tailscale",
+   "url": "https://tailscale.com/"
+  }
+ ],
+ "author": {
+  "@type": "Organization",
+  "@id": "https://stickyos.org/#org",
+  "name": "Sticky OS",
+  "url": "https://stickyos.org/"
+ },
+ "publisher": {
+  "@type": "Organization",
+  "@id": "https://stickyos.org/#org",
+  "name": "Sticky OS",
+  "url": "https://stickyos.org/"
+ }
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BreadcrumbList",
+ "itemListElement": [
+  {
+   "@type": "ListItem",
+   "position": 1,
+   "name": "Home",
+   "item": "https://stickyos.org/"
+  },
+  {
+   "@type": "ListItem",
+   "position": 2,
+   "name": "Blog",
+   "item": "https://stickyos.org/blog/"
+  },
+  {
+   "@type": "ListItem",
+   "position": 3,
+   "name": "Tailscale on the reTerminal Sticky",
+   "item": "https://stickyos.org/blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/"
+  }
+ ]
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "HowTo",
+ "name": "Put a reTerminal Sticky on your Tailscale network",
+ "step": [
+  {
+   "@type": "HowToStep",
+   "name": "Update the board",
+   "text": "Install Sticky OS 1.27 or later from Settings, Software update."
+  },
+  {
+   "@type": "HowToStep",
+   "name": "Turn on Join my tailnet",
+   "text": "In the setup app, under Advanced, Tailscale, turn on Join my tailnet and save. The board restarts and shows a QR code."
+  },
+  {
+   "@type": "HowToStep",
+   "name": "Scan the code and log in",
+   "text": "Scan the QR code with your phone, log in to Tailscale and press Connect."
+  },
+  {
+   "@type": "HowToStep",
+   "name": "Give the apps an address on your tailnet",
+   "text": "For Home Assistant, use its machine’s Tailscale name, for example http://homeserver.your-tailnet.ts.net:8123, and turn off “Can only log in from the local network” for the board’s user."
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+{{HEADER}}
+
+<main id="main">
+  <article class="post">
+    <header class="post-head wrap narrow">
+      <p class="kicker"><a href="../">Blog</a> · <time datetime="2026-12-21">21 December 2026</time></p>
+      <h1>What Tailscale gives your reTerminal Sticky: your own machines, from any Wi-Fi</h1>
+      <p class="lede">A Sticky on the fridge at home can ask the computer in the cupboard for your dashboards. Take it to the office and it can’t. {{NAME}} 1.27 fixes that: each board can join your <a href="https://tailscale.com/" target="_blank" rel="noopener noreferrer">Tailscale</a> network as a device of its own, and its apps reach your own machines from any Wi-Fi, encrypted, with no ports to open on your router. It’s experimental, and off until you turn it on.</p>
+    </header>
+
+    <div class="post-body wrap narrow">
+      <div class="shots single">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/tailscale-home.png"><img src="../../shots/tailscale-home.png" width="800" height="480" alt="The home screen of the board, with the Tailscale icon, a small grid of dots, in the status bar next to the Wi-Fi signal"></a></div>
+          <figcaption>On the tailnet: the grid of dots next to the Wi-Fi signal is filled. While the board isn’t connected, the dots are open.</figcaption>
+        </figure>
+      </div>
+
+      <h2>Tailscale in one paragraph</h2>
+      <p>Tailscale joins your computers, phones and servers into one private network, a <em>tailnet</em>, wherever each of them is. Every device gets a name and an address that stay the same, and the traffic between them is encrypted from one end to the other with WireGuard. Until now a Sticky needed help from another machine to use one. Now it’s a member itself.</p>
+
+      <h2>What each Sticky gets</h2>
+      <ul>
+        <li><strong>Your own servers, from any Wi-Fi.</strong> At the office, at your parents’, on a phone’s hotspot: the board reaches the same machines at the same addresses, so there’s nothing to change when you move it.</li>
+        <li><strong>No holes in your router.</strong> No port forwarding, and no need to put Home Assistant or an MQTT broker on the public internet for the board’s sake.</li>
+        <li><strong>A name of its own.</strong> The board uses the name you gave it in the setup app, so “Kitchen” is <code>kitchen</code> in your list of devices. You can see it there, limit what it may reach with Tailscale’s access rules, or remove it.</li>
+        <li><strong>Nothing to choose, app by app.</strong> A machine on your tailnet is reached through Tailscale. Everything else, such as the weather, takes the normal way, as before. If Tailscale can’t reach a machine, the board tries the normal way where that’s safe.</li>
+        <li><strong>Passwords that don’t leak.</strong> Once you’ve set Tailscale up, the board uses a full tailnet name or a 100.x address without <code>https</code> only through Tailscale. If the tunnel is down it sends nothing, rather than a readable token.</li>
+      </ul>
+
+      <h2>What you can do with it</h2>
+      <ul>
+        <li><strong>Home Assistant away from home.</strong> Your <a href="../home-assistant-dashboards-e-paper-reterminal-sticky/">dashboards</a> on a board at work or in a holiday house (steps below). In our test the app logged in through Tailscale in about four seconds.</li>
+        <li><strong>A private calendar server.</strong> A calendar link can point to a machine on your tailnet, such as your own Nextcloud.</li>
+        <li><strong>System Monitor and remote Chess.</strong> Both use your MQTT broker. With the boards and the broker on one tailnet, the broker can stay private.</li>
+        <li><strong>Your own InfluxDB,</strong> for the events the Calendar reads from it.</li>
+      </ul>
+      <p>We’ve tested Home Assistant through Tailscale on a real board. Calendars, MQTT and InfluxDB use the same connection code, but we haven’t tried each of them that way yet. If one gives you trouble, <a href="https://github.com/Sticky-OS/sticky-os/issues" target="_blank" rel="noopener noreferrer">tell us</a>.</p>
+
+      <h2>Set it up</h2>
+      <p>You need a Tailscale account, Tailscale running on the machine you want to reach, and a Sticky on {{NAME}} 1.27 or later (Settings, Software update, or <a href="../../install/">install it from your browser</a>).</p>
+      <ol>
+        <li><strong>Turn it on.</strong> Open the <a href="../../setup/">setup app</a>, and under Advanced, Tailscale, turn on <em>Join my tailnet</em> and save. The board restarts and shows a QR code.</li>
+        <li><strong>Scan and log in.</strong> Scan the code with your phone, log in to Tailscale and press Connect. The board then opens its Tailscale page and says it’s connected. You do this once: it keeps its login through restarts.</li>
+        <li><strong>Point the apps at your tailnet.</strong> Use the machine’s Tailscale name where you used its home address. The short name (<code>homeserver</code>), the full one (<code>homeserver.your-tailnet.ts.net</code>) and the 100.x address all work; the full one is the safest.</li>
+      </ol>
+      <div class="shots">
+        <figure class="browser">
+          <img src="../../shots/setup-tailscale.webp" width="708" height="752" loading="lazy" alt="The setup app’s Tailscale page: Join my tailnet switched on, and Name on the tailnet, empty for the board’s own name">
+          <figcaption>The setup app, under Advanced, Tailscale. One switch; the rest is optional.</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots single">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/tailscale-settings.png"><img src="../../shots/tailscale-settings.png" width="800" height="480" alt="Settings, Tailscale on the board: Join my tailnet is on, Connected as studio-mac; the login lasts until 19 June 2027; Log out"></a></div>
+          <figcaption>Settings, Tailscale: how it’s doing, an on and off switch, when the login expires, and Log out.</figcaption>
+        </figure>
+      </div>
+
+      <h2>Home Assistant over Tailscale, step by step</h2>
+      <p>If the Home Assistant app isn’t on your board yet, start with <a href="../home-assistant-dashboards-e-paper-reterminal-sticky/">its own post</a>. Then there are two ways to put Home Assistant on your tailnet. Both need Tailscale on the machine that runs it.</p>
+
+      <h3>The short way: its usual port</h3>
+      <p>If Home Assistant answers on every address of its machine, which is the default, there’s nothing to install or change for the connection. The board’s address for it is <code>http://homeserver.your-tailnet.ts.net:8123</code>, with your machine’s full Tailscale name. It’s plain <code>http</code>, but it travels inside Tailscale’s encrypted tunnel, and the board won’t send it any other way. Use the full name here, not just <code>homeserver</code>: a short name can also mean a machine on the Wi-Fi you’re on, so the board may look for it there when Tailscale is down.</p>
+
+      <h3>The way we run it: https with Tailscale Serve</h3>
+      <p>Our Home Assistant answers only on the home network and to its own machine, and <a href="https://tailscale.com/docs/reference/tailscale-cli/serve" target="_blank" rel="noopener noreferrer">Tailscale Serve</a> passes requests from the tailnet to it, with a real certificate. Nothing is public: only devices on the tailnet can open it.</p>
+      <ol>
+        <li><strong>Turn on HTTPS for your tailnet.</strong> In Tailscale’s admin console, DNS page: MagicDNS and HTTPS certificates. This puts your machines’ names in a public list of certificates.</li>
+        <li><strong>Serve Home Assistant.</strong> On its machine, run:
+          <pre><code>tailscale serve --bg 8123</code></pre>
+          It prints the address, such as <code>https://homeserver.your-tailnet.ts.net</code>. If something else already uses that one, add a port: <code>tailscale serve --bg --https=8455 8123</code>, and put <code>:8455</code> after the address.</li>
+        <li><strong>Tell Home Assistant to trust it.</strong> In Settings, System, Network, HTTP server: turn on <em>Trust X-Forwarded-For</em> and add <code>127.0.0.1</code> and <code>::1</code> to <em>Trusted proxies</em>. Without this, Home Assistant answers “400: Bad Request”. Before version 2026.8, the same settings go in <code>configuration.yaml</code>:
+          <pre><code>http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1</code></pre></li>
+      </ol>
+
+      <h3>The board’s user, both ways</h3>
+      <p>In Settings, People, open the user you made for the board and turn off <em>Can only log in from the local network</em>. Home Assistant counts Tailscale as remote, so with it on the board is refused, even with the right token. Keep the user a non-administrator, as before. The token doesn’t change.</p>
+
+      <h3>On the board</h3>
+      <p>In the setup app, under Apps, On this board, press the ⚙ next to Home Assistant, put in the new address and save. If the token is already there, leave it.</p>
+
+      <div class="shots">
+        <figure class="browser">
+          <img src="../../shots/setup-hass-tailscale.webp" width="708" height="807" loading="lazy" alt="The setup app’s Home Assistant page: Address set to https://homeserver.your-tailnet.ts.net, and the long-lived access token below it">
+          <figcaption>The Home Assistant settings in the setup app, with a Tailscale address.</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots single">
+        <figure class="device">
+          <div class="screen"><a href="../../shots/hass-demo-home.png"><img src="../../shots/hass-demo-home.png" width="800" height="480" loading="lazy" alt="The Home Assistant app on the board: Doors and locks with Front door Open and Kitchen door Unlocked in black, and Lights with two on"></a></div>
+          <figcaption>The dashboard looks the same over Tailscale as at home (a demo dashboard).</figcaption>
+        </figure>
+      </div>
+
+      <h3>If it doesn’t connect</h3>
+      <ul>
+        <li><strong>“This user can only log in at home.”</strong> The local network switch above is still on.</li>
+        <li><strong>“Waiting for Tailscale to reach…”</strong> The board isn’t on the tailnet yet. Look at Settings, Tailscale on the board, and check that Home Assistant’s machine is online in Tailscale.</li>
+        <li><strong>“Can’t reach…”</strong> Open the same address on your phone with Tailscale on. If that fails too, the address, the port or Tailscale Serve needs a look.</li>
+      </ul>
+
+      <h2>Living with it</h2>
+      <ul>
+        <li><strong>Off and on without a restart.</strong> The switch in Settings keeps your login. In our test the board was back on the tailnet in about four seconds.</li>
+        <li><strong>The login expires.</strong> Tailscale logins do, after 180 days unless you changed that, and the board shows the date. For a board that lives on a wall, turn off key expiry for it in Tailscale’s admin console.</li>
+        <li><strong>Giving the board away?</strong> Erasing its settings (factory reset) removes the login too, from 1.27 on. In 1.26 it didn’t, so remove an older board in the admin console as well.</li>
+      </ul>
+
+      <h2>What it doesn’t do</h2>
+      <ul>
+        <li><strong>It isn’t there while the board sleeps.</strong> The board leaves the tailnet when it sleeps and joins again when it wakes, which adds a few seconds before the first answer.</li>
+        <li><strong>It reaches devices on your tailnet, not the networks behind them.</strong> The machine you want has to run Tailscale itself: subnet routes and exit nodes aren’t used.</li>
+        <li><strong>It isn’t Tailscale’s own client.</strong> The board runs <a href="https://github.com/CamM2325/microlink" target="_blank" rel="noopener noreferrer">MicroLink</a>, an unofficial open-source client small enough for its ESP32-S3 chip. That’s one reason we call this experimental.</li>
+      </ul>
+      <p>Every Tailscale setting is in the <a href="https://github.com/Sticky-OS/sticky-os/blob/main/docs/guide.md" target="_blank" rel="noopener noreferrer">guide</a>, and the code is <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">on GitHub</a> with the rest of {{NAME}}.</p>
+
+      <nav class="more-posts" aria-labelledby="more-h">
+        <h2 id="more-h">More from the blog</h2>
+        <ul>
+          <li><a href="../home-assistant-dashboards-e-paper-reterminal-sticky/">Your Home Assistant dashboards on a $50 e-paper screen</a></li>
+          <li><a href="../local-mqtt-broker-tailscale-remote-chess-sticky-os/">Set up a local MQTT broker for {{NAME}}</a></li>
+          <li><a href="../google-calendar-e-paper-fridge-display-no-subscription/">Your calendar on the fridge, with no subscription</a></li>
+        </ul>
+      </nav>
+      <p class="post-end"><a class="button" href="../../setup/">Open the setup app</a> <a href="../../#install">Install {{NAME}}</a></p>
+    </div>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="brand">{{NAME}}</span></p>
+    <div>
+      <p>An independent, open-source firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Not made or endorsed by Seeed Studio. Seeed and reTerminal are trademarks of their owners, named here only to say which board this firmware runs on. Tailscale is a trademark of Tailscale Inc.; this feature isn’t made or endorsed by it.</p>
+      <p>Links to buy the board are affiliate links: if you buy through one, the project earns a commission at no cost to you.</p>
+      <p>The setup app pictures are from its demo. Every board screenshot is the board’s own picture, captured as drawn, except that the tailnet address is left out of the Settings one.</p>
+      <p><a href="../../">Home</a> · <a href="../../setup/">Setup app</a> · <a href="../../apps/">Apps</a> · <a href="../">Blog</a> · <a href="../../brand/">Brand</a> · <a href="https://github.com/Sticky-OS/sticky-os" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+    </div>
+  </div>
+</footer>
+<script src="../../lightbox.js" defer></script>
+<script type="module" src="../../menu.js"></script>
+</body>
+</html>
