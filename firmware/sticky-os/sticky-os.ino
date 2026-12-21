@@ -251,6 +251,12 @@ static const seeed_epaper_area_t FULL = {0, 0, NW, NH};
 static i2c_master_bus_handle_t sensorBus, touchBus;
 static i2c_master_dev_handle_t sht40, gauge, motion;
 static GT911 touch;
+// What the touch sampler saw (see touchSamplerTask()): defined here, before the generated prototypes use it.
+struct TouchSample {
+  int8_t count;  // > 0: down (p), 0: lifted
+  GTPoint p;
+  uint32_t at;   // millis()
+};
 static bool touchOk;
 
 struct Readings {
@@ -596,14 +602,116 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // flashes, comes at 60: after 12 partials while in use, as before, but only
 // about once an hour on a board left on USB updating its clock, instead of
 // every 12 minutes.
+// The frame on the panel (as sent: rotated), in PSRAM. show() skips a frame that
+// is the same, and the full refresh owed for ghosting (fullDue) is done from it
+// once nobody is using the board, instead of in the middle of a tap.
+static uint8_t *lastSent;
+static bool lastSentOk;  // lastSent is what the panel shows (false after greys, an error, or before the first)
+static bool fullDue;     // ghosting over budget while in use: a full refresh at the next quiet moment
+static uint32_t sameFrames;  // show() calls that changed nothing on the panel, skipped
+static const uint32_t FULL_WHEN_QUIET_MS = 5000;  // no touch or button this long: quiet
+static const int GHOST_BUDGET = 60, GHOST_CAP = 120;  // a full refresh when idle past the budget; in use only past the cap
 static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's back to sleep (one full refresh)
+// ---- the display task
+//
+// The panel takes ~470 ms to update itself after a partial refresh is sent,
+// ~1.8 s after a full one. show() no longer waits for that: it hands the frame
+// to this task and returns, so loop() keeps reading touch and buttons and can
+// draw the next screen. Frames that come while the panel is busy wait in
+// `pendingFrame`, newest wins (and a full refresh asked for stays full).
+// Everything else that drives the panel directly (four greys, sleep, the
+// SSD2677's temperature) calls panelWaitIdle() first: only loop() and setup()
+// queue frames, so once idle the panel stays free while they use it.
+static uint8_t *pendingFrame, *sendingFrame;  // PSRAM, 48 KB each; swapped under frameLock
+static bool pendingValid, pendingFull, panelBusy;
+static uint32_t pendingAt;
+static SemaphoreHandle_t frameLock;
+static TaskHandle_t displayTaskHandle;
+static uint32_t framesDropped;  // queued, then replaced by a newer one before it was sent
+
+static bool panelIdle() {
+  if (!frameLock) return true;
+  xSemaphoreTake(frameLock, portMAX_DELAY);
+  bool idle = !pendingValid && !panelBusy;
+  xSemaphoreGive(frameLock);
+  return idle;
+}
+
+static void panelWaitIdle(uint32_t maxMs = 5000) {
+  if (xTaskGetCurrentTaskHandle() == displayTaskHandle) return;
+  for (uint32_t t = millis(); !panelIdle() && millis() - t < maxMs;) vTaskDelay(pdMS_TO_TICKS(5));
+}
+
+static void displayTask(void *) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    for (;;) {
+      xSemaphoreTake(frameLock, portMAX_DELAY);
+      if (!pendingValid) {
+        panelBusy = false;
+        xSemaphoreGive(frameLock);
+        break;
+      }
+      std::swap(pendingFrame, sendingFrame);
+      bool full = pendingFull;
+      uint32_t waited = millis() - pendingAt;
+      pendingValid = pendingFull = false;
+      panelBusy = true;
+      xSemaphoreGive(frameLock);
+
+      uint32_t t = millis();
+      esp_err_t err;
+      if (full) {
+        err = seeed_epaper_panel_refresh_area(panel, &FULL, sendingFrame, NW / 8,
+                                              SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
+                                              SEEED_EPAPER_REFRESH_FULL);
+      } else {
+        err = seeed_epaper_panel_write_bitmap(panel, &FULL, sendingFrame, NW / 8,
+                                              SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
+                                              SEEED_EPAPER_REFRESH_PARTIAL);
+        if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
+      }
+      if (err != ESP_OK) lastSentOk = false;  // what the panel shows is unknown: the next frame is sent whatever it is
+      Serial.printf("screen: %s refresh in %lu ms (after %lu ms queued): %s\n", full ? "full" : "partial",
+                    (unsigned long)(millis() - t), (unsigned long)waited, esp_err_to_name(err));
+    }
+  }
+}
+
+static bool displayBegin() {
+  const size_t frameBytes = NW / 8 * NH;
+  pendingFrame = (uint8_t *)heap_caps_malloc(frameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  sendingFrame = (uint8_t *)heap_caps_malloc(frameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  frameLock = xSemaphoreCreateMutex();
+  if (!pendingFrame || !sendingFrame || !frameLock) return false;
+  // A restart (any of them: esp_restart() runs this first) waits for a refresh
+  // under way, so the panel isn't left half drawn.
+  esp_register_shutdown_handler([] { panelWaitIdle(3000); });
+  return xTaskCreatePinnedToCore(displayTask, "display", 6144, nullptr, 2, &displayTaskHandle, 0) == pdPASS;
+}
+
+// Queues `frame` (rotated, as the panel takes it) for the display task.
+static void panelQueue(const uint8_t *frame, bool full) {
+  const size_t frameBytes = NW / 8 * NH;
+  xSemaphoreTake(frameLock, portMAX_DELAY);
+  if (pendingValid) framesDropped++;
+  memcpy(pendingFrame, frame, frameBytes);
+  pendingFull = pendingFull || full;
+  pendingValid = true;
+  pendingAt = millis();
+  xSemaphoreGive(frameLock);
+  xTaskNotifyGive(displayTaskHandle);
+}
+
 static void show(bool full) {
   if (!panel || quietWake) return;
   bool idle = (int32_t)(millis() - lastActivity) > 60000;
-  if (greyShown || partials + (idle ? 1 : 5) > 60) full = true;  // partial refreshes leave ghosts that add up
-  greyShown = false;
-  partials = full ? 0 : partials + (idle ? 1 : 5);
-  (full ? fullRefreshes : partialRefreshes)++;
+  int cost = idle ? 1 : 5;
+  if (greyShown) full = true;
+  else if (!full && partials + cost > GHOST_BUDGET) {  // partial refreshes leave ghosts that add up
+    if (idle || partials + cost > GHOST_CAP) full = true;  // nobody here (or far over): now
+    else fullDue = true;                                    // in use: once it's quiet (showFullWhenQuiet())
+  }
   drawVoiceCard();
   if (okMenuOpen) drawOkMenu();
   if (pickOpen) drawPicker();
@@ -613,22 +721,37 @@ static void show(bool full) {
     canvas->drawRoundRect(W - 52, 8, 44, 36, 10, INK);
     moonIcon(W - 40, 17, INK, PAPER);
   }
-  uint32_t t = millis();
+  uint32_t u0 = micros();
   rotateCanvas();
-  esp_err_t err;
-  if (full) {
-    err = seeed_epaper_panel_refresh_area(panel, &FULL, rotated, NW / 8,
-                                          SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                          SEEED_EPAPER_REFRESH_FULL);
-  } else {
-    err = seeed_epaper_panel_write_bitmap(panel, &FULL, rotated, NW / 8,
-                                          SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                          SEEED_EPAPER_REFRESH_PARTIAL);
-    if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
+  const size_t frameBytes = NW / 8 * NH;
+  // lastSent: the newest frame given to the panel (sent, or queued to be).
+  if (!full && lastSentOk && !greyShown && memcmp(rotated, lastSent, frameBytes) == 0) {
+    sameFrames++;  // the panel shows this already (or will): no refresh, no ghosting
+    Serial.printf("screen: same frame, not refreshed (%lu us)\n", (unsigned long)(micros() - u0));
+    if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);
+    return;
   }
-  Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
-                (unsigned long)(millis() - t), esp_err_to_name(err));
+  greyShown = false;
+  partials = full ? 0 : partials + cost;
+  if (full) fullDue = false;
+  (full ? fullRefreshes : partialRefreshes)++;
+  memcpy(lastSent, rotated, frameBytes);
+  lastSentOk = true;
+  panelQueue(rotated, full);  // returns at once: the display task sends it
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
+}
+
+// The full refresh show() put off while the board was in use (fullDue): the
+// same picture again, from lastSent, once there's been no touch or button for
+// FULL_WHEN_QUIET_MS. It flashes and clears the ghosts.
+static void showFullWhenQuiet() {
+  if (!fullDue || !panel || quietWake || !lastSentOk) return;
+  if ((int32_t)(millis() - lastActivity) < (int32_t)FULL_WHEN_QUIET_MS) return;
+  fullDue = false;
+  partials = 0;
+  fullRefreshes++;
+  Serial.println("screen: a full refresh now it's quiet, to clear ghosts");
+  panelQueue(lastSent, true);
 }
 
 // Shows the canvas with `photo` (H - top rows of four-grey pixels) from row
@@ -663,9 +786,11 @@ static void showGrey(const uint8_t *photo, int top) {
     uint8_t b = grey[i];
     greyOut[n - 1 - i] = (b & 0x03) << 6 | (b & 0x0C) << 2 | (b & 0x30) >> 2 | (b & 0xC0) >> 6;
   }
+  panelWaitIdle();  // a black-and-white refresh under way finishes first
   esp_err_t err = seeed_epaper_panel_write_bitmap_gray4(panel, &FULL, greyOut, NW / 4);
   if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_GRAY4);
   greyShown = true;
+  lastSentOk = false;
   greyRefreshes++;
   Serial.printf("screen: four-grey refresh in %lu ms: %s\n", (unsigned long)(millis() - t),
                 esp_err_to_name(err));
@@ -677,7 +802,8 @@ static bool screenBegin() {
   rotated = (uint8_t *)heap_caps_malloc(NW / 8 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   grey = (uint8_t *)heap_caps_malloc(NW / 4 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   greyOut = (uint8_t *)heap_caps_malloc(NW / 4 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!canvas || !canvas->getBuffer() || !rotated || !grey || !greyOut) return false;
+  lastSent = (uint8_t *)heap_caps_malloc(NW / 8 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!canvas || !canvas->getBuffer() || !rotated || !grey || !greyOut || !lastSent) return false;
 
   // The SD card shares the bus: keep it deselected.
   pinMode(PIN_SD_CS, OUTPUT);
@@ -740,7 +866,7 @@ static bool screenBegin() {
     cfg.spi_handle = spi;
     if (seeed_epaper_new_panel(SEEED_EPAPER_PANEL_SSD1677, &cfg, &panel) != ESP_OK) return panel = nullptr, false;
   }
-  return true;
+  return displayTaskHandle || displayBegin();  // the display task (show() queues to it)
 }
 
 // ---------------------------------------------------------------- sensors
@@ -851,6 +977,7 @@ static void readSensors() {
   // room. Untested: our board has an SSD1677, which ignores this.
   static float panelTempC = -100;
   if (panel && panelSsd2677 && now.climate && fabsf(now.tempC - panelTempC) >= 1.0f) {
+    panelWaitIdle();
     if (seeed_epaper_panel_set_external_temperature(panel, now.tempC) == ESP_OK) {
       panelTempC = now.tempC;
       Serial.printf("screen: SSD2677 waveforms for %.1f C from the SHT40\n", now.tempC);
@@ -888,6 +1015,61 @@ static bool touchBegin() {
 
 // The sensor's axes are the portrait ones. This is the conversion Seeed's
 // example uses for the landscape picture this sketch draws.
+// ---------------------------------------------------------------- touch sampler
+//
+// A task reads the GT911 every 10 ms and queues what it saw (finger down at
+// x, y, or lifted), so a tap made while loop() waits for the panel (0.5 to
+// 1.9 s) is not lost. loop() then runs the same tap and swipe rules on the
+// queued samples as it did on its own reads. Moves are folded: only where a
+// finger went down and where it was last matter to those rules.
+static const int TOUCH_Q = 64;
+static TouchSample touchQ[TOUCH_Q];
+static int touchQHead, touchQLen;
+static portMUX_TYPE touchQLock = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t touchQDropped;
+
+static void touchQPush(const TouchSample &t) {
+  portENTER_CRITICAL(&touchQLock);
+  int last = (touchQHead + touchQLen - 1) % TOUCH_Q, prev = (touchQHead + touchQLen - 2 + TOUCH_Q) % TOUCH_Q;
+  if (t.count > 0 && touchQLen >= 2 && touchQ[last].count > 0 && touchQ[prev].count > 0) {
+    touchQ[last] = t;  // a move after a move: keep the newest (the down before them stays)
+  } else if (touchQLen < TOUCH_Q) {
+    touchQ[(touchQHead + touchQLen++) % TOUCH_Q] = t;
+  } else {
+    touchQDropped++;
+  }
+  portEXIT_CRITICAL(&touchQLock);
+}
+
+static bool touchQPop(TouchSample &t) {
+  portENTER_CRITICAL(&touchQLock);
+  bool got = touchQLen > 0;
+  if (got) {
+    t = touchQ[touchQHead];
+    touchQHead = (touchQHead + 1) % TOUCH_Q;
+    touchQLen--;
+  }
+  portEXIT_CRITICAL(&touchQLock);
+  return got;
+}
+
+static void touchSamplerTask(void *) {
+  GTPoint points[GT911::kMaxTouchPoints];
+  int8_t was = 0;
+  for (;;) {
+    int8_t count = touch.read_points(points);
+    touchReads++;
+    if (count < 0 && count != GT911::kNoUpdate) touchFails++;
+    if (count > 0 || (count == 0 && was != 0)) touchQPush({count, points[0], millis()});
+    if (count >= 0) was = count;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+static bool touchSamplerBegin() {
+  return xTaskCreatePinnedToCore(touchSamplerTask, "touch", 3072, nullptr, 3, nullptr, 0) == pdPASS;
+}
+
 static void touchToScreen(const GTPoint &p, int &x, int &y) {
   int cx = min<int>(p.x, NW), cy = min<int>(p.y, NH);
   int nx = (NH - cy) * (NW - 1) / NH, ny = (NH - 1) - cx * (NH - 1) / NW;
@@ -1694,17 +1876,21 @@ static void redrawSoon() {
 static int micTapPhase;  // 0: the starting finger is still down, 1: lifted, so the next touch stops it
 static bool keepListeningTouch() {
   if (digitalRead(PIN_BTN_OK) == LOW) return false;
-  GTPoint points[GT911::kMaxTouchPoints];
-  int8_t count = touch.read_points(points);
-  if (count == 0) micTapPhase = 1;
-  else if (count > 0 && micTapPhase == 1) return false;
+  TouchSample t;
+  while (touchQPop(t)) {  // the sampler's queue (the only reader of the chip)
+    if (t.count == 0) micTapPhase = 1;
+    else if (micTapPhase == 1) return false;
+  }
   return true;
 }
 
 // The finger that stopped a recording is still down: let it lift, so it isn't also taken as a tap.
 static void waitForLift() {
-  GTPoint points[GT911::kMaxTouchPoints];
-  for (uint32_t t = millis(); millis() - t < 1500 && touch.read_points(points) != 0;) delay(20);
+  TouchSample t;
+  bool lifted = false;
+  for (uint32_t at = millis(); millis() - at < 1500 && !lifted; delay(20))
+    while (touchQPop(t)) lifted = t.count == 0;
+  while (touchQPop(t)) {}  // nothing from this finger is a tap
   okPresses = 0;
 }
 
@@ -5904,6 +6090,7 @@ static void deepSleep(bool redraw, bool off) {
     render(true);  // with an installed app still open: it's drawn as it is, not as it would start
   }
   sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
+  panelWaitIdle();  // the moon's full refresh, queued by render(), is on the panel first
   if (panel) seeed_epaper_panel_sleep(panel);
   // Any button wakes it, so all must be up first (UP + DOWN held is how it's often put to sleep).
   while (digitalRead(PIN_BTN_OK) == LOW || digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW) delay(20);
@@ -6023,6 +6210,7 @@ static bool sendTelemetry() {
   add("full_refreshes", String(fullRefreshes));
   add("partial_refreshes", String(partialRefreshes));
   add("grey_refreshes", String(greyRefreshes));
+  add("same_frames", String(sameFrames));
   add("voice_notes", String(voiceNotes));
   add("loop_stall_ms", String(loopStallMs));  // the longest the main loop was held up since the last report
   loopStallMs = 0;
@@ -7468,6 +7656,28 @@ static void devCommands() {
       settingsSave();
       setRotation(wantedRotation());
       render(true);
+    } else if (line.startsWith("tapin ")) {  // tapin <ms> <x> <y>: a tap queued as the sampler would, <ms> from now (sensor x, y; "touch: tap" logs the screen point)
+      static int tapX, tapY;
+      static esp_timer_handle_t tapTimer;
+      int ms = 0;
+      if (sscanf(line.c_str() + 6, "%d %d %d", &ms, &tapX, &tapY) == 3) {
+        if (!tapTimer) {
+          esp_timer_create_args_t a = {};
+          a.callback = [](void *) {
+            GTPoint p = {};
+            p.x = (uint16_t)tapX, p.y = (uint16_t)tapY;  // sensor coordinates, as the chip reports them
+            touchQPush({1, p, millis()});
+            touchQPush({0, p, millis() + 40});
+          };
+          a.name = "tapin";
+          esp_timer_create(&a, &tapTimer);
+        }
+        esp_timer_start_once(tapTimer, (uint64_t)ms * 1000);
+        Serial.printf("tapin: a tap at %d, %d in %d ms\n", tapX, tapY, ms);
+      }
+    } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
+      lastActivity = millis();
+      Serial.println("poke: input now");
     } else if (line == "home") {
       goHome();
     } else if (line == "quick") {
@@ -7685,6 +7895,7 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
   return false;
 }
 
+
 void setup() {
   powerLatch();
   chargerEnable();
@@ -7781,16 +7992,17 @@ void setup() {
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
     if (screenOk) readSensors();
   }
-  touchOk = touchBegin();
-  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   setRotation(wantedRotation());
   // The boot screen, the right way up, after a start from off or a restart:
   // a full refresh, so the screen that follows can be a quick partial one.
+  // The display task does it (show() returns at once): touch and the apps load meanwhile.
   bool bootShown = screenOk && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (bootShown) {
     drawBoot();
-    show(true);
+    show(true);  // queued: the display task refreshes while the rest of setup() goes on
   }
+  touchOk = touchBegin() && touchSamplerBegin();
+  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   if (!notesInited) notesBegin();  // mounts LittleFS
   recipesBegin();
   gamesBegin();
@@ -7917,10 +8129,12 @@ void loop() {
     // A touch acts when the finger lifts: little movement is a tap, more is a swipe.
     static int downX, downY, lastX, lastY;
     static uint32_t lastSeen;
-    GTPoint points[GT911::kMaxTouchPoints];
-    int8_t count = touch.read_points(points);
-    touchReads++;
-    if (count < 0 && count != GT911::kNoUpdate) touchFails++;
+    TouchSample ts = {};
+    bool any = touchQPop(ts);
+    int8_t count = any ? ts.count : GT911::kNoUpdate;  // queue empty: as the chip's "nothing new"
+    GTPoint points[1] = {ts.p};
+    if (any && ts.count > 0 && millis() - ts.at > 100)
+      Serial.printf("touch: queued %lu ms (the loop was busy)\n", (unsigned long)(millis() - ts.at));
     if (count > 0) {
       touchToScreen(points[0], lastX, lastY);
       if (!wasTouching) {
@@ -7930,7 +8144,8 @@ void loop() {
         Serial.printf("touch: down at %d, %d (sensor %u, %u)\n", lastX, lastY, points[0].x, points[0].y);
       }
       wasTouching = true;
-      lastSeen = lastActivity = millis();
+      lastActivity = millis();
+      lastSeen = ts.at;
     } else if (wasTouching && (count == 0 || millis() - lastSeen > 150)) {  // 0: lifted; kNoUpdate: no new report yet
       wasTouching = false;
       int dx = lastX - downX, dy = lastY - downY;
@@ -8081,6 +8296,7 @@ void loop() {
   if (lastPass) loopStallMs = max<uint32_t>(loopStallMs, millis() - lastPass);
   lastPass = millis();
   devCommands();
+  showFullWhenQuiet();
 
   // Turn the picture when the board is turned (twice the same answer, half a second apart).
   static uint32_t turnCheckAt;

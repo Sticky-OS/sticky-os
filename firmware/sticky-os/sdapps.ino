@@ -182,12 +182,57 @@ static String sdReadSmall(const char *path, size_t max) {
   return s.length() <= max ? s : String();
 }
 
+// Signatures already checked: SHA-256 of (store key, manifest, signature) for
+// each that passed, newest first, kept in NVS. The same bytes always give the
+// same answer, so a package checked once isn't checked again at every start
+// (ECDSA P-256 in software: ~250 ms each). Any change to the manifest, the
+// signature or the store key misses the list and is checked in full. NVS, not
+// the file system: "fsput" can write files over USB, not this.
+static const int SIG_SEEN_MAX = 16;
+static uint8_t sigSeen[SIG_SEEN_MAX][32];
+static int sigSeenN = -1;  // -1: not read yet
+static uint32_t sigChecks, sigSkips;
+
+static void sigSeenKey(const String &manifest, const uint8_t *sig, size_t sn, uint8_t out[32]) {
+  mbedtls_sha256_context c;
+  mbedtls_sha256_init(&c);
+  mbedtls_sha256_starts(&c, 0);
+  mbedtls_sha256_update(&c, (const uint8_t *)STORE_KEY, sizeof STORE_KEY);
+  mbedtls_sha256_update(&c, (const uint8_t *)manifest.c_str(), manifest.length());
+  mbedtls_sha256_update(&c, sig, sn);
+  mbedtls_sha256_finish(&c, out);
+  mbedtls_sha256_free(&c);
+}
+
+static bool sigSeenHas(const uint8_t key[32]) {
+  if (sigSeenN < 0) {
+    sigSeenN = 0;
+    size_t n = prefs.getBytesLength("sigok");
+    if (n && n % 32 == 0 && n <= sizeof sigSeen) sigSeenN = prefs.getBytes("sigok", sigSeen, n) / 32;
+  }
+  for (int i = 0; i < sigSeenN; i++)
+    if (!memcmp(sigSeen[i], key, 32)) return true;
+  return false;
+}
+
+static void sigSeenAdd(const uint8_t key[32]) {
+  if (sigSeenN < 0) sigSeenN = 0;
+  memmove(sigSeen[1], sigSeen[0], 32 * min(sigSeenN, SIG_SEEN_MAX - 1));
+  memcpy(sigSeen[0], key, 32);
+  if (sigSeenN < SIG_SEEN_MAX) sigSeenN++;
+  prefs.putBytes("sigok", sigSeen, 32 * sigSeenN);
+}
+
 static bool sdSignatureOk(const String &manifest, const char *sigPath) {
   uint8_t sig[80];
   FILE *f = fopen(sigPath, "rb");
   if (!f) return false;
   size_t sn = fread(sig, 1, sizeof sig, f);
   fclose(f);
+  uint8_t seen[32];
+  sigSeenKey(manifest, sig, sn, seen);
+  if (sigSeenHas(seen)) return sigSkips++, true;
+  sigChecks++;
   uint8_t h[32];
   mbedtls_sha256((const uint8_t *)manifest.c_str(), manifest.length(), h, 0);
   mbedtls_pk_context pk;
@@ -195,6 +240,7 @@ static bool sdSignatureOk(const String &manifest, const char *sigPath) {
   int r = mbedtls_pk_parse_public_key(&pk, (const uint8_t *)STORE_KEY, sizeof STORE_KEY);
   if (!r) r = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, h, sizeof h, sig, sn);
   mbedtls_pk_free(&pk);
+  if (r == 0) sigSeenAdd(seen);
   return r == 0;
 }
 
@@ -1100,8 +1146,14 @@ static bool sdAnyBlocked() {
   return false;
 }
 static String sdStorageLine() {
+  // Walking the apps' folder (a stat for every file) takes ~250 ms on LittleFS,
+  // and Settings draws this line at every redraw: counted again only after a
+  // scan (an install, a removal, a card in or out all scan).
+  static unsigned countedAt = ~0u;
+  static long bytes;
+  if (countedAt != sdScanSerial) bytes = appstore::treeBytes(APPS_BOARD), countedAt = sdScanSerial;
   char v[96];
-  snprintf(v, sizeof v, T(S_SDAPPS_STORAGE), (int)(appstore::treeBytes(APPS_BOARD) / 1024), (int)(APPS_QUOTA / 1024));
+  snprintf(v, sizeof v, T(S_SDAPPS_STORAGE), (int)(bytes / 1024), (int)(APPS_QUOTA / 1024));
   return v;
 }
 
