@@ -1153,8 +1153,14 @@ static bool sdAnyBlocked() {
   return false;
 }
 static String sdStorageLine() {
+  // Walking the apps' folder (a stat for every file) takes ~250 ms on LittleFS,
+  // and Settings draws this line at every redraw: counted again only after a
+  // scan (an install, a removal, a card in or out all scan).
+  static unsigned countedAt = ~0u;
+  static long bytes;
+  if (countedAt != sdScanSerial) bytes = appstore::treeBytes(APPS_BOARD), countedAt = sdScanSerial;
   char v[96];
-  snprintf(v, sizeof v, T(S_SDAPPS_STORAGE), (int)(appstore::treeBytes(APPS_BOARD) / 1024), (int)(APPS_QUOTA / 1024));
+  snprintf(v, sizeof v, T(S_SDAPPS_STORAGE), (int)(bytes / 1024), (int)(APPS_QUOTA / 1024));
   return v;
 }
 

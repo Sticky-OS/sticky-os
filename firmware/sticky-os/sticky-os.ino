@@ -7680,6 +7680,14 @@ static void devCommands() {
         esp_timer_start_once(tapTimer, (uint64_t)ms * 1000);
         Serial.printf("tapin: a tap at %d, %d in %d ms\n", tapX, tapY, ms);
       }
+    } else if (line == "photobuf on" || line == "photobuf off") {  // perf: the photo reader's 16 KB buffer, for an A/B
+      extern bool jpegBigBuffer;
+      jpegBigBuffer = line.endsWith("on");
+      Serial.printf("photobuf: %s\n", jpegBigBuffer ? "16 KB" : "stdio default");
+    } else if (line.startsWith("app ")) {  // app <id>: open a built-in app (APP_IDS), as its icon would
+      String id = line.substring(4);
+      id.trim();
+      if (!openAppById(id)) Serial.printf("app: no app %s\n", id.c_str());
     } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
       lastActivity = millis();
       Serial.println("poke: input now");
