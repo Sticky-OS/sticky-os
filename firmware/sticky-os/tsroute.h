@@ -17,6 +17,17 @@ bool tsIsShortName(const char *host);
 // a token or password would go to them readable. ip: 0 when not looked up yet.
 bool tsMayGoDirect(bool tls, const char *host, uint32_t ip);
 
+// A short name says nothing about where the machine is: "homeserver" away from home can be anyone's.
+// So the board keeps a list of those it has looked up on the tailnet: "+homeserver -printer " (on it,
+// not on it). A name once on the tailnet stays so: a machine missing from the list for a moment must
+// not send a token the other way.
+enum TsKnown { TS_NAME_UNKNOWN, TS_NAME_TAILNET, TS_NAME_LOCAL };
+TsKnown tsKnown(const char *list, const char *name);
+// Notes a name; the oldest make room. False: nothing changed.
+bool tsRemember(char *list, size_t cap, const char *name, bool tailnet);
+// May a short name be used without TLS outside the tunnel? on: Tailscale is switched on.
+bool tsShortMayGoDirect(TsKnown known, bool on);
+
 // A board's name as a machine's name: lower case letters, digits and single hyphens ("Studio Mac":
 // "studio-mac"), at most 63; "sticky" when nothing is left.
 void tsNameFrom(const char *name, char *out, size_t cap);

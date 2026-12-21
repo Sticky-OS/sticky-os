@@ -19,7 +19,7 @@ static Way pick(const char *host, bool tls, bool tunnel, IPAddress &to) {
   if (ip) return to = fromV4(ip), WAY_TUNNEL;
   // A board that never used Tailscale may have a tailnet behind its router: nothing changes there.
   bool guard = tsUsed();
-  if (guard && !tsMayGoDirect(tls, host, 0)) return WAY_REFUSED;
+  if (guard && !tls && !tsPlainMayGoDirect(host)) return WAY_REFUSED;
   IPAddress asked;
   bool literal = asked.fromString(host);
   if (!Network.hostByName(host, to)) return WAY_NONE;
@@ -41,7 +41,7 @@ int NetPlain::connect(const char *host, uint16_t port, int32_t timeoutMs) {
     Way way = pick(host, false, tunnel, to);
     if (way == WAY_REFUSED && tunnel) {  // on the second round the tunnel is up, and the machine or its port didn't answer
       refused = true;
-      Serial.printf("net: %s is a tailnet address and the tunnel isn't up: nothing sent without TLS\n", host);
+      Serial.printf("net: %s is or may be on the tailnet, and the tunnel to it isn't up: nothing sent without TLS\n", host);
     }
     if (way != WAY_DIRECT && way != WAY_TUNNEL) return 0;
     bool up = WiFiClient::connect(to, port, way == WAY_TUNNEL ? min(timeoutMs, TUNNEL_CONNECT_MS) : timeoutMs);

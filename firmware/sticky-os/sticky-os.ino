@@ -7788,7 +7788,7 @@ bool cfgSeedFromBuild();  // config_seed.cpp
 // The namespaces a factory reset erases besides the settings: the UI's own
 // preferences (rotation, sound, hidden apps...) and the Bluetooth bonds.
 // The last four: MicroLink's, the board's identity on a tailnet. The next owner mustn't get it.
-static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota", "chess_room", "microlink", "ml_config", "ml_peers", "ml_wg"};
+static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota", "chess_room", "microlink", "ml_config", "ml_peers", "ml_wg", "ts_names"};
 
 // The setup protocol runs on the loop: wait 2 s at most for the radio
 // (one join try holds it 10 s at most), then the app is told "busy, try again".
@@ -7983,6 +7983,7 @@ void setup() {
   Serial.printf("sticky: Sticky OS %s, %s, source https://%s\n", updVersion(), SITE_URL, SOURCE_URL_SHORT);
   tlsMemBegin();  // every TLS connection's memory in PSRAM (tlsmem.h), before the first one
   cfg::begin();
+  tsNamesLoad();
   cfgSeedFromBuild();  // the author's board: its values, once, from an optional git-ignored header
   netApplyTimezone();
   i18nSet(i18nFind(cfg::str("device.language").c_str()));  // English when unset or unknown
@@ -8147,6 +8148,7 @@ void loop() {
     cardCheckAt = millis();
     appAutoApplyOnLoop();
     // Tailscale's login link came or went (tailscale.h): show it in the QR codes app, or redraw.
+    tsNamesSave();
     if (tsTakeScreenChange() && !setupMode) {
       char url[256];
       bool login = tsLoginUrl(url, sizeof url), qrOpen = screen == SCREEN_APP && app == APP_QR;

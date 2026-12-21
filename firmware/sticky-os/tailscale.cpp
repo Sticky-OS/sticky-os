@@ -3,6 +3,7 @@
 #include "tailscale.h"
 
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include "config.h"
 #include "esp_heap_caps.h"
@@ -206,6 +207,51 @@ bool tsTakeScreenChange() {
 
 // ---- which way
 
+static char tsNames[256];  // tsroute.h's list of short names, kept in NVS "ts_names"
+static volatile bool tsNamesNew = false;
+static SemaphoreHandle_t tsNamesLock = xSemaphoreCreateMutex();
+
+void tsNamesLoad() {
+  Preferences p;
+  if (!p.begin("ts_names", true)) return;  // none yet
+  if (p.isKey("list")) p.getString("list", tsNames, sizeof tsNames);
+  p.end();
+}
+
+void tsNamesSave() {
+  if (!tsNamesNew) return;
+  char copy[sizeof tsNames];
+  xSemaphoreTake(tsNamesLock, portMAX_DELAY);
+  tsNamesNew = false;
+  strlcpy(copy, tsNames, sizeof copy);
+  xSemaphoreGive(tsNamesLock);
+  Preferences p;
+  if (!p.begin("ts_names", false)) return;
+  p.putString("list", copy);
+  p.end();
+}
+
+static TsKnown tsNameKnown(const char *name) {
+  xSemaphoreTake(tsNamesLock, portMAX_DELAY);
+  TsKnown k = tsKnown(tsNames, name);
+  xSemaphoreGive(tsNamesLock);
+  return k;
+}
+
+static void tsNameNote(const char *name, bool tailnet) {
+  xSemaphoreTake(tsNamesLock, portMAX_DELAY);
+  if (tsRemember(tsNames, sizeof tsNames, name, tailnet)) tsNamesNew = true;
+  xSemaphoreGive(tsNamesLock);
+}
+
+bool tsPlainMayGoDirect(const char *host) {
+  String h = host;
+  if (h.endsWith(".")) h.remove(h.length() - 1);
+  if (!tsMayGoDirect(false, h.c_str(), 0)) return false;
+  // On a silent wake Tailscale may not be started yet: then the setting says.
+  return !tsIsShortName(h.c_str()) || tsShortMayGoDirect(tsNameKnown(h.c_str()), tsBegun ? tsWant : cfg::flag("tailscale.enabled"));
+}
+
 // Host byte order; 0: not a tailnet machine.
 static uint32_t tsResolve(const String &host) {
   if (!tsMl) return 0;
@@ -222,7 +268,9 @@ uint32_t tsTunnelTo(const char *host) {
   if (h.endsWith(".")) h.remove(h.length() - 1);
   uint32_t literal = microlink_parse_ip(h.c_str());
   bool certain = tsIsTailnetIp(literal) || tsIsTailnetName(h.c_str());
-  if (!certain && !tsIsShortName(h.c_str())) return 0;
+  bool isShort = !certain && tsIsShortName(h.c_str());
+  if (!certain && !isShort) return 0;
+  if (isShort && tsNameKnown(h.c_str()) == TS_NAME_TAILNET) certain = true;
   // A silent wake doesn't start Tailscale unless what it fetches is on the tailnet.
   if (certain && !tsBegun) tsBegin();
   if (!tsWant) return 0;
@@ -237,6 +285,9 @@ uint32_t tsTunnelTo(const char *host) {
     if (millis() - t0 >= (st == TS_SHOWN_UP && millis() - tsStartedAt > TS_YOUNG_MS ? 0 : wait)) break;
     vTaskDelay(pdMS_TO_TICKS(50));
   }
+  // Not in the list half a minute after the start: not on the tailnet.
+  if (isShort && (ip || (tsConnected() && millis() - tsStartedAt > TS_YOUNG_MS && microlink_get_peer_count(tsMl) > 0)))
+    tsNameNote(h.c_str(), ip != 0);
   if (!ip || ip == microlink_get_vpn_ip(tsMl)) return 0;
   return microlink_peer_wake(tsMl, ip, TS_WAKE_MS) ? ip : 0;
 }
@@ -246,6 +297,10 @@ void tsLogout() {
   tsSet(false);
   for (int i = 0; i < 400 && tsTaskAlive; i++) delay(50);
   microlink_factory_reset();
+  xSemaphoreTake(tsNamesLock, portMAX_DELAY);
+  tsNames[0] = 0, tsNamesNew = true;
+  xSemaphoreGive(tsNamesLock);
+  tsNamesSave();
   Serial.println("tailscale: logged out, its keys erased");
 }
 
