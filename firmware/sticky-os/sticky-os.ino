@@ -594,6 +594,7 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // flashes, comes at 60: after 12 partials while in use, as before, but only
 // about once an hour on a board left on USB updating its clock, instead of
 // every 12 minutes.
+static uint32_t renderStartUs;  // perf: when the last render() began (show() logs the draw time)
 static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's back to sleep (one full refresh)
 static void show(bool full) {
   if (!panel || quietWake) return;
@@ -611,8 +612,11 @@ static void show(bool full) {
     canvas->drawRoundRect(W - 52, 8, 44, 36, 10, INK);
     moonIcon(W - 40, 17, INK, PAPER);
   }
-  uint32_t t = millis();
+  uint32_t t = millis(), u0 = micros();
+  uint32_t drawUs = renderStartUs ? u0 - renderStartUs : 0, rotUs = 0, sendUs = 0;
+  renderStartUs = 0;
   rotateCanvas();
+  rotUs = micros() - u0;
   esp_err_t err;
   if (full) {
     err = seeed_epaper_panel_refresh_area(panel, &FULL, rotated, NW / 8,
@@ -622,10 +626,15 @@ static void show(bool full) {
     err = seeed_epaper_panel_write_bitmap(panel, &FULL, rotated, NW / 8,
                                           SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
                                           SEEED_EPAPER_REFRESH_PARTIAL);
+    sendUs = micros() - u0 - rotUs;
     if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
   }
+  uint32_t totUs = micros() - u0;
   Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
                 (unsigned long)(millis() - t), esp_err_to_name(err));
+  Serial.printf("perf: screen draw %lu ms, rotate %lu us, send %lu ms, panel %lu ms (%s)\n",
+                (unsigned long)(drawUs / 1000), (unsigned long)rotUs, (unsigned long)(sendUs / 1000),
+                (unsigned long)((totUs - rotUs - sendUs) / 1000), full ? "full: send+panel together" : "partial");
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
 }
 
@@ -5628,6 +5637,7 @@ static void drawUpdating() {
 
 // Draws the current app. Photos use the four-grey refresh; the rest are black and white.
 static void render(bool full) {
+  renderStartUs = micros();
   // An installed app's code stays loaded only while it's the app on screen (quick settings over it keep it).
   if (sdAppLoaded() && ((screen == SCREEN_APP && app != APP_SDAPPS) || screen == SCREEN_HOME || screen == SCREEN_WELCOME)) sdAppsLeave();
   keyboardShown = redrawDue = false;  // drawing the keyboard sets the first again
