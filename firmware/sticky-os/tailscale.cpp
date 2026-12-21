@@ -7,7 +7,7 @@
 #include "esp_heap_caps.h"
 #include "ml_arduino_config.h"  // MicroLink's CONFIG_ML_* values, before its header
 #include "microlink.h"
-#include "mbedtls/platform.h"
+#include "tlsmem.h"
 #include "esp_memory_utils.h"
 #include "freertos/task.h"
 
@@ -20,36 +20,6 @@ static volatile bool tsScreenChange = false;
 RTC_NOINIT_ATTR static uint32_t tsLogMagic;
 static const uint32_t TS_LOG_ON = 0x75106a11;
 
-// ---- memory accounting (ts mem)
-// Every mbedTLS allocation in the firmware goes through these: live and peak
-// bytes, internal and PSRAM, to see what the TLS sessions cost.
-static volatile int32_t tlsLiveInt = 0, tlsLivePs = 0, tlsPeakInt = 0;
-// What the core's esp_mbedtls_mem_calloc does (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC).
-static uint32_t tlsCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-// MicroLink's own TLS (its control and DERP relay connections, on its ml_*
-// tasks) goes to PSRAM; everything else stays where the core puts it.
-static bool tsTlsCaller() {
-  const char *t = pcTaskGetName(nullptr);
-  return t && t[0] == 'm' && t[1] == 'l' && t[2] == '_';
-}
-static void *tsTlsCalloc(size_t n, size_t size) {
-  void *p = tsTlsCaller() ? heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
-  if (!p) p = heap_caps_calloc(n, size, tlsCaps);
-  if (p) {
-    int32_t sz = (int32_t)heap_caps_get_allocated_size(p);
-    if (esp_ptr_external_ram(p)) tlsLivePs += sz;
-    else if ((tlsLiveInt += sz) > tlsPeakInt) tlsPeakInt = tlsLiveInt;
-  }
-  return p;
-}
-static void tsTlsFree(void *p) {
-  if (p) {
-    int32_t sz = (int32_t)heap_caps_get_allocated_size(p);
-    if (esp_ptr_external_ram(p)) tlsLivePs -= sz;
-    else tlsLiveInt -= sz;
-  }
-  heap_caps_free(p);
-}
 static size_t tsHeapBeforeInt, tsHeapBeforePs;  // free just before microlink_init
 
 static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
@@ -116,7 +86,6 @@ void tsBegin() {
   tsName = cfg::str("tailscale.name");
   tsOn = cfg::flag("tailscale.enabled");
   if (!tsOn) return;
-  mbedtls_platform_set_calloc_free(tsTlsCalloc, tsTlsFree);
   xTaskCreatePinnedToCore(tsTask, "tailscale", 6144, nullptr, 1, nullptr, 0);
 }
 
@@ -256,8 +225,10 @@ void tsDevCommand(const String &args) {
     if (tsHeapBeforeInt)
       Serial.printf("ts mem: since MicroLink started: internal %.1f KB, PSRAM %.1f KB\n",
                     kb((long)tsHeapBeforeInt - (long)fi), kb((long)tsHeapBeforePs - (long)fp));
-    Serial.printf("ts mem: TLS (all mbedTLS) live: internal %.1f KB (peak %.1f), PSRAM %.1f KB\n",
-                  kb(tlsLiveInt), kb(tlsPeakInt), kb(tlsLivePs));
+    int32_t li, pi, lp, pp;
+    tlsMemStats(li, pi, lp, pp);
+    Serial.printf("ts mem: TLS (all mbedTLS) live: internal %.1f KB (peak %.1f), PSRAM %.1f KB (peak %.1f)\n",
+                  kb(li), kb(pi), kb(lp), kb(pp));
     UBaseType_t n = uxTaskGetNumberOfTasks();
     TaskStatus_t *st = (TaskStatus_t *)heap_caps_malloc(n * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM);
     if (st) {

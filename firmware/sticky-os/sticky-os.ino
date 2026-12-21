@@ -87,6 +87,7 @@
 #include "esp_heap_caps.h"
 #include "esp_sleep.h"
 #include "tailscale.h"
+#include "tlsmem.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/sha256.h"
 
@@ -7244,6 +7245,8 @@ static void devCommands() {
                                                       pt[0] | pt[1] << 8, pt[2] | pt[3] << 8, digitalRead(PIN_TOUCH_INT));
         delay(200);
       }
+    } else if (line.startsWith("tls ")) {  // tls mem | mode psram|internal | test <host>: TLS memory (tlsmem.h)
+      tlsDevCommand(line.substring(4));
     } else if (line.startsWith("ts ")) {  // ts status | ts get <http://tailnet-host[:port]/path>: Tailscale (tailscale.h)
       tsDevCommand(line.substring(3));
     } else if (line.startsWith("voice ")) {  // a voice note of that many seconds, without the button
@@ -7693,6 +7696,7 @@ void setup() {
                 gpio_get_level((gpio_num_t)PIN_BAT_CHG_EN));
   updBegin();  // which slot, and whether this firmware is new and on trial
   Serial.printf("sticky: Sticky OS %s, %s, source https://%s\n", updVersion(), SITE_URL, SOURCE_URL_SHORT);
+  tlsMemBegin();  // every TLS connection's memory in PSRAM (tlsmem.h), before the first one
   cfg::begin();
   cfgSeedFromBuild();  // the author's board: its values, once, from an optional git-ignored header
   netApplyTimezone();
