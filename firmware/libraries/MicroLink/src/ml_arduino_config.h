@@ -1,0 +1,33 @@
+/*
+ * MicroLink's Kconfig settings for the Arduino build (which has no Kconfig).
+ * firmware/tools/vendor-microlink.sh copies this into the library and makes
+ * every MicroLink source file include it first.
+ *
+ * The values are what ESP-IDF 5.5's Kconfig resolves for MicroLink 2.3.0 with
+ * these choices; the core's sdkconfig (esp32s3-libs 3.3.11) provides the
+ * options they depend on (certificate bundle, rollback, IPv6 input hook).
+ * Nothing personal: the auth key comes from the board's settings at run time.
+ */
+#pragma once
+#include "sdkconfig.h"
+
+#define CONFIG_ML_MAX_PEERS 16
+#define CONFIG_ML_DERP_VERIFY_CERT 1
+#define CONFIG_ML_DERP_REGION 4            /* Frankfurt; the control plane may move it */
+#define CONFIG_ML_PRIORITY_PEER_IP ""
+#define CONFIG_ML_NVS_MAX_PEERS 8           /* 92 bytes each in NVS: Sticky OS has only 20 KB of it */
+#define CONFIG_ML_H2_BUFFER_SIZE_KB 512    /* PSRAM */
+#define CONFIG_ML_JSON_BUFFER_SIZE_KB 512  /* PSRAM */
+#define CONFIG_ML_PACKET_FILTER_ENFORCE 1
+#define CONFIG_ML_FILTER_MAX_ENTRIES 4096
+#define CONFIG_ML_UDP_RX_TASK_PRIO 7
+#define CONFIG_ML_STOP_TIMEOUT_MS 30000
+/* The core is built with errors-only logging; keep MicroLink's state lines. */
+#define CONFIG_ML_LOG_LEVEL_INFO 1
+#define CONFIG_ML_LOG_LEVEL 3
+#define CONFIG_ML_WIFI_SSID ""
+#define CONFIG_ML_WIFI_PASSWORD ""
+#define CONFIG_ML_TAILSCALE_AUTH_KEY ""
+#define CONFIG_ML_DEVICE_NAME "sticky"
+#define CONFIG_ML_CTRL_HOST "controlplane.tailscale.com"
+#define CONFIG_ML_CTRL_NOISE_PUBKEY_HEX ""

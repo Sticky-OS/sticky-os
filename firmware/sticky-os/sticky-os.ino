@@ -86,6 +86,7 @@
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_sleep.h"
+#include "tailscale.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/sha256.h"
 
@@ -7837,6 +7838,7 @@ void setup() {
   } else {
     xTaskCreatePinnedToCore(netTask, "net", 12288, nullptr, 1, &netTaskHandle, 0);
     notesWorkerBegin();
+    tsBegin();  // tailscale.cpp: joins the tailnet once WiFi is up, if tailscale.enabled
   }
   render(!bootShown);  // on screen at once; the network fills things in as it answers
   lastActivity = millis();
