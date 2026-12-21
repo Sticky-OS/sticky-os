@@ -1115,6 +1115,7 @@
 {S_QR_SETUP, "Mostra un codice QR per il WiFi ospiti o fino a sei schede con siti, link o testo da scansionare."},
 {S_QR_GUEST_WIFI, "WiFi ospiti"},
 {S_QR_CARD_DEFAULT, "Codice QR"},
+{S_QR_TAILSCALE, "Scansiona per aggiungere questa scheda a Tailscale"},
 {S_QR_OPEN, "Rete aperta"},
 {S_QR_SCAN_WIFI, "Scansiona per unirti"},
 {S_QR_PREV, "Prec."},

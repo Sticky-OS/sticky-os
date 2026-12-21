@@ -1150,6 +1150,7 @@
 {S_QR_SETUP, "Afișați un cod QR pentru WiFi de oaspeți sau până la șase carduri cu site-uri, linkuri sau text."},
 {S_QR_GUEST_WIFI, "WiFi oaspeți"},
 {S_QR_CARD_DEFAULT, "Cod QR"},
+{S_QR_TAILSCALE, "Scanează ca să adaugi placa în Tailscale"},
 {S_QR_OPEN, "Rețea deschisă"},
 {S_QR_SCAN_WIFI, "Scanați pentru conectare"},
 {S_QR_PREV, "Înapoi"},

@@ -1115,6 +1115,7 @@
 {S_QR_SETUP, "Pokaż kod QR WiFi dla gości lub do sześciu kart ze stroną, linkiem lub tekstem do zeskanowania."},
 {S_QR_GUEST_WIFI, "WiFi dla gości"},
 {S_QR_CARD_DEFAULT, "Kod QR"},
+{S_QR_TAILSCALE, "Zeskanuj, aby dodać tę płytkę do Tailscale"},
 {S_QR_OPEN, "Sieć otwarta"},
 {S_QR_SCAN_WIFI, "Zeskanuj, by połączyć"},
 {S_QR_PREV, "Poprz."},

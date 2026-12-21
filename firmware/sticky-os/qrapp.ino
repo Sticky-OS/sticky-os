@@ -19,7 +19,7 @@ struct QrEntry {
   char payload[QR_WIFI_PAYLOAD_MAX + 1];
 };
 
-static const int QR_MAX_ENTRIES = QR_MAX_CARDS + 1;  // Guest WiFi + up to 6 cards
+static const int QR_MAX_ENTRIES = QR_MAX_CARDS + 2;  // Tailscale login + Guest WiFi + up to 6 cards
 RTC_DATA_ATTR static int qrShown;                    // which card is on screen, kept across deep sleep
 static QrEntry *qrEntries;                           // PSRAM (~3.8 KB): built on draw
 static QrCard *qrCardScratch;                        // PSRAM (~1.4 KB): card parse scratch
@@ -53,6 +53,8 @@ static void qrUrlHost(const char *url, char *out, size_t outCap) {
 
 // True when Guest WiFi or at least one custom QR card is configured.
 static bool qrConfigured() {
+  char ts[QR_CARD_PAYLOAD_MAX + 1];
+  if (tsLoginUrl(ts, sizeof ts)) return true;  // Tailscale waits for a login (tailscale.h)
   if (cfg::str("qr.wifi_ssid").length() > 0) return true;
   QrCard one;
   return qrParseCards(cfg::str("qr.cards").c_str(), &one, 1) > 0;
@@ -83,6 +85,17 @@ static int qrBuildEntries() {
     strlcpy(t.sub, "Coffee beans are in the top cupboard.", sizeof t.sub);
     strlcpy(t.payload, "Coffee beans are in the top cupboard.", sizeof t.payload);
     return n;
+  }
+
+  // Tailscale waiting for a login (tailscale.enabled, no auth key): its link first.
+  {
+    QrEntry &t = qrEntries[n];
+    memset(&t, 0, sizeof t);
+    if (tsLoginUrl(t.payload, QR_CARD_PAYLOAD_MAX + 1)) {
+      strlcpy(t.title, T(S_QR_TAILSCALE), sizeof t.title);
+      strlcpy(t.sub, t.payload, sizeof t.sub);
+      n++;
+    }
   }
 
   String ssid = cfg::str("qr.wifi_ssid");
@@ -122,6 +135,7 @@ static int qrBuildEntries() {
 }
 
 static int qrCardCount() { return qrBuildEntries(); }
+static void qrShowFirst() { qrShown = 0; }  // the first card: the Tailscale login when there is one
 
 // Draws a QrCode sharply into the white square (x, y, side, side) using exact
 // integer module scaling and at least 4 modules of white quiet zone per side.

@@ -1112,6 +1112,7 @@
 {S_QR_SETUP, "Zeige einen Gäste-WiFi-QR-Code oder bis zu sechs Website-, Link- oder Textkarten zum Scannen."},
 {S_QR_GUEST_WIFI, "Gäste-WiFi"},
 {S_QR_CARD_DEFAULT, "QR-Code"},
+{S_QR_TAILSCALE, "Scannen, um dieses Board zu Tailscale hinzuzufügen"},
 {S_QR_OPEN, "Offenes Netz"},
 {S_QR_SCAN_WIFI, "Zum Verbinden scannen"},
 {S_QR_PREV, "Zurück"},

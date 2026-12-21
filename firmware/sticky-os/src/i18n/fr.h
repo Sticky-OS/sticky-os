@@ -1115,6 +1115,7 @@
 {S_QR_SETUP, "Affichez un code QR WiFi invité ou jusqu'à six cartes de site web, lien ou texte à scanner."},
 {S_QR_GUEST_WIFI, "WiFi invité"},
 {S_QR_CARD_DEFAULT, "Code QR"},
+{S_QR_TAILSCALE, "Scannez pour ajouter cette carte à Tailscale"},
 {S_QR_OPEN, "Réseau ouvert"},
 {S_QR_SCAN_WIFI, "Scannez pour rejoindre"},
 {S_QR_PREV, "Préc."},
