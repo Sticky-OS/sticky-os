@@ -12,6 +12,8 @@
 #include <string.h>
 #include <stdbool.h>
 #include "freertos/FreeRTOS.h"
+#include "esp_heap_caps.h"
+#include <stdlib.h>
 
 /* ============================================================================
  * Salsa20 Core (different quarter round than ChaCha20)
@@ -459,11 +461,27 @@ int nacl_box_beforenm(uint8_t *shared_key,
 
 #define NACL_SHARED_CACHE_SLOTS 24
 
-static struct {
+typedef struct {
     uint8_t peer_pk[32];
     uint8_t shared_key[32];
     bool    valid;
-} s_shared_cache[NACL_SHARED_CACHE_SLOTS];
+} nacl_shared_slot_t;
+/* Sticky OS: in PSRAM, allocated on first use (patch 02); the macro keeps
+ * indexing and sizeof() as for the array. */
+static nacl_shared_slot_t (*s_shared_cache_p)[NACL_SHARED_CACHE_SLOTS];
+#define s_shared_cache (*s_shared_cache_p)
+
+/* Allocate once, outside any critical section; a lost race frees its copy. */
+static bool shared_cache_ready(void) {
+    if (__atomic_load_n(&s_shared_cache_p, __ATOMIC_ACQUIRE)) return true;
+    void *p = heap_caps_calloc(1, sizeof(*s_shared_cache_p), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!p) p = calloc(1, sizeof(*s_shared_cache_p));
+    if (!p) return false;
+    void *expected = NULL;
+    if (!__atomic_compare_exchange_n(&s_shared_cache_p, &expected, p, false,
+                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) free(p);
+    return true;
+}
 
 static int s_shared_cache_next;
 
@@ -483,6 +501,7 @@ int nacl_box_shared_get(uint8_t *shared_key,
      * a shared secret derived from the OLD key and DISCO would silently stop
      * working. Flush when the owning secret key changes. */
     bool hit = false;
+    if (!shared_cache_ready()) return nacl_box_beforenm(shared_key, peer_pk, our_sk);
     taskENTER_CRITICAL(&s_shared_cache_lock);
     if (memcmp(s_shared_cache_owner_sk, our_sk, 32) != 0) {
         memset(s_shared_cache, 0, sizeof(s_shared_cache));
@@ -517,7 +536,7 @@ int nacl_box_shared_get(uint8_t *shared_key,
 
 void nacl_box_shared_cache_wipe(void) {
     taskENTER_CRITICAL(&s_shared_cache_lock);
-    memset(s_shared_cache, 0, sizeof(s_shared_cache));
+    if (s_shared_cache_p) memset(s_shared_cache, 0, sizeof(s_shared_cache));
     memset(s_shared_cache_owner_sk, 0, sizeof(s_shared_cache_owner_sk));
     s_shared_cache_next = 0;
     taskEXIT_CRITICAL(&s_shared_cache_lock);

@@ -16,6 +16,9 @@ static volatile microlink_state_t tsState = ML_STATE_IDLE;
 static bool tsOn = false;
 static String tsKey, tsName;  // copied in tsBegin(): cfg is read on the main task only
 static volatile bool tsScreenChange = false;
+// "ts log on" survives a restart (not a power cut), to see MicroLink from its start.
+RTC_NOINIT_ATTR static uint32_t tsLogMagic;
+static const uint32_t TS_LOG_ON = 0x75106a11;
 
 // ---- memory accounting (ts mem)
 // Every mbedTLS allocation in the firmware goes through these: live and peak
@@ -99,7 +102,16 @@ static void tsTask(void *) {
   vTaskDelete(nullptr);
 }
 
+static const char *const TS_LOG_TAGS[] = {"microlink", "ml_at_sock", "ml_cell", "ml_config", "ml_coord", "ml_coord_tls", "ml_derp", "ml_filter", "ml_h2", "ml_net_io", "ml_net_sw", "ml_noise", "ml_ota", "ml_peer_nvs", "ml_stun", "ml_tcp", "ml_udp", "ml_wg_mgr", "ml_zc", "wg"};
+static void tsLogLevel(bool info) {
+  for (const char *t : TS_LOG_TAGS) esp_log_level_set(t, info ? ESP_LOG_INFO : ESP_LOG_WARN);
+}
+
 void tsBegin() {
+  if (tsLogMagic == TS_LOG_ON) {
+    tsLogLevel(true);
+    Serial.println("tailscale: MicroLink log on (ts log off to stop)");
+  }
   tsKey = cfg::str("tailscale.auth_key");
   tsName = cfg::str("tailscale.name");
   tsOn = cfg::flag("tailscale.enabled");
@@ -264,9 +276,9 @@ void tsDevCommand(const String &args) {
     ESP.restart();
   } else if (args == "log on" || args == "log off") {
     // MicroLink's own messages (warnings and up; "on": info too), until a restart.
-    static const char *const tags[] = {"microlink", "ml_at_sock", "ml_cell", "ml_config", "ml_coord", "ml_coord_tls", "ml_derp", "ml_filter", "ml_h2", "ml_net_io", "ml_net_sw", "ml_noise", "ml_ota", "ml_peer_nvs", "ml_stun", "ml_tcp", "ml_udp", "ml_wg_mgr", "ml_zc", "wg"};
-    for (const char *t : tags) esp_log_level_set(t, args == "log on" ? ESP_LOG_INFO : ESP_LOG_WARN);
-    Serial.printf("ts: MicroLink log %s\n", args == "log on" ? "on (info)" : "warnings only");
+    tsLogMagic = args == "log on" ? TS_LOG_ON : 0;
+    tsLogLevel(args == "log on");
+    Serial.printf("ts: MicroLink log %s, also after a restart\n", args == "log on" ? "on (info)" : "warnings only");
   } else if (args.startsWith("get ")) {
     int status;
     String body, err;

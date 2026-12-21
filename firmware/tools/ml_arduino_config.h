@@ -22,7 +22,10 @@
 #define CONFIG_ML_FILTER_MAX_ENTRIES 4096
 #define CONFIG_ML_UDP_RX_TASK_PRIO 7
 #define CONFIG_ML_STOP_TIMEOUT_MS 30000
-/* The core is built with errors-only logging; keep MicroLink's state lines. */
+/* The core is built with errors-only logging; keep MicroLink's state lines.
+ * ESP-IDF's CMake would pass LOG_LOCAL_LEVEL for this; here it is defined
+ * before esp_log.h. Compiled in, but shown only after "ts log on". */
+#define LOG_LOCAL_LEVEL 3
 #define CONFIG_ML_LOG_LEVEL_INFO 1
 #define CONFIG_ML_LOG_LEVEL 3
 #define CONFIG_ML_WIFI_SSID ""

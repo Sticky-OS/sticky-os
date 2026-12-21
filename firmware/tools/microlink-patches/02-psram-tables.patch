@@ -1,0 +1,132 @@
+--- ml_filter.c	2026-12-21 12:57:51
++++ ml_filter.c	2026-12-21 12:57:51
+@@ -6,6 +6,9 @@
+ #include "ml_filter.h"
+ #include "cJSON.h"
+ #include <stdlib.h>
++#ifdef ESP_PLATFORM
++#include "esp_heap_caps.h"
++#endif
+ #include <string.h>
+ 
+ #ifdef ESP_PLATFORM
+@@ -73,9 +76,13 @@
+ } flow_t;
+ 
+ static ml_filter_mode_t s_mode = ML_FILTER_MODE_OFF;
+-static set_t   s_sets[MAX_SETS];
++/* Sticky OS: s_sets and s_flows in PSRAM, allocated by ml_filter_init()
++ * (patch 02); the macros keep indexing and sizeof() as for the arrays. */
++static set_t   (*s_sets_p)[MAX_SETS];
++#define s_sets (*s_sets_p)
+ static bool    s_configured;
+-static flow_t  s_flows[FLOW_SLOTS];
++static flow_t  (*s_flows_p)[FLOW_SLOTS];
++#define s_flows (*s_flows_p)
+ static ml_filter_stats_t s_stats;
+ static uint32_t   s_self_ip;                    /* 0 = not known yet */
+ static ml_route_t s_local_routes[ML_MAX_ROUTES];
+@@ -352,10 +359,21 @@
+ 
+ /* ------------------------------------------------------------------------ */
+ 
++static void *flt_calloc(size_t size) {
++#ifdef ESP_PLATFORM
++    void *p = heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++    return p ? p : calloc(1, size);
++#else
++    return calloc(1, size);
++#endif
++}
++
+ void ml_filter_init(ml_filter_mode_t mode) {
+ #ifdef ESP_PLATFORM
+     if (!s_lock) s_lock = xSemaphoreCreateMutex();
+ #endif
++    if (!s_sets_p) s_sets_p = flt_calloc(sizeof(*s_sets_p));
++    if (!s_flows_p) s_flows_p = flt_calloc(sizeof(*s_flows_p));
+     s_mode = mode;
+ }
+ 
+--- ml_wg_mgr.c	2026-12-21 12:57:51
++++ ml_wg_mgr.c	2026-12-21 12:57:51
+@@ -92,7 +92,10 @@
+  * ML_DISCO_PING_TIMEOUT_MS. When the table is full the oldest probe is
+  * evicted (see disco_build_ping). */
+ #define MAX_PENDING_PROBES ((ML_MAX_PEERS * 4) > 64 ? (ML_MAX_PEERS * 4) : 64)
+-static disco_probe_t pending_probes[MAX_PENDING_PROBES];
++/* Sticky OS: in PSRAM, allocated when the task starts (patch 02). The macro
++ * keeps indexing and sizeof() as for the array. */
++static disco_probe_t (*pending_probes_p)[MAX_PENDING_PROBES];
++#define pending_probes (*pending_probes_p)
+ static uint32_t s_disco_round;
+ 
+ static uint32_t disco_new_round(void) {
+@@ -2479,6 +2482,8 @@
+     ESP_LOGI(TAG, "WG Manager task started (Core %d)", xPortGetCoreID());
+ 
+     /* Initialize probe tracking (module statics survive a stop/start) */
++    if (!pending_probes_p) pending_probes_p = ml_psram_calloc(1, sizeof(*pending_probes_p));
++    configASSERT(pending_probes_p);
+     memset(pending_probes, 0, sizeof(pending_probes));
+     s_disco_round = 0;
+     disco_probe_start_idx = 0;
+--- nacl_box.c	2026-12-21 12:57:51
++++ nacl_box.c	2026-12-21 12:57:51
+@@ -12,6 +12,8 @@
+ #include <string.h>
+ #include <stdbool.h>
+ #include "freertos/FreeRTOS.h"
++#include "esp_heap_caps.h"
++#include <stdlib.h>
+ 
+ /* ============================================================================
+  * Salsa20 Core (different quarter round than ChaCha20)
+@@ -459,12 +461,28 @@
+ 
+ #define NACL_SHARED_CACHE_SLOTS 24
+ 
+-static struct {
++typedef struct {
+     uint8_t peer_pk[32];
+     uint8_t shared_key[32];
+     bool    valid;
+-} s_shared_cache[NACL_SHARED_CACHE_SLOTS];
++} nacl_shared_slot_t;
++/* Sticky OS: in PSRAM, allocated on first use (patch 02); the macro keeps
++ * indexing and sizeof() as for the array. */
++static nacl_shared_slot_t (*s_shared_cache_p)[NACL_SHARED_CACHE_SLOTS];
++#define s_shared_cache (*s_shared_cache_p)
+ 
++/* Allocate once, outside any critical section; a lost race frees its copy. */
++static bool shared_cache_ready(void) {
++    if (__atomic_load_n(&s_shared_cache_p, __ATOMIC_ACQUIRE)) return true;
++    void *p = heap_caps_calloc(1, sizeof(*s_shared_cache_p), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++    if (!p) p = calloc(1, sizeof(*s_shared_cache_p));
++    if (!p) return false;
++    void *expected = NULL;
++    if (!__atomic_compare_exchange_n(&s_shared_cache_p, &expected, p, false,
++                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) free(p);
++    return true;
++}
++
+ static int s_shared_cache_next;
+ 
+ static uint8_t s_shared_cache_owner_sk[32];
+@@ -483,6 +501,7 @@
+      * a shared secret derived from the OLD key and DISCO would silently stop
+      * working. Flush when the owning secret key changes. */
+     bool hit = false;
++    if (!shared_cache_ready()) return nacl_box_beforenm(shared_key, peer_pk, our_sk);
+     taskENTER_CRITICAL(&s_shared_cache_lock);
+     if (memcmp(s_shared_cache_owner_sk, our_sk, 32) != 0) {
+         memset(s_shared_cache, 0, sizeof(s_shared_cache));
+@@ -517,7 +536,7 @@
+ 
+ void nacl_box_shared_cache_wipe(void) {
+     taskENTER_CRITICAL(&s_shared_cache_lock);
+-    memset(s_shared_cache, 0, sizeof(s_shared_cache));
++    if (s_shared_cache_p) memset(s_shared_cache, 0, sizeof(s_shared_cache));
+     memset(s_shared_cache_owner_sk, 0, sizeof(s_shared_cache_owner_sk));
+     s_shared_cache_next = 0;
+     taskEXIT_CRITICAL(&s_shared_cache_lock);

@@ -6,6 +6,9 @@
 #include "ml_filter.h"
 #include "cJSON.h"
 #include <stdlib.h>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 #include <string.h>
 
 #ifdef ESP_PLATFORM
@@ -73,9 +76,13 @@ typedef struct {
 } flow_t;
 
 static ml_filter_mode_t s_mode = ML_FILTER_MODE_OFF;
-static set_t   s_sets[MAX_SETS];
+/* Sticky OS: s_sets and s_flows in PSRAM, allocated by ml_filter_init()
+ * (patch 02); the macros keep indexing and sizeof() as for the arrays. */
+static set_t   (*s_sets_p)[MAX_SETS];
+#define s_sets (*s_sets_p)
 static bool    s_configured;
-static flow_t  s_flows[FLOW_SLOTS];
+static flow_t  (*s_flows_p)[FLOW_SLOTS];
+#define s_flows (*s_flows_p)
 static ml_filter_stats_t s_stats;
 static uint32_t   s_self_ip;                    /* 0 = not known yet */
 static ml_route_t s_local_routes[ML_MAX_ROUTES];
@@ -352,10 +359,21 @@ static uint32_t count_rules_locked(void) {
 
 /* ------------------------------------------------------------------------ */
 
+static void *flt_calloc(size_t size) {
+#ifdef ESP_PLATFORM
+    void *p = heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : calloc(1, size);
+#else
+    return calloc(1, size);
+#endif
+}
+
 void ml_filter_init(ml_filter_mode_t mode) {
 #ifdef ESP_PLATFORM
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
 #endif
+    if (!s_sets_p) s_sets_p = flt_calloc(sizeof(*s_sets_p));
+    if (!s_flows_p) s_flows_p = flt_calloc(sizeof(*s_flows_p));
     s_mode = mode;
 }
 

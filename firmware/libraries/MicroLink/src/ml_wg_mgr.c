@@ -92,7 +92,10 @@ typedef struct {
  * ML_DISCO_PING_TIMEOUT_MS. When the table is full the oldest probe is
  * evicted (see disco_build_ping). */
 #define MAX_PENDING_PROBES ((ML_MAX_PEERS * 4) > 64 ? (ML_MAX_PEERS * 4) : 64)
-static disco_probe_t pending_probes[MAX_PENDING_PROBES];
+/* Sticky OS: in PSRAM, allocated when the task starts (patch 02). The macro
+ * keeps indexing and sizeof() as for the array. */
+static disco_probe_t (*pending_probes_p)[MAX_PENDING_PROBES];
+#define pending_probes (*pending_probes_p)
 static uint32_t s_disco_round;
 
 static uint32_t disco_new_round(void) {
@@ -2479,6 +2482,8 @@ void ml_wg_mgr_task(void *arg) {
     ESP_LOGI(TAG, "WG Manager task started (Core %d)", xPortGetCoreID());
 
     /* Initialize probe tracking (module statics survive a stop/start) */
+    if (!pending_probes_p) pending_probes_p = ml_psram_calloc(1, sizeof(*pending_probes_p));
+    configASSERT(pending_probes_p);
     memset(pending_probes, 0, sizeof(pending_probes));
     s_disco_round = 0;
     disco_probe_start_idx = 0;
