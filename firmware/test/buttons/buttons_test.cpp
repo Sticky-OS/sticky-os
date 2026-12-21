@@ -121,8 +121,9 @@ static void testValidate() {
   CHECK(btnValidMenu("off, app:calc , quick", err, sizeof err));
   CHECK(btnValidMenu("lock,refresh,clean,app:weather", err, sizeof err));
   CHECK(!btnValidMenu("", err, sizeof err));
-  CHECK(!btnValidMenu("off,sleep,voice,home,quick", err, sizeof err));
-  CHECK(strstr(err, "at most 4"));
+  CHECK(btnValidMenu("off,sleep,voice,home,shot,quick", err, sizeof err));
+  CHECK(!btnValidMenu("off,sleep,voice,home,shot,quick,lock", err, sizeof err));
+  CHECK(strstr(err, "at most 6"));
   CHECK(!btnValidMenu("off,menu", err, sizeof err));
   CHECK(strstr(err, "menu can't"));
   CHECK(!btnValidMenu("off,sleep,off", err, sizeof err));
@@ -143,12 +144,12 @@ static void testValidate() {
 
 static void testMenu() {
   Board all;
-  CHECK_STR(menu(BTN_DEF_MENU, all), "off,sleep,voice,home");
+  CHECK_STR(menu(BTN_DEF_MENU, all), "off,sleep,voice,home,shot");  // Screenshot is there without choosing it
   int dropped = -1;
   CHECK_STR(menu("off,sleep,voice,home", all, &dropped), "off,sleep,voice,home");
   CHECK(dropped == 0);
   // Turn off goes first when it's missing; the last one then doesn't fit.
-  CHECK_STR(menu("sleep,voice,home,quick", all, &dropped), "off,sleep,voice,home");
+  CHECK_STR(menu("sleep,voice,home,shot,quick,lock", all, &dropped), "off,sleep,voice,home,shot,quick");
   CHECK(dropped == 2);
   CHECK_STR(menu("home", all), "off,home");
   // Where it is, it stays.
@@ -161,13 +162,13 @@ static void testMenu() {
   CHECK_STR(menu("", all), "off");
   CHECK_STR(menu(nullptr, all), "off");
   CHECK_STR(menu(" off , app:calc ", all), "off,app:calc");
-  // Too many (only from an old or hand-made value): the first four.
-  CHECK_STR(menu("off,sleep,voice,home,quick,lock", all), "off,sleep,voice,home");
+  // Too many (only from an old or hand-made value): the first six.
+  CHECK_STR(menu("off,sleep,voice,home,quick,lock,shot,clean", all), "off,sleep,voice,home,quick,lock");
 
   // No voice note here (no AI key, or Notes hidden): Clean screen, as the menu did before.
   Board noAi;
   noAi.kinds &= ~(1u << BTN_VOICE);
-  CHECK_STR(menu(BTN_DEF_MENU, noAi, &dropped), "off,sleep,clean,home");
+  CHECK_STR(menu(BTN_DEF_MENU, noAi, &dropped), "off,sleep,clean,home,shot");
   CHECK(dropped == 1);
   CHECK_STR(menu("off,voice,clean,home", noAi), "off,clean,home");  // not twice
   // No lock set: lock is left out. An app not on Home: left out.
@@ -224,7 +225,7 @@ static std::string menuSet(const char *from, int slot, const char *to, bool *ok 
 }
 
 static void testMenuSet() {
-  const char *def = BTN_DEF_MENU;  // off,sleep,voice,home
+  const char *def = "off,sleep,voice,home";
   bool ok = false;
   // Not in the menu: it takes the tile.
   CHECK_STR(menuSet(def, 2, "quick", &ok), "off,sleep,quick,home");
@@ -252,8 +253,10 @@ static void testMenuSet() {
   CHECK_STR(menuSet("off,sleep,home", 3, "sleep"), "off,home,sleep");
   CHECK_STR(menuSet("off,sleep", 2, nullptr, &ok), "off,sleep");
   CHECK(ok);
-  // No room past four; no tile far past the end; the menu isn't a tile.
-  CHECK_STR(menuSet(def, 4, "quick", &ok), "off,sleep,voice,home");
+  CHECK_STR(menuSet(BTN_DEF_MENU, 5, "quick", &ok), "off,sleep,voice,home,shot,quick");
+  CHECK(ok);
+  // No room past six; no tile far past the end; the menu isn't a tile.
+  CHECK_STR(menuSet("off,sleep,voice,home,shot,quick", 6, "lock", &ok), "off,sleep,voice,home,shot,quick");
   CHECK(!ok);
   CHECK_STR(menuSet("off,sleep", 3, "quick", &ok), "off,sleep");
   CHECK(!ok);

@@ -24,7 +24,7 @@ enum BtnKind : uint8_t {
 static const char *const BTN_IDS[BTN_KIND_COUNT] = {"menu", "off", "sleep", "voice", "refresh", "clean", "home", "quick", "lock", "shot", "app:"};
 
 static const int BTN_APP_ID_MAX = 31;  // an app id's length, at most (package ids are shorter)
-static const int BTN_MENU_MAX = 4;     // the OK menu's tiles
+static const int BTN_MENU_MAX = 6;     // the OK menu's tiles
 
 // Where an action was asked from: a voice note records while OK is held, or until a press.
 enum BtnFrom : uint8_t { BTN_FROM_HOLD_OK, BTN_FROM_UPDOWN, BTN_FROM_MENU };
@@ -44,7 +44,7 @@ struct PickItem {
 
 // The defaults (config.cpp's table has the same text).
 static const char *const BTN_DEF_HOLD_OK = "menu";
-static const char *const BTN_DEF_MENU = "off,sleep,voice,home";
+static const char *const BTN_DEF_MENU = "off,sleep,voice,home,shot";
 static const char *const BTN_DEF_HOLD_UPDOWN = "sleep";
 static const char *const BTN_DEF_OFF_SCREEN = "logo";
 static const char *const BTN_OFF_SCREENS[] = {"logo", "screen"};
@@ -58,7 +58,7 @@ const char *btnId(const BtnRef &r, char *buf, size_t size);
 // The values the four keys take, checked for their form only: whether an app is
 // on the board, or a voice note can be made, is the sketch's at run time.
 bool btnValidAction(const char *v);                         // buttons.hold_ok, buttons.hold_updown
-bool btnValidMenu(const char *v, char *err, size_t errSize);  // buttons.menu: ids, commas, at most 4, none twice, no "menu"
+bool btnValidMenu(const char *v, char *err, size_t errSize);  // buttons.menu: ids, commas, at most 6, none twice, no "menu"
 bool btnValidOffScreen(const char *v);                      // buttons.off_screen
 
 // An action key's value as the board takes it: an id that doesn't parse, or one

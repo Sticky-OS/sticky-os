@@ -417,7 +417,7 @@ S(S_BTN_WHY_LOCK, "Turn on the screen lock first")  // why an action can't be ch
 S(S_BTN_WHY_VOICE, "Needs an OpenAI key and Notes on Home")
 S(S_BTN_WHY_HIDDEN, "Not on the home screen")
 S(S_BTN_MENU_FIXED, "Always in the menu")  // Turn off, in the OK menu picker
-S(S_BTN_MENU_NOTE, "Up to 4 tiles. Turn off is always one of them.")
+S(S_BTN_MENU_NOTE, "Up to 6 tiles. Turn off is always one of them.")
 S(S_OKM_TITLE, "OK menu")  // the card that holding OK opens, bold 12pt
 S(S_OKM_OFF, "Turn off")  // menu tile, bold 12pt, about 150 px
 S(S_OKM_OFF_HINT, "Hold OK to turn on")  // under it, 9pt, about 150 px

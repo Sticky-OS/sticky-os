@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Necesită o cheie OpenAI și Notițe pe ecranul principal"},
 {S_BTN_WHY_HIDDEN, "Nu e pe ecranul principal"},
 {S_BTN_MENU_FIXED, "Mereu în meniu"},
-{S_BTN_MENU_NOTE, "Până la 4 plăci. Oprire e mereu una dintre ele."},
+{S_BTN_MENU_NOTE, "Până la 6 plăci. Oprire e mereu una dintre ele."},
 {S_OKM_TITLE, "Meniul OK"},
 {S_OKM_OFF, "Oprire"},
 {S_OKM_OFF_HINT, "Țineți OK ca să porniți"},

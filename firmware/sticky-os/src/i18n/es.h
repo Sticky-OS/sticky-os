@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Necesita una clave de OpenAI y Notas en el inicio"},
 {S_BTN_WHY_HIDDEN, "No está en la pantalla de inicio"},
 {S_BTN_MENU_FIXED, "Siempre en el menú"},
-{S_BTN_MENU_NOTE, "Hasta 4 botones. Apagar siempre es uno de ellos."},
+{S_BTN_MENU_NOTE, "Hasta 6 botones. Apagar siempre es uno de ellos."},
 {S_OKM_TITLE, "Menú OK"},
 {S_OKM_OFF, "Apagar"},
 {S_OKM_OFF_HINT, "Mantén OK para encender"},
