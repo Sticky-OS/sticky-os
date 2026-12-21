@@ -249,6 +249,12 @@ static const seeed_epaper_area_t FULL = {0, 0, NW, NH};
 static i2c_master_bus_handle_t sensorBus, touchBus;
 static i2c_master_dev_handle_t sht40, gauge, motion;
 static GT911 touch;
+// What the touch sampler saw (see touchSamplerTask()): defined here, before the generated prototypes use it.
+struct TouchSample {
+  int8_t count;  // > 0: down (p), 0: lifted
+  GTPoint p;
+  uint32_t at;   // millis()
+};
 static bool touchOk;
 
 struct Readings {
@@ -940,6 +946,61 @@ static bool touchBegin() {
 
 // The sensor's axes are the portrait ones. This is the conversion Seeed's
 // example uses for the landscape picture this sketch draws.
+// ---------------------------------------------------------------- touch sampler
+//
+// A task reads the GT911 every 10 ms and queues what it saw (finger down at
+// x, y, or lifted), so a tap made while loop() waits for the panel (0.5 to
+// 1.9 s) is not lost. loop() then runs the same tap and swipe rules on the
+// queued samples as it did on its own reads. Moves are folded: only where a
+// finger went down and where it was last matter to those rules.
+static const int TOUCH_Q = 64;
+static TouchSample touchQ[TOUCH_Q];
+static int touchQHead, touchQLen;
+static portMUX_TYPE touchQLock = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t touchQDropped;
+
+static void touchQPush(const TouchSample &t) {
+  portENTER_CRITICAL(&touchQLock);
+  int last = (touchQHead + touchQLen - 1) % TOUCH_Q, prev = (touchQHead + touchQLen - 2 + TOUCH_Q) % TOUCH_Q;
+  if (t.count > 0 && touchQLen >= 2 && touchQ[last].count > 0 && touchQ[prev].count > 0) {
+    touchQ[last] = t;  // a move after a move: keep the newest (the down before them stays)
+  } else if (touchQLen < TOUCH_Q) {
+    touchQ[(touchQHead + touchQLen++) % TOUCH_Q] = t;
+  } else {
+    touchQDropped++;
+  }
+  portEXIT_CRITICAL(&touchQLock);
+}
+
+static bool touchQPop(TouchSample &t) {
+  portENTER_CRITICAL(&touchQLock);
+  bool got = touchQLen > 0;
+  if (got) {
+    t = touchQ[touchQHead];
+    touchQHead = (touchQHead + 1) % TOUCH_Q;
+    touchQLen--;
+  }
+  portEXIT_CRITICAL(&touchQLock);
+  return got;
+}
+
+static void touchSamplerTask(void *) {
+  GTPoint points[GT911::kMaxTouchPoints];
+  int8_t was = 0;
+  for (;;) {
+    int8_t count = touch.read_points(points);
+    touchReads++;
+    if (count < 0 && count != GT911::kNoUpdate) touchFails++;
+    if (count > 0 || (count == 0 && was != 0)) touchQPush({count, points[0], millis()});
+    if (count >= 0) was = count;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+static bool touchSamplerBegin() {
+  return xTaskCreatePinnedToCore(touchSamplerTask, "touch", 3072, nullptr, 3, nullptr, 0) == pdPASS;
+}
+
 static void touchToScreen(const GTPoint &p, int &x, int &y) {
   int cx = min<int>(p.x, NW), cy = min<int>(p.y, NH);
   int nx = (NH - cy) * (NW - 1) / NH, ny = (NH - 1) - cx * (NH - 1) / NW;
@@ -1746,17 +1807,21 @@ static void redrawSoon() {
 static int micTapPhase;  // 0: the starting finger is still down, 1: lifted, so the next touch stops it
 static bool keepListeningTouch() {
   if (digitalRead(PIN_BTN_OK) == LOW) return false;
-  GTPoint points[GT911::kMaxTouchPoints];
-  int8_t count = touch.read_points(points);
-  if (count == 0) micTapPhase = 1;
-  else if (count > 0 && micTapPhase == 1) return false;
+  TouchSample t;
+  while (touchQPop(t)) {  // the sampler's queue (the only reader of the chip)
+    if (t.count == 0) micTapPhase = 1;
+    else if (micTapPhase == 1) return false;
+  }
   return true;
 }
 
 // The finger that stopped a recording is still down: let it lift, so it isn't also taken as a tap.
 static void waitForLift() {
-  GTPoint points[GT911::kMaxTouchPoints];
-  for (uint32_t t = millis(); millis() - t < 1500 && touch.read_points(points) != 0;) delay(20);
+  TouchSample t;
+  bool lifted = false;
+  for (uint32_t at = millis(); millis() - at < 1500 && !lifted; delay(20))
+    while (touchQPop(t)) lifted = t.count == 0;
+  while (touchQPop(t)) {}  // nothing from this finger is a tap
   okPresses = 0;
 }
 
@@ -7518,6 +7583,25 @@ static void devCommands() {
       settingsSave();
       setRotation(wantedRotation());
       render(true);
+    } else if (line.startsWith("tapin ")) {  // tapin <ms> <x> <y>: a tap queued as the sampler would, <ms> from now (sensor x, y; "touch: tap" logs the screen point)
+      static int tapX, tapY;
+      static esp_timer_handle_t tapTimer;
+      int ms = 0;
+      if (sscanf(line.c_str() + 6, "%d %d %d", &ms, &tapX, &tapY) == 3) {
+        if (!tapTimer) {
+          esp_timer_create_args_t a = {};
+          a.callback = [](void *) {
+            GTPoint p = {};
+            p.x = (uint16_t)tapX, p.y = (uint16_t)tapY;  // sensor coordinates, as the chip reports them
+            touchQPush({1, p, millis()});
+            touchQPush({0, p, millis() + 40});
+          };
+          a.name = "tapin";
+          esp_timer_create(&a, &tapTimer);
+        }
+        esp_timer_start_once(tapTimer, (uint64_t)ms * 1000);
+        Serial.printf("tapin: a tap at %d, %d in %d ms\n", tapX, tapY, ms);
+      }
     } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
       lastActivity = millis();
       Serial.println("poke: input now");
@@ -7833,7 +7917,7 @@ void setup() {
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
     if (screenOk) readSensors();
   }
-  touchOk = touchBegin();
+  touchOk = touchBegin() && touchSamplerBegin();
   Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   setRotation(wantedRotation());
   // The boot screen, the right way up, after a start from off or a restart:
@@ -7959,10 +8043,12 @@ void loop() {
     // A touch acts when the finger lifts: little movement is a tap, more is a swipe.
     static int downX, downY, lastX, lastY;
     static uint32_t lastSeen;
-    GTPoint points[GT911::kMaxTouchPoints];
-    int8_t count = touch.read_points(points);
-    touchReads++;
-    if (count < 0 && count != GT911::kNoUpdate) touchFails++;
+    TouchSample ts = {};
+    bool any = touchQPop(ts);
+    int8_t count = any ? ts.count : GT911::kNoUpdate;  // queue empty: as the chip's "nothing new"
+    GTPoint points[1] = {ts.p};
+    if (any && ts.count > 0 && millis() - ts.at > 100)
+      Serial.printf("touch: queued %lu ms (the loop was busy)\n", (unsigned long)(millis() - ts.at));
     if (count > 0) {
       touchToScreen(points[0], lastX, lastY);
       if (!wasTouching) {
@@ -7972,7 +8058,8 @@ void loop() {
         Serial.printf("touch: down at %d, %d (sensor %u, %u)\n", lastX, lastY, points[0].x, points[0].y);
       }
       wasTouching = true;
-      lastSeen = lastActivity = millis();
+      lastActivity = millis();
+      lastSeen = ts.at;
     } else if (wasTouching && (count == 0 || millis() - lastSeen > 150)) {  // 0: lifted; kNoUpdate: no new report yet
       wasTouching = false;
       int dx = lastX - downX, dy = lastY - downY;
