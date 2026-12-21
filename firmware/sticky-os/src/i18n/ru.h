@@ -1115,6 +1115,7 @@
 {S_QR_SETUP, "Покажите QR-код гостевого WiFi или до шести карточек с сайтами, ссылками или текстом."},
 {S_QR_GUEST_WIFI, "Гостевой WiFi"},
 {S_QR_CARD_DEFAULT, "QR-код"},
+{S_QR_TAILSCALE, "Сканируйте для входа в Tailscale"},
 {S_QR_OPEN, "Открытая сеть"},
 {S_QR_SCAN_WIFI, "Сканируйте для входа"},
 {S_QR_PREV, "Назад"},

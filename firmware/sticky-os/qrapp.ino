@@ -92,7 +92,7 @@ static int qrBuildEntries() {
     QrEntry &t = qrEntries[n];
     memset(&t, 0, sizeof t);
     if (tsLoginUrl(t.payload, QR_CARD_PAYLOAD_MAX + 1)) {
-      strlcpy(t.title, "Scan to add this board to Tailscale", sizeof t.title);
+      strlcpy(t.title, T(S_QR_TAILSCALE), sizeof t.title);
       strlcpy(t.sub, t.payload, sizeof t.sub);
       n++;
     }

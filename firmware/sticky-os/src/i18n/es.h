@@ -1115,6 +1115,7 @@
 {S_QR_SETUP, "Muestra un código QR de WiFi para invitados o hasta seis tarjetas con webs, enlaces o texto."},
 {S_QR_GUEST_WIFI, "WiFi invitados"},
 {S_QR_CARD_DEFAULT, "Código QR"},
+{S_QR_TAILSCALE, "Escanea para añadir esta placa a Tailscale"},
 {S_QR_OPEN, "Red abierta"},
 {S_QR_SCAN_WIFI, "Escanea para unirte"},
 {S_QR_PREV, "Ant."},

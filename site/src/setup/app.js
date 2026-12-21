@@ -627,7 +627,7 @@ export const GROUPS = [
   { id: 'claude', title: 'Claude usage', prefixes: ['claude'], area: 'apps', apps: ['claude'],
     blurb: 'The gauge shows numbers you publish to your MQTT broker (Advanced → MQTT broker) as retained messages.' },
   { id: 'tailscale', title: 'Tailscale', prefixes: ['tailscale'], area: 'advanced',
-    blurb: 'Experimental. Puts the board on your Tailscale network (tailnet) while it is awake, so it can reach your own machines by name, such as http://homeserver:3000, from any WiFi. Turn it on and save: the board shows a QR code in its QR codes app. Scan it, log in to Tailscale and press Connect. That is all, once: the board remembers its place on the tailnet. In the Tailscale admin console, turn off key expiry for it, or it has to log in again in about six months. Asleep, the board is off the tailnet.' },
+    blurb: 'Experimental. Puts the board on your Tailscale network (tailnet) while it is awake, from any WiFi: a first step, so that later the board’s apps can reach your own machines by name (such as http://homeserver:3000). Turn it on and save: the board shows a QR code in its QR codes app. Scan it, log in to Tailscale and press Connect. That is all, once: the board remembers its place on the tailnet. In the Tailscale admin console, turn off key expiry for it, or it has to log in again in about six months. Asleep, the board is off the tailnet.' },
   { id: 'mqtt', title: 'MQTT broker', prefixes: ['mqtt'], area: 'advanced',
     blurb: 'A broker you run, for the Claude usage gauge and for telemetry.' },
   { id: 'telemetry', title: 'Telemetry', prefixes: ['telemetry'], area: 'advanced',
