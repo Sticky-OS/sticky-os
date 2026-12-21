@@ -7244,6 +7244,8 @@ static void devCommands() {
                                                       pt[0] | pt[1] << 8, pt[2] | pt[3] << 8, digitalRead(PIN_TOUCH_INT));
         delay(200);
       }
+    } else if (line.startsWith("ts ")) {  // ts status | ts get <http://tailnet-host[:port]/path>: Tailscale (tailscale.h)
+      tsDevCommand(line.substring(3));
     } else if (line.startsWith("voice ")) {  // a voice note of that many seconds, without the button
       static uint32_t until;
       until = millis() + line.substring(6).toInt() * 1000UL;

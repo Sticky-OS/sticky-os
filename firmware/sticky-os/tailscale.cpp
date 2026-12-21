@@ -183,3 +183,32 @@ bool tsHttpGet(const char *url, int &status, String &body, String &error, size_t
   free(buf);
   return true;
 }
+
+void tsDevCommand(const String &args) {
+  if (args == "status") {
+    Serial.printf("ts: %s, %d peers, heap internal %u KB, PSRAM %u KB free\n", tsStatus().c_str(),
+                  tsMl ? microlink_get_peer_count(tsMl) : 0,
+                  (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                  (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    for (int i = 0; tsMl && i < microlink_get_peer_count(tsMl); i++) {
+      microlink_peer_info_t p;
+      if (microlink_get_peer_info(tsMl, i, &p) != ESP_OK) continue;
+      char ip[16];
+      microlink_ip_to_str(p.vpn_ip, ip);
+      Serial.printf("ts:   %-24s %-15s %s%s\n", p.hostname, ip, p.online ? "online" : "offline",
+                    p.direct_path ? ", direct" : "");
+    }
+  } else if (args.startsWith("get ")) {
+    int status;
+    String body, err;
+    uint32_t t0 = millis();
+    if (tsHttpGet(args.substring(4).c_str(), status, body, err)) {
+      Serial.printf("ts: HTTP %d, %u bytes in %lu ms: %.200s\n", status, body.length(),
+                    (unsigned long)(millis() - t0), body.c_str());
+    } else {
+      Serial.printf("ts: failed: %s\n", err.c_str());
+    }
+  } else {
+    Serial.println("ts: status | get <http://host[:port]/path>");
+  }
+}

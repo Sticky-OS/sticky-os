@@ -24,6 +24,9 @@ bool tsLoginUrl(char *out, size_t cap);
 // True once after the login link appeared or went: the loop redraws (loop()).
 bool tsTakeScreenChange();
 
+// Dev command (the serial port): "status", or "get <url>".
+void tsDevCommand(const String &args);
+
 // True if url is http:// and its host is a machine on the tailnet.
 bool tsIsTailnetUrl(const char *url);
 
