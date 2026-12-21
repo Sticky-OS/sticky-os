@@ -595,14 +595,25 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // about once an hour on a board left on USB updating its clock, instead of
 // every 12 minutes.
 static uint32_t renderStartUs;  // perf: when the last render() began (show() logs the draw time)
+// The frame on the panel (as sent: rotated), in PSRAM. show() skips a frame that
+// is the same, and the full refresh owed for ghosting (fullDue) is done from it
+// once nobody is using the board, instead of in the middle of a tap.
+static uint8_t *lastSent;
+static bool lastSentOk;  // lastSent is what the panel shows (false after greys, an error, or before the first)
+static bool fullDue;     // ghosting over budget while in use: a full refresh at the next quiet moment
+static uint32_t sameFrames;  // show() calls that changed nothing on the panel, skipped
+static const uint32_t FULL_WHEN_QUIET_MS = 5000;  // no touch or button this long: quiet
+static const int GHOST_BUDGET = 60, GHOST_CAP = 120;  // a full refresh when idle past the budget; in use only past the cap
 static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's back to sleep (one full refresh)
 static void show(bool full) {
   if (!panel || quietWake) return;
   bool idle = (int32_t)(millis() - lastActivity) > 60000;
-  if (greyShown || partials + (idle ? 1 : 5) > 60) full = true;  // partial refreshes leave ghosts that add up
-  greyShown = false;
-  partials = full ? 0 : partials + (idle ? 1 : 5);
-  (full ? fullRefreshes : partialRefreshes)++;
+  int cost = idle ? 1 : 5;
+  if (greyShown) full = true;
+  else if (!full && partials + cost > GHOST_BUDGET) {  // partial refreshes leave ghosts that add up
+    if (idle || partials + cost > GHOST_CAP) full = true;  // nobody here (or far over): now
+    else fullDue = true;                                    // in use: once it's quiet (showFullWhenQuiet())
+  }
   drawVoiceCard();
   if (okMenuOpen) drawOkMenu();
   if (pickOpen) drawPicker();
@@ -617,6 +628,18 @@ static void show(bool full) {
   renderStartUs = 0;
   rotateCanvas();
   rotUs = micros() - u0;
+  const size_t frameBytes = NW / 8 * NH;
+  if (!full && lastSentOk && !greyShown && memcmp(rotated, lastSent, frameBytes) == 0) {
+    sameFrames++;  // the panel shows this already: no refresh, no ghosting, no wait
+    Serial.printf("screen: same frame, not refreshed (%lu us)\n", (unsigned long)(micros() - u0));
+    renderStartUs = 0;
+    if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);
+    return;
+  }
+  greyShown = false;
+  partials = full ? 0 : partials + cost;
+  if (full) fullDue = false;
+  (full ? fullRefreshes : partialRefreshes)++;
   esp_err_t err;
   if (full) {
     err = seeed_epaper_panel_refresh_area(panel, &FULL, rotated, NW / 8,
@@ -630,12 +653,32 @@ static void show(bool full) {
     if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
   }
   uint32_t totUs = micros() - u0;
+  if (err == ESP_OK) memcpy(lastSent, rotated, frameBytes);
+  lastSentOk = err == ESP_OK;
   Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
                 (unsigned long)(millis() - t), esp_err_to_name(err));
   Serial.printf("perf: screen draw %lu ms, rotate %lu us, send %lu ms, panel %lu ms (%s)\n",
                 (unsigned long)(drawUs / 1000), (unsigned long)rotUs, (unsigned long)(sendUs / 1000),
                 (unsigned long)((totUs - rotUs - sendUs) / 1000), full ? "full: send+panel together" : "partial");
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
+}
+
+// The full refresh show() put off while the board was in use (fullDue): the
+// same picture again, from lastSent, once there's been no touch or button for
+// FULL_WHEN_QUIET_MS. It flashes and clears the ghosts.
+static void showFullWhenQuiet() {
+  if (!fullDue || !panel || quietWake || !lastSentOk) return;
+  if ((int32_t)(millis() - lastActivity) < (int32_t)FULL_WHEN_QUIET_MS) return;
+  fullDue = false;
+  partials = 0;
+  fullRefreshes++;
+  uint32_t t = millis();
+  esp_err_t err = seeed_epaper_panel_refresh_area(panel, &FULL, lastSent, NW / 8,
+                                                  SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
+                                                  SEEED_EPAPER_REFRESH_FULL);
+  lastSentOk = err == ESP_OK;
+  Serial.printf("screen: full refresh (quiet, clearing ghosts) in %lu ms: %s\n",
+                (unsigned long)(millis() - t), esp_err_to_name(err));
 }
 
 // Shows the canvas with `photo` (H - top rows of four-grey pixels) from row
@@ -673,6 +716,7 @@ static void showGrey(const uint8_t *photo, int top) {
   esp_err_t err = seeed_epaper_panel_write_bitmap_gray4(panel, &FULL, greyOut, NW / 4);
   if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_GRAY4);
   greyShown = true;
+  lastSentOk = false;
   greyRefreshes++;
   Serial.printf("screen: four-grey refresh in %lu ms: %s\n", (unsigned long)(millis() - t),
                 esp_err_to_name(err));
@@ -684,7 +728,8 @@ static bool screenBegin() {
   rotated = (uint8_t *)heap_caps_malloc(NW / 8 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   grey = (uint8_t *)heap_caps_malloc(NW / 4 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   greyOut = (uint8_t *)heap_caps_malloc(NW / 4 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!canvas || !canvas->getBuffer() || !rotated || !grey || !greyOut) return false;
+  lastSent = (uint8_t *)heap_caps_malloc(NW / 8 * NH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!canvas || !canvas->getBuffer() || !rotated || !grey || !greyOut || !lastSent) return false;
 
   // The SD card shares the bus: keep it deselected.
   pinMode(PIN_SD_CS, OUTPUT);
@@ -6031,6 +6076,7 @@ static bool sendTelemetry() {
   add("full_refreshes", String(fullRefreshes));
   add("partial_refreshes", String(partialRefreshes));
   add("grey_refreshes", String(greyRefreshes));
+  add("same_frames", String(sameFrames));
   add("voice_notes", String(voiceNotes));
   add("loop_stall_ms", String(loopStallMs));  // the longest the main loop was held up since the last report
   loopStallMs = 0;
@@ -7472,6 +7518,9 @@ static void devCommands() {
       settingsSave();
       setRotation(wantedRotation());
       render(true);
+    } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
+      lastActivity = millis();
+      Serial.println("poke: input now");
     } else if (line == "home") {
       goHome();
     } else if (line == "quick") {
@@ -8074,6 +8123,7 @@ void loop() {
   if (lastPass) loopStallMs = max<uint32_t>(loopStallMs, millis() - lastPass);
   lastPass = millis();
   devCommands();
+  showFullWhenQuiet();
 
   // Turn the picture when the board is turned (twice the same answer, half a second apart).
   static uint32_t turnCheckAt;
