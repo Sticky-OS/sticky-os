@@ -7822,6 +7822,32 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
   return false;
 }
 
+// The boot screen's full refresh (1.8 s, nearly all of it the panel's own
+// waveform) runs on a task of its own, so setup() loads the apps and touch
+// meanwhile. Nothing else draws or touches the panel until bootShowWait().
+static TaskHandle_t bootShowWaiter;
+static volatile bool bootShowDone = true;
+static void bootShowTask(void *) {
+  show(true);
+  bootShowDone = true;
+  xTaskNotifyGive(bootShowWaiter);
+  vTaskDelete(nullptr);
+}
+static void bootShowStart() {
+  bootShowWaiter = xTaskGetCurrentTaskHandle();
+  bootShowDone = false;
+  if (xTaskCreatePinnedToCore(bootShowTask, "bootshow", 6144, nullptr, 2, nullptr, 0) != pdPASS) {
+    show(true);  // no task: as before, here
+    bootShowDone = true;
+  }
+}
+static void bootShowWait() {
+  while (!bootShowDone) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+}
+
+// Startup timeline (perf): "boot: <stage> at <ms since reset>".
+static void bootMark(const char *stage) { Serial.printf("boot: %s at %lu ms\n", stage, (unsigned long)millis()); }
+
 void setup() {
   powerLatch();
   chargerEnable();
@@ -7917,27 +7943,38 @@ void setup() {
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
     if (screenOk) readSensors();
   }
-  touchOk = touchBegin() && touchSamplerBegin();
-  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
+  bootMark("screen and sensors");
   setRotation(wantedRotation());
   // The boot screen, the right way up, after a start from off or a restart:
   // a full refresh, so the screen that follows can be a quick partial one.
+  // It runs on its own task (bootShowStart()): touch and the apps load meanwhile.
   bool bootShown = screenOk && wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (bootShown) {
     drawBoot();
-    show(true);
+    bootShowStart();
   }
+  bootMark("boot screen started");
+  touchOk = touchBegin() && touchSamplerBegin();
+  bootMark("touch");
+  Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   if (!notesInited) notesBegin();  // mounts LittleFS
+  bootMark("notes");
   recipesBegin();
+  bootMark("recipes");
   gamesBegin();
   chessRoomBegin(deviceId());
   gamesUiBegin();
+  bootMark("games");
   booksBegin();
   hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
+  bootMark("books");
   busBegin();
   qrBegin();
+  bootMark("bus, qr");
   sdAppsBegin();  // a package that crashed the board last time is blocked
+  bootMark("sd apps");
   photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
+  bootMark("photos");
   if (!netInited) netBegin();  // before the network task: what both tasks read is loaded once, here
   if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
   revertNotice = prefs.getBool("revnote", false) && !setupMode;
@@ -7981,9 +8018,13 @@ void setup() {
     xTaskCreatePinnedToCore(netTask, "net", 12288, nullptr, 1, &netTaskHandle, 0);
     notesWorkerBegin();
   }
+  bootMark("network started");
+  bootShowWait();  // the panel is free again: render() may draw
+  bootMark("boot screen done");
   render(!bootShown);  // on screen at once; the network fills things in as it answers
   lastActivity = millis();
   beep(2000, 60);
+  bootMark("ready");
   Serial.printf("sticky: ready%s, %u KB free, %u KB PSRAM free\n", setupMode ? " (Bluetooth setup mode)" : "",
                 (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   provSerialBanner();  // the setup app waits for this line after the port's open reset the board

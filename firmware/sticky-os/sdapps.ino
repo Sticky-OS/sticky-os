@@ -182,12 +182,57 @@ static String sdReadSmall(const char *path, size_t max) {
   return s.length() <= max ? s : String();
 }
 
+// Signatures already checked: SHA-256 of (store key, manifest, signature) for
+// each that passed, newest first, kept in NVS. The same bytes always give the
+// same answer, so a package checked once isn't checked again at every start
+// (ECDSA P-256 in software: ~250 ms each). Any change to the manifest, the
+// signature or the store key misses the list and is checked in full. NVS, not
+// the file system: "fsput" can write files over USB, not this.
+static const int SIG_SEEN_MAX = 16;
+static uint8_t sigSeen[SIG_SEEN_MAX][32];
+static int sigSeenN = -1;  // -1: not read yet
+static uint32_t sigChecks, sigSkips;
+
+static void sigSeenKey(const String &manifest, const uint8_t *sig, size_t sn, uint8_t out[32]) {
+  mbedtls_sha256_context c;
+  mbedtls_sha256_init(&c);
+  mbedtls_sha256_starts(&c, 0);
+  mbedtls_sha256_update(&c, (const uint8_t *)STORE_KEY, sizeof STORE_KEY);
+  mbedtls_sha256_update(&c, (const uint8_t *)manifest.c_str(), manifest.length());
+  mbedtls_sha256_update(&c, sig, sn);
+  mbedtls_sha256_finish(&c, out);
+  mbedtls_sha256_free(&c);
+}
+
+static bool sigSeenHas(const uint8_t key[32]) {
+  if (sigSeenN < 0) {
+    sigSeenN = 0;
+    size_t n = prefs.getBytesLength("sigok");
+    if (n && n % 32 == 0 && n <= sizeof sigSeen) sigSeenN = prefs.getBytes("sigok", sigSeen, n) / 32;
+  }
+  for (int i = 0; i < sigSeenN; i++)
+    if (!memcmp(sigSeen[i], key, 32)) return true;
+  return false;
+}
+
+static void sigSeenAdd(const uint8_t key[32]) {
+  if (sigSeenN < 0) sigSeenN = 0;
+  memmove(sigSeen[1], sigSeen[0], 32 * min(sigSeenN, SIG_SEEN_MAX - 1));
+  memcpy(sigSeen[0], key, 32);
+  if (sigSeenN < SIG_SEEN_MAX) sigSeenN++;
+  prefs.putBytes("sigok", sigSeen, 32 * sigSeenN);
+}
+
 static bool sdSignatureOk(const String &manifest, const char *sigPath) {
   uint8_t sig[80];
   FILE *f = fopen(sigPath, "rb");
   if (!f) return false;
   size_t sn = fread(sig, 1, sizeof sig, f);
   fclose(f);
+  uint8_t seen[32];
+  sigSeenKey(manifest, sig, sn, seen);
+  if (sigSeenHas(seen)) return sigSkips++, true;
+  sigChecks++;
   uint8_t h[32];
   mbedtls_sha256((const uint8_t *)manifest.c_str(), manifest.length(), h, 0);
   mbedtls_pk_context pk;
@@ -195,6 +240,7 @@ static bool sdSignatureOk(const String &manifest, const char *sigPath) {
   int r = mbedtls_pk_parse_public_key(&pk, (const uint8_t *)STORE_KEY, sizeof STORE_KEY);
   if (!r) r = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, h, sizeof h, sig, sn);
   mbedtls_pk_free(&pk);
+  if (r == 0) sigSeenAdd(seen);
   return r == 0;
 }
 
@@ -229,7 +275,9 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   strlcpy(p.name, p.id, sizeof p.name);
   p.version[0] = 0, p.api = 0, p.host = false, p.hass = false, p.hostCount = 0;
   String dir = sdDir(p);
+  uint32_t pt0 = micros();  // perf: where a scan's time goes
   String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
+  uint32_t ptManifest = micros() - pt0;
   if (!m.length()) return void(p.state = PKG_BAD);
   strlcpy(p.name, jsonString(m, "name").c_str(), sizeof p.name);
   strlcpy(p.version, jsonString(m, "version").c_str(), sizeof p.version);
@@ -255,7 +303,9 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   }
   String sig = dir + "/manifest.sig";
   if (!sdExists(sig.c_str())) return void(p.state = PKG_UNSIGNED);
+  uint32_t pt1 = micros();
   if (!sdSignatureOk(m, sig.c_str())) return void(p.state = PKG_BAD_SIG);
+  uint32_t ptSig = micros() - pt1, pt2 = micros();
   if (jsonString(m, "id") != p.id) return void(p.state = PKG_BAD);  // a signed package copied under another name
   bool sawElf = false;
   for (auto &f : sdManifestFiles(m)) {
@@ -275,6 +325,9 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
     else if (isIcon && n == ICON_PX * ICON_PX / 8 && !p.icon) p.icon = bytes;
     else if (bytes) heap_caps_free(bytes);
   }
+  Serial.printf("perf: sdCheck %s (%s): manifest %lu ms, signature %lu ms, files %lu ms\n", p.id,
+                p.where == appstore::CARD ? "card" : "board", (unsigned long)(ptManifest / 1000),
+                (unsigned long)(ptSig / 1000), (unsigned long)((micros() - pt2) / 1000));
   if (p.api < 1 || p.api > STICKY_API_VERSION) p.state = PKG_NEWER_API;
   else if (sdBlocked(p.id)) p.state = PKG_BLOCKED;
   else p.state = sawElf ? PKG_OK : PKG_BAD;
