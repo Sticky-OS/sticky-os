@@ -1274,7 +1274,7 @@ test('site: links to other websites open in a new tab, without opener or referre
   }
 });
 
-const BLOG_PAGES = ['blog/index.html', 'blog/home-assistant-dashboards-e-paper-reterminal-sticky/index.html', 'blog/install-sticky-os-from-your-browser-no-command-line/index.html', 'blog/sticky-os-1-19-sd-card-files-browser-uploads/index.html', 'blog/introducing-sticky-os/index.html', 'blog/sticky-os-1-14-optional-apps-clujbus/index.html', 'blog/sticky-os-1-4-books-app-fridge-door/index.html',
+const BLOG_PAGES = ['blog/index.html', 'blog/tailscale-reterminal-sticky-home-assistant-from-any-wifi/index.html', 'blog/home-assistant-dashboards-e-paper-reterminal-sticky/index.html', 'blog/install-sticky-os-from-your-browser-no-command-line/index.html', 'blog/sticky-os-1-19-sd-card-files-browser-uploads/index.html', 'blog/introducing-sticky-os/index.html', 'blog/sticky-os-1-14-optional-apps-clujbus/index.html', 'blog/sticky-os-1-4-books-app-fridge-door/index.html',
                     'blog/sticky-os-1-5-tutor-7th-grade-geometry-lessons-romanian/index.html',
                     'blog/sticky-os-1-6-tutor-speaks-english/index.html',
                     'blog/sticky-os-1-8-solitaire-mines-four-in-a-row-chess/index.html',
@@ -1296,7 +1296,7 @@ test('blog: pages pass the CSP, point at real files, and say the board is not Se
     assert.ok(!/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json")[^>]*>/i.test(html), `${f}: an inline script`);
     for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
     assert.ok(!/<style[\s>]|\sstyle="|\son[a-z]+="/i.test(html), `${f}: inline style or an event handler`);
-    assert.ok(!/192\.168\.\d+\.\d+|100\.\d+\.\d+\.\d+|\.ts\.net\b|relay|mac studio/i.test(html), `${f}: private detail`);
+    assert.ok(!/192\.168\.\d+\.\d+|100\.\d+\.\d+\.\d+|(?<!\byour-tailnet)\.ts\.net\b|relay|mac studio/i.test(html), `${f}: private detail`);
     assert.match(html, /Not made or endorsed by Seeed Studio\./, `${f}: the disclaimer`);
     for (const [, ref] of html.matchAll(/(?:href|src)="([^"#?:]+)"/g)) {   // throws if a file is missing
       await readFile(new URL(ref.endsWith('/') ? ref + 'index.html' : ref, page));

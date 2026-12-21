@@ -36,7 +36,7 @@
  "headline": "Set up a local MQTT broker for Sticky OS—and play across Wi-Fi networks with Tailscale",
  "description": "How to run your own MQTT broker for Sticky OS (Mosquitto, Home Assistant, or free managed TLS) and bridge two Stickies on different Wi-Fi networks using Tailscale Funnel or a subnet router.",
  "datePublished": "2026-12-17",
- "dateModified": "2026-12-17",
+ "dateModified": "2026-12-21",
  "image": "https://stickyos.org/shots/social-home.jpg",
  "url": "https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/",
  "mainEntityOfPage": "https://stickyos.org/blog/local-mqtt-broker-tailscale-remote-chess-sticky-os/",
@@ -95,7 +95,8 @@ listener 1883 0.0.0.0</code></pre>
       <p>Restart Mosquitto (<code>sudo systemctl restart mosquitto</code>). If both Stickies are on the <strong>same home Wi-Fi</strong>, you can already connect them in the <a href="../../setup/">Setup App</a> with <code>mqtt.host</code> set to your server’s LAN IP, <code>mqtt.port</code> = <code>1883</code> (or <code>8883</code> if you add TLS certs), <code>mqtt.tls</code> = <code>false</code> (or <code>true</code> for 8883), and your <code>mqtt.user</code> / <code>mqtt.password</code>.</p>
 
       <h2>3. Play across different Wi-Fi networks with Tailscale</h2>
-      <p>Because an ESP32-S3 board cannot run the <a href="https://tailscale.com/" target="_blank" rel="noopener noreferrer">Tailscale</a> client directly on-device, Tailscale bridges two Stickies on different Wi-Fi networks in two clean ways—with <strong>zero router port forwarding</strong>:</p>
+      <p><strong>Update, 21 December 2026:</strong> from {{NAME}} 1.27 the board can <a href="../tailscale-reterminal-sticky-home-assistant-from-any-wifi/">join your tailnet itself</a>, so two Stickies on your own tailnet need neither option below. They still help for a board that isn’t on it, or on an older version.</p>
+      <p>Before 1.27, a board could not run the <a href="https://tailscale.com/" target="_blank" rel="noopener noreferrer">Tailscale</a> client itself, so Tailscale bridges two Stickies on different Wi-Fi networks in two clean ways—with <strong>zero router port forwarding</strong>:</p>
 
       <h3>Option A: Tailscale Funnel (works from any Wi-Fi anywhere)</h3>
       <p>If one Sticky is at home and the other is at your office, your parents’ house, or a café, <a href="https://tailscale.com/kb/1223/funnel" target="_blank" rel="noopener noreferrer">Tailscale Funnel</a> terminates TLS with a real <a href="https://letsencrypt.org/" target="_blank" rel="noopener noreferrer">Let’s Encrypt</a> certificate on port <code>443</code> and forwards the raw TCP stream straight to your local Mosquitto on <code>127.0.0.1:1883</code>:</p>
