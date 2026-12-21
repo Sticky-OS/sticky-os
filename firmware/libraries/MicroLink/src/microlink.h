@@ -215,6 +215,16 @@ bool microlink_is_connected(const microlink_t *ml);
 uint32_t microlink_get_vpn_ip(const microlink_t *ml);
 
 /**
+ * @brief Our MagicDNS name ("sticky.tail1234.ts.net"), "" if not known yet.
+ */
+const char *microlink_get_self_name(const microlink_t *ml);
+
+/**
+ * @brief When our node key expires (Unix time), 0: it doesn't, or not known yet.
+ */
+int64_t microlink_get_key_expiry(const microlink_t *ml);
+
+/**
  * @brief Get the login URL of a pending interactive login
  *
  * Without an auth key (auth_key NULL or ""), the control plane answers the
@@ -418,6 +428,15 @@ uint16_t microlink_udp_get_local_port(const microlink_udp_socket_t *sock);
  * over the encrypted tunnel. Works with any TCP service on a peer
  * (HTTP, Traccar, MQTT, custom protocols, etc).
  * ========================================================================== */
+
+/**
+ * @brief Bring up the WireGuard session to a peer, for a plain socket to it
+ * @param dest_ip Peer VPN IP (host byte order)
+ * @param timeout_ms Longest wait
+ * @return true once the session is up (at once when it already is). A normal
+ *         connect() to dest_ip then goes through the tunnel (lwIP routes 100.64/10 to it).
+ */
+bool microlink_peer_wake(microlink_t *ml, uint32_t dest_ip, uint32_t timeout_ms);
 
 /* Opaque TCP socket handle */
 typedef struct microlink_tcp_socket microlink_tcp_socket_t;

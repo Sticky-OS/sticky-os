@@ -2,6 +2,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include <algorithm>
 #include <memory>
 #include <new>
@@ -148,8 +149,8 @@ static bool fetchLink(int i, int count, const IcsLink &link, bool asked, Source 
     String host = hostOf(url);
     bool https = url.startsWith("https://");
     if (!https && !(ICS_HTTP && url.startsWith("http://"))) return fail(T(S_N_CAL_HTTPS));
-    WiFiClientSecure tls;
-    WiFiClient plain;
+    NetSecure tls;
+    NetPlain plain;
     std::unique_ptr<NetTls> use;
     if (https) {
       netTrust(tls, false);  // the public CAs: Google, iCloud, Outlook...; an 8 s handshake

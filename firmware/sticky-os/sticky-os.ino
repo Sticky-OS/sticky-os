@@ -300,7 +300,7 @@ enum Screen { SCREEN_HOME, SCREEN_APP, SCREEN_QUICK, SCREEN_WELCOME };
 enum SettingsPage {
   SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE,
   SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY, SP_LOCK,
-  SP_BUTTONS, SP_BTN_OFF_SCREEN  // Settings > Buttons, and its Screen when off (buttons.ino; the rest are a chooser card)
+  SP_TAILSCALE, SP_BUTTONS, SP_BTN_OFF_SCREEN  // Settings > Buttons, and its Screen when off (buttons.ino; the rest are a chooser card)
 };
 
 // One row of a list screen (Settings, About). Long lists turn a page at a time.
@@ -1290,6 +1290,16 @@ static void bluetoothIcon(int x, int y, bool on) {  // 14 x 22, x is the left ed
   }
 }
 
+// 22 x 22, Tailscale's nine dots: its T filled on the tailnet, open while it isn't there (yet).
+static void tailscaleIcon(int x, int y, bool up) {
+  for (int i = 0; i < 9; i++) {
+    int dx = x + i % 3 * 8, dy = y + i / 3 * 8;
+    if (!(i / 3 == 1 || i == 7)) canvas->fillRect(dx + 2, dy + 2, 2, 2, INK);
+    else if (up) canvas->fillRoundRect(dx, dy, 6, 6, 2, INK);
+    else canvas->drawRoundRect(dx, dy, 6, 6, 2, INK);
+  }
+}
+
 static void cardIcon(int x, int y) {  // 16 x 20, a card with a cut corner
   canvas->drawLine(x, y, x + 10, y, INK);
   canvas->drawLine(x + 10, y, x + 15, y + 5, INK);
@@ -1380,9 +1390,16 @@ static void drawBar() {
   int edge = right - 30;
   wifiIcon(right - 30, 11, netBars());
   right -= 42;
-  edge = right - 14;
-  bluetoothIcon(right - 14, 10, setupMode);  // Bluetooth is on in setup mode only
-  right -= 26;
+  if (tsEnabled()) {
+    edge = right - 22;
+    tailscaleIcon(right - 22, 10, tsConnected());
+    right -= 34;
+  }
+  if (!(TALL && tsEnabled() && !setupMode)) {  // upright there isn't room for both: Bluetooth is off anyway
+    edge = right - 14;
+    bluetoothIcon(right - 14, 10, setupMode);  // Bluetooth is on in setup mode only
+    right -= 26;
+  }
   if (photosCardIn()) {
     edge = right - 16;
     cardIcon(right - 16, 11);
@@ -1623,7 +1640,7 @@ static void skyIcon(int cx, int cy, int s, int code) {  // fits a square of side
 // What the board calls itself: device.name, or "Sticky-" and the end of its
 // id. Over Bluetooth it always starts with "Sticky", which the setup app
 // looks for.
-static String deviceName() {
+String deviceName() {  // tailscale.cpp uses it too
   String n = cfg::str("device.name");
   if (n.length()) return n;
   String id = deviceId().substring(4);
@@ -3106,7 +3123,7 @@ static bool appShown(int a);
 static std::vector<int> homeApps();
 static void openApp(int next);
 
-enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE, SI_LOCK, SI_POWER };
+enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE, SI_LOCK, SI_POWER, SI_TAILSCALE };
 // A list row's icon: -1 none, 0.. a settings picture (SetIcon), 100 + n app
 // n's icon, ICON_SIGNAL + bars * 2 + locked: a network's signal (Settings -> WiFi).
 static const int ICON_SIGNAL = 200;
@@ -3140,6 +3157,7 @@ static void settingsIcon(int which, int cx, int cy) {  // about 32 x 32
       canvas->fillCircle(cx, cy, 13, INK);
       canvas->fillCircle(cx + 7, cy - 5, 11, PAPER);
       break;
+    case SI_TAILSCALE: tailscaleIcon(cx - 11, cy - 11, tsConnected()); break;
     case SI_WIFI: wifiIcon(cx - 15, cy - 10, netUp() ? netBars() : 0); break;
     case SI_APPS:  // four little tiles
       for (int i = 0; i < 4; i++) canvas->fillRoundRect(cx - 13 + (i % 2) * 15, cy - 13 + (i / 2) * 15, 11, 11, 3, INK);
@@ -3406,6 +3424,20 @@ static void refreshSetInt(const char *key, int value) {
   Serial.printf("settings: %s %d%s%s\n", key, value, ok ? "" : ": ", err.c_str());
 }
 
+// Tailscale's state in words (tailscale.h).
+static bool tsLogoutArmed;  // Log out tapped once: the second tap logs out
+static String tailscaleSummary() {
+  switch (tsShown()) {
+    case TS_SHOWN_OFF: return T(S_OFF);
+    case TS_SHOWN_NO_WIFI: return T(S_NOT_CONNECTED);
+    case TS_SHOWN_LOGIN: return T(S_TS_LOGIN);
+    case TS_SHOWN_KEY_REFUSED: return T(tsHasKey() ? S_TS_KEY_REFUSED : S_TS_REFUSED);
+    case TS_SHOWN_FAILED: return T(S_TS_FAILED);
+    case TS_SHOWN_UP: return TF(S_TS_UP, tsHostName().c_str(), tsAddress().c_str());
+    default: return T(S_TS_CONNECTING);
+  }
+}
+
 static std::vector<ListRow> settingsRows() {
   std::vector<ListRow> rows;
   char v[160];
@@ -3440,6 +3472,16 @@ static std::vector<ListRow> settingsRows() {
     case SP_BUTTONS:
     case SP_BTN_OFF_SCREEN:
       btnSettingsRows(rows);
+      return rows;
+    case SP_TAILSCALE:
+      add(ROW_BACK, -1, -1, "Tailscale", "");
+      add(ROW_SWITCH, 120, SI_TAILSCALE, T(S_TS_SWITCH), tailscaleSummary(), tsEnabled());
+      if (tsShown() == TS_SHOWN_LOGIN) add(ROW_LINK, 121, -1, T(S_TS_SHOW_LOGIN), T(S_TS_SCAN));
+      if (time_t ends = tsLoginEnds()) {
+        add(ROW_INFO, -1, -1, "", TF(S_TS_EXPIRES, tDate(S_FMT_DATE, localtime(&ends)).c_str()));
+      }
+      add(ROW_INFO, -1, -1, "", T(S_TS_HINT));
+      if (tsUsed()) add(ROW_LINK, 122, -1, T(tsLogoutArmed ? S_TS_LOGOUT_ARMED : S_TS_LOGOUT), T(tsLogoutArmed ? S_TS_LOGOUT_AFTER : S_TS_LOGOUT_HINT));
       return rows;
     case SP_LOCK:
       add(ROW_BACK, -1, -1, T(S_SET_LOCK), "");
@@ -3650,6 +3692,7 @@ static std::vector<ListRow> settingsRows() {
   else if (cfg::wifiNetworks().empty()) utf8Copy(v, T(S_NO_NETWORKS_TAP), sizeof v);
   else utf8Copy(v, T(S_NOT_CONNECTED), sizeof v);
   add(ROW_LINK, SP_WIFI, SI_WIFI, T(S_SET_WIFI), v);
+  add(ROW_LINK, SP_TAILSCALE, SI_TAILSCALE, "Tailscale", tailscaleSummary());
   add(ROW_LINK, SP_LANGUAGE, SI_LANGUAGE, T(S_SET_LANGUAGE), i18nInfo().name);
   if (settings.turn == TURN_AUTO) snprintf(v, sizeof v, T(S_AUTO_NOW), T(rotation & 1 ? S_PORTRAIT_LOWER : S_LANDSCAPE_LOWER));
   else utf8Copy(v, T(TURN_LABELS[settings.turn]), sizeof v);
@@ -3692,6 +3735,7 @@ static void drawSettings() {
 }
 
 static void settingsOpenPage(int page) {
+  tsLogoutArmed = false;
   settingsPage = page;
   listPage = 0;
   if (page == SP_LANGUAGE || page == SP_REFRESH_START || page == SP_REFRESH_END || page == SP_REFRESH_FREQ ||
@@ -3875,6 +3919,14 @@ static void settingsTap(int y) {
         Serial.printf("settings: %s %s%s%s\n", key, text, ok ? "" : ": ", err.c_str());
         if (r.id == 104) quoteReset();  // the day's again, from where it now comes
         break;
+      } else if (settingsPage == SP_TAILSCALE) {
+        String err;
+        const char *text = r.on ? "false" : "true";
+        pj::Val val;
+        bool ok = pj::parse(text, strlen(text), val) && cfg::setInPlace("tailscale.enabled", val, err);
+        Serial.printf("settings: tailscale.enabled %s%s%s\n", text, ok ? "" : ": ", err.c_str());
+        if (ok) tsSet(!r.on);
+        break;
       } else if (settingsPage == SP_UPDATE && r.id == 602) {  // a setting (update.auto), not a UI preference
         String err;
         const char *text = r.on ? "false" : "true";
@@ -3942,6 +3994,24 @@ static void settingsTap(int y) {
           }
           return wifiForget(wifiNetOpen);
         case 111: return lockPadOpen(LOCK_CHANGE);
+        case 121:  // Tailscale's login code
+          settings.hidden &= ~(1u << APP_QR);
+          qrShowFirst();
+          return openApp(APP_QR);
+        case 122: {
+          if (!tsLogoutArmed) {
+            tsLogoutArmed = true;
+            return render(false);
+          }
+          canvas->fillRect(0, BODY_Y, W, H - BODY_Y, PAPER);
+          textCentre(W / 2, H / 2, &FreeSansBold18pt7b, T(S_TS_LOGGING_OUT));
+          show(false);
+          String err;
+          pj::Val val;
+          if (pj::parse("false", 5, val)) cfg::setInPlace("tailscale.enabled", val, err);
+          tsLogout();
+          ESP.restart();
+        }
         case 102: return openApp(APP_ABOUT);
         case 103: return startSetupMode();
         case 600:  // install the release the page shows
@@ -7616,6 +7686,9 @@ static void devCommands() {
     } else if (line == "settings lock") {  // Settings, its Screen lock page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_LOCK);
+    } else if (line == "settings tailscale") {  // Settings, its Tailscale page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_TAILSCALE);
     } else if (line == "settings buttons") {  // Settings, its Buttons page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_BUTTONS);
@@ -7714,7 +7787,8 @@ bool cfgSeedFromBuild();  // config_seed.cpp
 
 // The namespaces a factory reset erases besides the settings: the UI's own
 // preferences (rotation, sound, hidden apps...) and the Bluetooth bonds.
-static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota", "chess_room"};
+// The last four: MicroLink's, the board's identity on a tailnet. The next owner mustn't get it.
+static const char *const RESET_ERASES[] = {"sticky", "nimble_bond", "sticky_ota", "chess_room", "microlink", "ml_config", "ml_peers", "ml_wg"};
 
 // The setup protocol runs on the loop: wait 2 s at most for the radio
 // (one join try holds it 10 s at most), then the app is told "busy, try again".
@@ -8075,11 +8149,27 @@ void loop() {
     // Tailscale's login link came or went (tailscale.h): show it in the QR codes app, or redraw.
     if (tsTakeScreenChange() && !setupMode) {
       char url[256];
-      if (tsLoginUrl(url, sizeof url) || (screen == SCREEN_APP && app == APP_QR)) {
+      bool login = tsLoginUrl(url, sizeof url), qrOpen = screen == SCREEN_APP && app == APP_QR;
+      // Not in the middle of a game or a book: Settings and the status bar's icon show it there.
+      if (login && (qrOpen || screen != SCREEN_APP || app == APP_SETTINGS || millis() < 60000)) {
         settings.hidden &= ~(1u << APP_QR);
         qrShowFirst();
         openApp(APP_QR);
+      } else if (!login && qrOpen && qrOnFirst()) {  // logged in, the code just used: how it went
+        openApp(APP_SETTINGS);
+        settingsOpenPage(SP_TAILSCALE);
       }
+    }
+    // Its state, in the status bar and Settings: drawn once it has held for a few seconds, once per change.
+    static int tsDrawn = -1, tsLast = -1;
+    static uint32_t tsSince;
+    bool tsPage = screen == SCREEN_APP && app == APP_SETTINGS && (settingsPage == SP_MAIN || settingsPage == SP_TAILSCALE);
+    int ts = tsPage ? (int)tsShown() : tsConnected() ? TS_SHOWN_UP : tsEnabled() ? TS_SHOWN_CONNECTING : TS_SHOWN_OFF;
+    if (ts != tsLast) tsLast = ts, tsSince = millis();
+    if (tsDrawn < 0) tsDrawn = ts;
+    if (ts != tsDrawn && millis() - tsSince >= (tsPage ? 1000 : 3000)) {
+      tsDrawn = ts;
+      if (!setupMode && !(screen == SCREEN_APP && app == APP_PHOTOS)) render(false);
     }
     if (sdAppsPoll() && !setupMode &&
         (screen == SCREEN_HOME || (screen == SCREEN_APP && (app == APP_SDAPPS || (app == APP_SETTINGS && settingsPage == SP_APPS)))))

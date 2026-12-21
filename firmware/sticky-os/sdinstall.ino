@@ -467,7 +467,7 @@ static bool appAutoEnqueue(const char *id, const char *version, uint8_t where) {
 
 static bool appAutoFetchHttps(const char *url, uint8_t *buf, size_t cap, size_t *outLen) {
   *outLen = 0;
-  WiFiClientSecure tls;
+  NetSecure tls;
   netTrust(tls, false);
   tls.setTimeout(15000);
   NetTls use;

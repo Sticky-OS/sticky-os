@@ -1043,6 +1043,14 @@ uint32_t microlink_get_vpn_ip(const microlink_t *ml) {
     return ml ? ml->vpn_ip : 0;
 }
 
+const char *microlink_get_self_name(const microlink_t *ml) {
+    return ml ? ml->self_name : "";
+}
+
+int64_t microlink_get_key_expiry(const microlink_t *ml) {
+    return ml ? ml->key_expiry_epoch : 0;
+}
+
 int microlink_get_peer_count(const microlink_t *ml) {
     return ml ? ml->peer_count : 0;
 }

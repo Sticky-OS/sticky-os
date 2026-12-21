@@ -33,6 +33,18 @@ static void tcp_request_handshake(microlink_t *ml, uint32_t dest_ip) {
     }
 }
 
+bool microlink_peer_wake(microlink_t *ml, uint32_t dest_ip, uint32_t timeout_ms) {
+    if (!ml || dest_ip == 0 || ml->state != ML_STATE_CONNECTED) return false;
+    if (ml_wg_mgr_peer_is_up(ml, dest_ip)) return true;
+    for (uint32_t waited = 0; waited < timeout_ms; waited += 50) {
+        if (waited % 2000 == 0) tcp_request_handshake(ml, dest_ip);  /* again: the first may be lost */
+        vTaskDelay(pdMS_TO_TICKS(50));
+        if (ml_wg_mgr_peer_is_up(ml, dest_ip)) return true;
+        if (ml->state != ML_STATE_CONNECTED) return false;
+    }
+    return false;
+}
+
 /* ============================================================================
  * Internal Types
  * ========================================================================== */

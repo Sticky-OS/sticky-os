@@ -1,0 +1,136 @@
+--- microlink.c
++++ microlink.c
+@@ -1041,6 +1041,14 @@
+ 
+ uint32_t microlink_get_vpn_ip(const microlink_t *ml) {
+     return ml ? ml->vpn_ip : 0;
++}
++
++const char *microlink_get_self_name(const microlink_t *ml) {
++    return ml ? ml->self_name : "";
++}
++
++int64_t microlink_get_key_expiry(const microlink_t *ml) {
++    return ml ? ml->key_expiry_epoch : 0;
+ }
+ 
+ int microlink_get_peer_count(const microlink_t *ml) {
+--- microlink.h
++++ microlink.h
+@@ -215,6 +215,16 @@
+ uint32_t microlink_get_vpn_ip(const microlink_t *ml);
+ 
+ /**
++ * @brief Our MagicDNS name ("sticky.tail1234.ts.net"), "" if not known yet.
++ */
++const char *microlink_get_self_name(const microlink_t *ml);
++
++/**
++ * @brief When our node key expires (Unix time), 0: it doesn't, or not known yet.
++ */
++int64_t microlink_get_key_expiry(const microlink_t *ml);
++
++/**
+  * @brief Get the login URL of a pending interactive login
+  *
+  * Without an auth key (auth_key NULL or ""), the control plane answers the
+@@ -419,6 +429,15 @@
+  * (HTTP, Traccar, MQTT, custom protocols, etc).
+  * ========================================================================== */
+ 
++/**
++ * @brief Bring up the WireGuard session to a peer, for a plain socket to it
++ * @param dest_ip Peer VPN IP (host byte order)
++ * @param timeout_ms Longest wait
++ * @return true once the session is up (at once when it already is). A normal
++ *         connect() to dest_ip then goes through the tunnel (lwIP routes 100.64/10 to it).
++ */
++bool microlink_peer_wake(microlink_t *ml, uint32_t dest_ip, uint32_t timeout_ms);
++
+ /* Opaque TCP socket handle */
+ typedef struct microlink_tcp_socket microlink_tcp_socket_t;
+ 
+--- microlink_internal.h
++++ microlink_internal.h
+@@ -529,6 +529,7 @@
+     /* State (atomic reads from any task, writes only from coord) */
+     volatile microlink_state_t state;
+     volatile uint32_t vpn_ip;
++    char self_name[64];  /* our MagicDNS name, as the control server gave it (may be "name-1") */
+     uint8_t vpn_ip6[16];                /* our tailnet IPv6 address, if has_vpn_ip6 */
+     volatile bool has_vpn_ip6;
+ 
+--- ml_coord.c
++++ ml_coord.c
+@@ -39,6 +39,17 @@
+ 
+ static const char *TAG = "ml_coord";
+ 
++/* Our own MagicDNS name, without the trailing dot. */
++static void self_name_from_node(microlink_t *ml, const cJSON *node) {
++    const cJSON *name = cJSON_GetObjectItem(node, "Name");
++    if (!name || !name->valuestring || !name->valuestring[0]) return;
++    char n[sizeof(ml->self_name)];
++    strlcpy(n, name->valuestring, sizeof(n));
++    size_t len = strlen(n);
++    if (len && n[len - 1] == '.') n[len - 1] = '\0';
++    if (strcmp(n, ml->self_name) != 0) strlcpy(ml->self_name, n, sizeof(ml->self_name));
++}
++
+ /* Effective control plane host: NVS override or compiled default */
+ #define CTRL_HOST(ml) ((ml)->ctrl_host[0] ? (ml)->ctrl_host : ML_CTRL_HOST)
+ 
+@@ -1398,6 +1409,7 @@
+     /* Extract our VPN IP from Node.Addresses */
+     cJSON *node = cJSON_GetObjectItem(resp_json, "Node");
+     if (node) {
++        self_name_from_node(ml, node);
+         cJSON *addresses = cJSON_GetObjectItem(node, "Addresses");
+         if (addresses && addresses_ip6(addresses, ml->vpn_ip6)) ml->has_vpn_ip6 = true;
+         if (addresses && cJSON_GetArraySize(addresses) > 0) {
+@@ -1857,6 +1869,7 @@
+ static void parse_self_node_from_map(microlink_t *ml, cJSON *map_json) {
+     cJSON *node = cJSON_GetObjectItem(map_json, "Node");
+     if (!node) return;
++    self_name_from_node(ml, node);
+ 
+     /* Extract VPN IP if not already set */
+     if (ml->vpn_ip == 0) {
+@@ -1911,6 +1924,7 @@
+     /* Parse KeyExpiry (ISO 8601: "YYYY-MM-DDTHH:MM:SSZ") */
+     cJSON *key_expiry = cJSON_GetObjectItem(node, "KeyExpiry");
+     if (key_expiry && key_expiry->valuestring) {
++        ml->key_expiry_epoch = 0;  /* year 1: expiry turned off for this node */
+         int yr, mo, dy, hr, mn, sc;
+         if (sscanf(key_expiry->valuestring, "%d-%d-%dT%d:%d:%d",
+                    &yr, &mo, &dy, &hr, &mn, &sc) >= 6 &&
+@@ -2507,6 +2521,7 @@
+     /* Update VPN IP if present */
+     cJSON *node = cJSON_GetObjectItem(update_json, "Node");
+     if (node) {
++        self_name_from_node(ml, node);
+         cJSON *addresses = cJSON_GetObjectItem(node, "Addresses");
+         if (addresses && addresses_ip6(addresses, ml->vpn_ip6)) ml->has_vpn_ip6 = true;
+         if (addresses && cJSON_GetArraySize(addresses) > 0) {
+--- ml_tcp.c
++++ ml_tcp.c
+@@ -30,7 +30,19 @@
+     esp_err_t err = ml_wg_mgr_post_request(ml, ML_PEER_REQ_HANDSHAKE, dest_ip);
+     if (err != ESP_OK) {
+         ESP_LOGW(TAG, "Could not queue WG handshake request (%s)", esp_err_to_name(err));
++    }
++}
++
++bool microlink_peer_wake(microlink_t *ml, uint32_t dest_ip, uint32_t timeout_ms) {
++    if (!ml || dest_ip == 0 || ml->state != ML_STATE_CONNECTED) return false;
++    if (ml_wg_mgr_peer_is_up(ml, dest_ip)) return true;
++    for (uint32_t waited = 0; waited < timeout_ms; waited += 50) {
++        if (waited % 2000 == 0) tcp_request_handshake(ml, dest_ip);  /* again: the first may be lost */
++        vTaskDelay(pdMS_TO_TICKS(50));
++        if (ml_wg_mgr_peer_is_up(ml, dest_ip)) return true;
++        if (ml->state != ML_STATE_CONNECTED) return false;
+     }
++    return false;
+ }
+ 
+ /* ============================================================================

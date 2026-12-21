@@ -51,7 +51,7 @@ const KEYS = [
   { key: 'hass.token', type: 'string', secret: true, max_len: 512 },
   { key: 'hass.redraw', type: 'int', secret: false, min: 0, max: 3600, default: 60 },
   { key: 'tailscale.enabled', type: 'bool', secret: false, default: false },
-  { key: 'tailscale.name', type: 'string', secret: false, default: 'sticky', max_len: 63 },
+  { key: 'tailscale.name', type: 'string', secret: false, max_len: 63 },
   { key: 'tailscale.auth_key', type: 'string', secret: true, max_len: 128 },
   { key: 'claude.topic', type: 'string', secret: false, default: 'claude/limits', max_len: 128 },
   { key: 'bus.stops', type: 'string', secret: false, max_len: 200 },

@@ -8,16 +8,30 @@
 // node key, so this happens once). It runs only while the board is awake
 // and on WiFi: asleep, the board is off the tailnet.
 //
-// "Tailscale links": tsHttpGet() fetches http://<tailnet machine>[:port]/path
-// over the tunnel, by the machine's short name, its MagicDNS name or its
-// 100.x.y.z address (looked up in the tailnet's peer list, not DNS).
+// The apps reach the tailnet through netclient.h, which asks tsTunnelTo().
 #pragma once
 #include <Arduino.h>
 
 void tsBegin();          // setup(): reads the settings; starts the task if enabled
-bool tsEnabled();        // tailscale.enabled
+void tsLogout();         // leaves, and forgets the login; restart the board after it
+time_t tsLoginEnds();    // when the login expires; 0: it doesn't, or not known
+bool tsHasKey();         // an auth key is set, so no login by QR code
+void tsSet(bool on);     // the switch in Settings: joins or leaves now (the caller keeps the setting)
+bool tsEnabled();        // switched on
+bool tsUsed();           // on, or was once: tailscale.enabled is set, whatever to
 bool tsConnected();      // on the tailnet now
-String tsStatus();       // "off", "waiting for WiFi", "connecting", "auth key rejected", "100.x.y.z"
+String tsStatus();       // for the log: "off", "waiting for WiFi", "connecting", "auth key rejected", "100.x.y.z"
+
+// What Settings and the status bar show.
+enum TsShown { TS_SHOWN_OFF, TS_SHOWN_NO_WIFI, TS_SHOWN_CONNECTING, TS_SHOWN_LOGIN, TS_SHOWN_KEY_REFUSED, TS_SHOWN_FAILED, TS_SHOWN_UP };
+TsShown tsShown();
+String tsAddress();      // "100.x.y.z", "" when not on the tailnet
+String tsHostName();     // the board's name there: as the tailnet gave it ("sticky-1"), else as asked for
+
+// The address (host byte order) to connect to for `host` through the tunnel, which is then up to
+// that machine; 0: not a machine on the tailnet, or not reachable that way. May wait: for the board
+// to join (8 s at most) and for the machine to answer (6 s).
+uint32_t tsTunnelTo(const char *host);
 
 // The login link while Tailscale waits for one (no auth key); false otherwise.
 bool tsLoginUrl(char *out, size_t cap);
@@ -26,11 +40,3 @@ bool tsTakeScreenChange();
 
 // Dev command (the serial port): "status", or "get <url>".
 void tsDevCommand(const String &args);
-
-// True if url is http:// and its host is a machine on the tailnet.
-bool tsIsTailnetUrl(const char *url);
-
-// GET url over the tunnel. body: the response body, up to maxBody bytes.
-// false: not connected, not a tailnet machine, or no answer (error says which).
-bool tsHttpGet(const char *url, int &status, String &body, String &error,
-               size_t maxBody = 16384, uint32_t timeoutMs = 10000);

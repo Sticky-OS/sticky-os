@@ -9,6 +9,7 @@
 #include <PubSubClient.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include <algorithm>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
@@ -264,8 +265,8 @@ bool chessRoomFinish(ChessRoomResult &out) {
 // ---------------------------------------------------------------- MQTT transport (netTask only)
 
 struct CrBroker {
-  WiFiClientSecure tls;
-  WiFiClient plain;
+  NetSecure tls;
+  NetPlain plain;
   PubSubClient mqtt;
   String host;
   String why;
