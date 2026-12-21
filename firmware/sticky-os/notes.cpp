@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <LittleFS.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
@@ -257,7 +258,7 @@ static String requestHead(bool json) {
 // processor, and after 5 s of that the watchdog restarts the board: OpenRouter
 // sends its headers at once and nothing more while the model thinks. This
 // connection sleeps between looks, and closes when the whole time is up.
-class PatientTls : public WiFiClientSecure {
+class PatientTls : public NetSecure {
  public:
   using WiFiClientSecure::read;  // read(), a byte, comes through here too
   int read(uint8_t *buf, size_t size) override {

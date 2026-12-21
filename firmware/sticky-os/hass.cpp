@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include <deque>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
@@ -100,8 +101,8 @@ static uint32_t session(int fails) {
   if (!hassParseUrl(url.c_str(), u, bad)) return setState(STICKY_HASS_FAILED, bad.c_str()), 30000;
   if (!netUp()) return setState(STICKY_HASS_CONNECTING, "No WiFi"), 3000;
   setState(STICKY_HASS_CONNECTING);
-  WiFiClient plain;
-  WiFiClientSecure tls;
+  NetPlain plain;
+  NetSecure tls;
   Client *c = &plain;
   if (u.tls) netTrust(tls, true), c = &tls;  // your own CA (mqtt.ca) when set, else the public ones
   char w[120];
@@ -121,6 +122,7 @@ static uint32_t session(int fails) {
     // MBEDTLS_ERR_X509_CERT_VERIFY_FAILED, or X509_FATAL_ERROR from the public CAs' check: it answered,
     // with a certificate the board doesn't trust
     if (code == -0x2700 || code == -0x3000) snprintf(w, sizeof w, "Home Assistant's certificate isn't trusted");
+    else if (plain.refused) snprintf(w, sizeof w, "Waiting for Tailscale to reach %s", u.host.c_str());
     else snprintf(w, sizeof w, "Can't reach %s:%u", u.host.c_str(), u.port);
     if (code) Serial.printf("hass: TLS %d %s\n", code, e);
     setState(STICKY_HASS_FAILED, w);
@@ -177,7 +179,10 @@ static uint32_t session(int fails) {
           setState(STICKY_HASS_READY);
         } else if (t == "auth_invalid") {
           std::string m = hassField(msg, "message");
-          snprintf(w, sizeof w, "Home Assistant refused the token%s%s", m.size() ? ": " : "", m.c_str());
+          // A user kept to the local network, and over Tailscale the board isn't on it.
+          if (m.find("remotely") != std::string::npos)
+            strlcpy(w, "This user can only log in at home. Turn that off in Home Assistant, Settings > People", sizeof w);
+          else snprintf(w, sizeof w, "Home Assistant refused the token%s%s", m.size() ? ": " : "", m.c_str());
           setState(STICKY_HASS_FAILED, w), over = true, wait = UINT32_MAX;
         }
       } else {

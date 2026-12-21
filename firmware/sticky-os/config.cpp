@@ -68,7 +68,7 @@ static const CfgKey KEYS[] = {
   {"buttons.off_screen",  "btn_off_scr", CFG_STR,    false, CHK_BTN_OFFSCR, 4, 6,  "logo",                   "Turned off: the logo (or poweroff.jpg), or the screen as it was"},
   {"tailscale.enabled",   "ts_on",       CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Join your tailnet while awake (experimental)"},
   {"tailscale.auth_key",  "ts_key",      CFG_STR,    true,  CHK_TOKEN,  0,    128,   "",                       "Tailscale auth key (tskey-auth-...)"},
-  {"tailscale.name",      "ts_name",     CFG_STR,    false, CHK_HOST,   1,    63,    "sticky",                 "Name on the tailnet"},
+  {"tailscale.name",      "ts_name",     CFG_STR,    false, CHK_HOST,   0,    63,    "",                       "Name on the tailnet; empty: the board's name"},
 };
 static const size_t N = sizeof(KEYS) / sizeof(KEYS[0]);
 

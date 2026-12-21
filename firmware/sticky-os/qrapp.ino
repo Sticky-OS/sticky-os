@@ -135,6 +135,7 @@ static int qrBuildEntries() {
 }
 
 static int qrCardCount() { return qrBuildEntries(); }
+static bool qrOnFirst() { return qrShown == 0; }
 static void qrShowFirst() { qrShown = 0; }  // the first card: the Tailscale login when there is one
 
 // Draws a QrCode sharply into the white square (x, y, side, side) using exact

@@ -2,19 +2,30 @@
 // it once WiFi is up and turns URLs into tunnel connections.
 #include "tailscale.h"
 
+#include <HTTPClient.h>
 #include <WiFi.h>
 #include "config.h"
 #include "esp_heap_caps.h"
 #include "ml_arduino_config.h"  // MicroLink's CONFIG_ML_* values, before its header
 #include "microlink.h"
+#include "net.h"
+#include "netclient.h"
 #include "tlsmem.h"
+#include "tsroute.h"
 #include "esp_memory_utils.h"
 #include "freertos/task.h"
 
+String deviceName();  // sticky-os.ino: the name from the setup app, or "Sticky-<id>"
+
 static microlink_t *tsMl = nullptr;
 static volatile microlink_state_t tsState = ML_STATE_IDLE;
-static bool tsOn = false;
-static String tsKey, tsName;  // copied in tsBegin(): cfg is read on the main task only
+// tsWant: what the switch says. tsTask makes MicroLink follow it (tsApplied) and ends; MicroLink's
+// handle is kept while off, so a connection being made on another task never loses it.
+static volatile bool tsWant = false, tsApplied = false, tsTaskAlive = false;
+static portMUX_TYPE tsMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t tsStartedAt;
+static bool tsBegun = false;
+static String tsKey, tsName;  // read once: a new key or name comes with a restart
 static volatile bool tsScreenChange = false;
 // "ts log on" survives a restart (not a power cut), to see MicroLink from its start.
 RTC_NOINIT_ATTR static uint32_t tsLogMagic;
@@ -39,37 +50,82 @@ static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
   }
 }
 
-static void tsTask(void *) {
-  // MicroLink wants the network up before it starts; it handles drops itself after that.
-  while (WiFi.status() != WL_CONNECTED) vTaskDelay(pdMS_TO_TICKS(1000));
+static void tsStart() {
   size_t before = tsHeapBeforeInt = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   size_t beforePs = tsHeapBeforePs = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-  microlink_config_t c = {};
-  c.auth_key = tsKey.length() ? tsKey.c_str() : nullptr;  // none: interactive login
-  c.device_name = tsName.c_str();
-  c.enable_derp = true;
-  c.enable_stun = true;
-  c.enable_disco = true;
-  c.max_peers = CONFIG_ML_MAX_PEERS;
-  tsMl = microlink_init(&c);
   if (!tsMl) {
-    Serial.println("tailscale: microlink_init failed");
-    tsState = ML_STATE_ERROR;
-    vTaskDelete(nullptr);
-    return;
+    microlink_config_t c = {};
+    c.auth_key = tsKey.length() ? tsKey.c_str() : nullptr;  // none: interactive login
+    c.device_name = tsName.c_str();
+    c.enable_derp = true;
+    c.enable_stun = true;
+    c.enable_disco = true;
+    c.max_peers = CONFIG_ML_MAX_PEERS;
+    microlink_t *ml = microlink_init(&c);
+    if (!ml) {
+      Serial.println("tailscale: microlink_init failed");
+      tsState = ML_STATE_ERROR;
+      return;
+    }
+    microlink_set_state_callback(ml, tsOnState, nullptr);
+    tsMl = ml;
   }
-  microlink_set_state_callback(tsMl, tsOnState, nullptr);
+  tsState = ML_STATE_CONNECTING;
   if (microlink_start(tsMl) != ESP_OK) {
     Serial.println("tailscale: microlink_start failed");
     tsState = ML_STATE_ERROR;
-  } else {
-    tsState = ML_STATE_CONNECTING;
+    return;
   }
-  vTaskDelay(pdMS_TO_TICKS(15000));
-  Serial.printf("tailscale: started; it took %d KB internal RAM, %d KB PSRAM\n",
-                (int)((long)before - (long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL)) / 1024,
-                (int)((long)beforePs - (long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024);
+  for (int i = 0; i < 75 && tsWant; i++) vTaskDelay(pdMS_TO_TICKS(200));
+  if (tsWant)
+    Serial.printf("tailscale: started; it took %d KB internal RAM, %d KB PSRAM\n",
+                  (int)((long)before - (long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL)) / 1024,
+                  (int)((long)beforePs - (long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024);
+}
+
+// Off: the board leaves the tailnet but keeps its node key, so turning on again needs no login.
+static void tsStop() {
+  bool login = tsState == ML_STATE_NEEDS_LOGIN;
+  esp_err_t e = ESP_OK;
+  for (int i = 0; tsMl && i < 4 && (e = microlink_stop(tsMl)) == ESP_ERR_TIMEOUT; i++) {}
+  tsState = ML_STATE_IDLE;
+  if (login) tsScreenChange = true;  // the QR codes app's login card goes
+  Serial.printf("tailscale: off%s\n", e == ESP_OK ? "" : " (some of it still stopping)");
+}
+
+static void tsTask(void *) {
+  for (;;) {
+    portENTER_CRITICAL(&tsMux);
+    bool want = tsWant, done = want == tsApplied;
+    if (done) tsTaskAlive = false;
+    portEXIT_CRITICAL(&tsMux);
+    if (done) break;
+    if (want) {
+      // MicroLink wants the network up before it starts; it handles drops itself after that.
+      while (tsWant && WiFi.status() != WL_CONNECTED) vTaskDelay(pdMS_TO_TICKS(200));
+      if (!tsWant) continue;
+      tsStartedAt = millis();
+      tsApplied = true;
+      tsStart();
+    } else {
+      tsStop();
+      tsApplied = false;
+    }
+  }
   vTaskDelete(nullptr);
+}
+
+void tsSet(bool on) {
+  portENTER_CRITICAL(&tsMux);
+  tsWant = on;
+  bool start = !tsTaskAlive && on != tsApplied;
+  if (start) tsTaskAlive = true;
+  portEXIT_CRITICAL(&tsMux);
+  if (start && xTaskCreatePinnedToCore(tsTask, "tailscale", 6144, nullptr, 1, nullptr, 0) != pdPASS) {
+    tsTaskAlive = false;
+    tsState = ML_STATE_ERROR;
+    Serial.println("tailscale: no memory for its task");
+  }
 }
 
 static const char *const TS_LOG_TAGS[] = {"microlink", "ml_at_sock", "ml_cell", "ml_config", "ml_coord", "ml_coord_tls", "ml_derp", "ml_filter", "ml_h2", "ml_net_io", "ml_net_sw", "ml_noise", "ml_ota", "ml_peer_nvs", "ml_stun", "ml_tcp", "ml_udp", "ml_wg_mgr", "ml_zc", "wg"};
@@ -78,39 +134,67 @@ static void tsLogLevel(bool info) {
 }
 
 void tsBegin() {
+  portENTER_CRITICAL(&tsMux);
+  bool again = tsBegun;
+  tsBegun = true;
+  portEXIT_CRITICAL(&tsMux);
+  if (again) return;  // a silent wake started it already (tsTunnelTo())
   if (tsLogMagic == TS_LOG_ON) {
     tsLogLevel(true);
     Serial.println("tailscale: MicroLink log on (ts log off to stop)");
   }
   tsKey = cfg::str("tailscale.auth_key");
   tsName = cfg::str("tailscale.name");
-  tsOn = cfg::flag("tailscale.enabled");
-  if (!tsOn) return;
-  xTaskCreatePinnedToCore(tsTask, "tailscale", 6144, nullptr, 1, nullptr, 0);
+  if (!tsName.length()) {  // the board's own name: "Studio Mac" is studio-mac
+    char n[64];
+    tsNameFrom(deviceName().c_str(), n, sizeof n);
+    tsName = n;
+  }
+  if (cfg::flag("tailscale.enabled")) tsSet(true);
 }
 
-bool tsEnabled() { return tsOn; }
-bool tsConnected() { return tsMl && microlink_is_connected(tsMl); }
+bool tsEnabled() { return tsWant; }
+bool tsConnected() { return tsWant && tsMl && microlink_is_connected(tsMl); }
+bool tsUsed() { return tsWant || cfg::isSet("tailscale.enabled"); }
+
+TsShown tsShown() {
+  if (!tsWant) return TS_SHOWN_OFF;
+  if (tsConnected()) return TS_SHOWN_UP;
+  switch (tsState) {
+    case ML_STATE_AUTH_FAILED: return TS_SHOWN_KEY_REFUSED;
+    case ML_STATE_NEEDS_LOGIN: return TS_SHOWN_LOGIN;
+    case ML_STATE_ERROR: return TS_SHOWN_FAILED;
+    default: return WiFi.status() == WL_CONNECTED ? TS_SHOWN_CONNECTING : TS_SHOWN_NO_WIFI;
+  }
+}
+
+String tsAddress() {
+  if (!tsConnected()) return "";
+  char ip[16];
+  microlink_ip_to_str(microlink_get_vpn_ip(tsMl), ip);
+  return ip;
+}
+
+String tsHostName() {
+  const char *n = tsMl ? microlink_get_self_name(tsMl) : "";
+  if (!n[0]) return tsName;
+  return String(n).substring(0, strcspn(n, "."));
+}
 
 String tsStatus() {
-  if (!tsOn) return "off";
-  if (!tsMl) return WiFi.status() == WL_CONNECTED ? "connecting" : "waiting for WiFi";
-  switch (tsState) {
-    case ML_STATE_CONNECTED: {
-      char ip[16];
-      microlink_ip_to_str(microlink_get_vpn_ip(tsMl), ip);
-      return String(ip);
-    }
-    case ML_STATE_AUTH_FAILED: return "auth key rejected";
-    case ML_STATE_NEEDS_LOGIN: return "needs a login";
-    case ML_STATE_ERROR: return "error";
-    case ML_STATE_RECONNECTING: return "reconnecting";
+  switch (tsShown()) {
+    case TS_SHOWN_OFF: return "off";
+    case TS_SHOWN_NO_WIFI: return "waiting for WiFi";
+    case TS_SHOWN_LOGIN: return "needs a login";
+    case TS_SHOWN_KEY_REFUSED: return "auth key rejected";
+    case TS_SHOWN_FAILED: return "error";
+    case TS_SHOWN_UP: return tsAddress();
     default: return "connecting";
   }
 }
 
 bool tsLoginUrl(char *out, size_t cap) {
-  if (!tsMl || tsState != ML_STATE_NEEDS_LOGIN) return false;
+  if (!tsWant || !tsMl || tsState != ML_STATE_NEEDS_LOGIN) return false;
   return microlink_get_auth_url(tsMl, out, cap) == ESP_OK && out[0];
 }
 
@@ -120,85 +204,75 @@ bool tsTakeScreenChange() {
   return true;
 }
 
-// ---- URLs
-
-struct TsUrl {
-  String host, path;
-  uint16_t port = 80;
-};
-
-static bool tsParse(const char *url, TsUrl &u) {
-  if (strncmp(url, "http://", 7) != 0) return false;
-  const char *h = url + 7;
-  const char *end = h + strcspn(h, ":/?");
-  if (end == h || end - h > 127) return false;
-  u.host = String(h).substring(0, end - h);
-  if (u.host.endsWith(".")) u.host.remove(u.host.length() - 1);
-  if (*end == ':') {
-    char *pe;
-    long p = strtol(end + 1, &pe, 10);
-    if (p <= 0 || p > 65535) return false;
-    u.port = (uint16_t)p;
-    end = pe;
-  }
-  u.path = (*end == '/' || *end == '?') ? String(end) : String("/");
-  return true;
-}
+// ---- which way
 
 // Host byte order; 0: not a tailnet machine.
 static uint32_t tsResolve(const String &host) {
   if (!tsMl) return 0;
   uint32_t ip = microlink_parse_ip(host.c_str());
-  if (!ip) ip = microlink_resolve(tsMl, host.c_str());
-  if (!ip && host.indexOf(".ts.net") > 0) ip = microlink_resolve(tsMl, host.substring(0, host.indexOf('.')).c_str());
-  return (ip & 0xFFC00000u) == 0x64400000u ? ip : 0;  // 100.64.0.0/10 only
+  if (!ip) ip = microlink_resolve(tsMl, host.c_str());  // its short name, or the whole MagicDNS name
+  return tsIsTailnetIp(ip) ? ip : 0;
 }
 
-bool tsIsTailnetUrl(const char *url) {
-  TsUrl u;
-  return tsParse(url, u) && tsResolve(u.host) != 0;
-}
+// Joining takes a few seconds after a start; a first packet to a machine up to a few more.
+static const uint32_t TS_JOIN_MS = 8000, TS_WAKE_MS = 6000, TS_YOUNG_MS = 30000;
 
-bool tsHttpGet(const char *url, int &status, String &body, String &error, size_t maxBody, uint32_t timeoutMs) {
-  status = 0;
-  body = "";
-  TsUrl u;
-  if (!tsParse(url, u)) { error = "not an http:// link"; return false; }
-  if (!tsConnected()) { error = "not on the tailnet"; return false; }
-  uint32_t ip = tsResolve(u.host);
-  if (!ip) { error = u.host + " is not on the tailnet"; return false; }
-
-  microlink_tcp_socket_t *s = microlink_tcp_connect(tsMl, ip, u.port, timeoutMs);
-  if (!s) { error = "no connection to " + u.host; return false; }
-  // HTTP/1.0 and Connection: close: no chunks, and the end is the server closing.
-  String req = "GET " + u.path + " HTTP/1.0\r\nHost: " + u.host +
-               "\r\nUser-Agent: sticky-os\r\nAccept: */*\r\nConnection: close\r\n\r\n";
-  if (microlink_tcp_send(s, req.c_str(), req.length()) != ESP_OK) {
-    microlink_tcp_close(s);
-    error = "send failed";
-    return false;
+uint32_t tsTunnelTo(const char *host) {
+  String h = host;
+  if (h.endsWith(".")) h.remove(h.length() - 1);
+  uint32_t literal = microlink_parse_ip(h.c_str());
+  bool certain = tsIsTailnetIp(literal) || tsIsTailnetName(h.c_str());
+  if (!certain && !tsIsShortName(h.c_str())) return 0;
+  // A silent wake doesn't start Tailscale unless what it fetches is on the tailnet.
+  if (certain && !tsBegun) tsBegin();
+  if (!tsWant) return 0;
+  // A short name may as well be on this network: waited for only just after a start.
+  uint32_t t0 = millis(), wait = certain || millis() - tsStartedAt < TS_YOUNG_MS ? TS_JOIN_MS : 0;
+  uint32_t ip = 0;
+  for (;;) {
+    TsShown st = tsShown();
+    if (st == TS_SHOWN_UP) ip = tsResolve(h);
+    if (ip || (st != TS_SHOWN_UP && st != TS_SHOWN_CONNECTING)) break;
+    // On the tailnet, but not in its list: the list may still be coming.
+    if (millis() - t0 >= (st == TS_SHOWN_UP && millis() - tsStartedAt > TS_YOUNG_MS ? 0 : wait)) break;
+    vTaskDelay(pdMS_TO_TICKS(50));
   }
-  const size_t cap = maxBody + 2048;  // room for the headers
-  char *buf = (char *)heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
-  if (!buf) { microlink_tcp_close(s); error = "out of memory"; return false; }
-  size_t got = 0;
+  if (!ip || ip == microlink_get_vpn_ip(tsMl)) return 0;
+  return microlink_peer_wake(tsMl, ip, TS_WAKE_MS) ? ip : 0;
+}
+
+// Off, and the login forgotten: the caller restarts the board (MicroLink's keys are in memory too).
+void tsLogout() {
+  tsSet(false);
+  for (int i = 0; i < 400 && tsTaskAlive; i++) delay(50);
+  microlink_factory_reset();
+  Serial.println("tailscale: logged out, its keys erased");
+}
+
+time_t tsLoginEnds() { return tsConnected() ? (time_t)microlink_get_key_expiry(tsMl) : 0; }
+bool tsHasKey() { return tsKey.length() > 0; }
+
+// "ts get <url>": a page through the connections the apps use (netclient.h).
+static void tsGet(const String &url) {
+  NetPlain plain;
+  NetSecure tls;
+  netTrust(tls, false);  // the public CAs, as *.ts.net certificates are
+  HTTPClient http;
+  http.setConnectTimeout(NET_CONNECT_MS);
+  http.setTimeout(10000);
   uint32_t t0 = millis();
-  while (got < cap && millis() - t0 < timeoutMs) {
-    int r = microlink_tcp_recv(s, buf + got, cap - got, 1000);
-    if (r < 0) break;
-    got += (size_t)r;
-  }
-  microlink_tcp_close(s);
-  buf[got] = '\0';
-  if (sscanf(buf, "HTTP/%*d.%*d %d", &status) != 1) {
-    free(buf);
-    error = "no answer from " + u.host;
-    return false;
-  }
-  char *b = strstr(buf, "\r\n\r\n");
-  body = b ? String(b + 4) : String();
-  free(buf);
-  return true;
+  if (!http.begin(url.startsWith("https://") ? (WiFiClient &)tls : plain, url)) return (void)Serial.println("ts: failed: bad address");
+  int code = http.GET();
+  uint32_t ms = millis() - t0;
+  String body;
+  bool ok = code > 0 && netReadBody(http, body, 16384);
+  IPAddress from = url.startsWith("https://") ? tls.localIP() : plain.localIP();
+  if (code > 0)
+    Serial.printf("ts: HTTP %d, %s%u bytes in %lu ms, from %s: %.200s\n", code, ok ? "" : "body not read, ", body.length(),
+                  (unsigned long)ms, from.toString().c_str(), body.c_str());
+  else
+    Serial.printf("ts: failed after %lu ms: %s\n", (unsigned long)ms, HTTPClient::errorToString(code).c_str());
+  http.end();
 }
 
 void tsDevCommand(const String &args) {
@@ -241,6 +315,9 @@ void tsDevCommand(const String &args) {
       }
       free(st);
     }
+  } else if (args == "on" || args == "off") {  // as the switch in Settings, but not kept
+    tsSet(args == "on");
+    Serial.printf("ts: turning %s, until a restart\n", args.c_str());
   } else if (args == "restart") {
     Serial.println("ts: restarting the board");
     Serial.flush();
@@ -251,16 +328,8 @@ void tsDevCommand(const String &args) {
     tsLogLevel(args == "log on");
     Serial.printf("ts: MicroLink log %s, also after a restart\n", args == "log on" ? "on (info)" : "warnings only");
   } else if (args.startsWith("get ")) {
-    int status;
-    String body, err;
-    uint32_t t0 = millis();
-    if (tsHttpGet(args.substring(4).c_str(), status, body, err)) {
-      Serial.printf("ts: HTTP %d, %u bytes in %lu ms: %.200s\n", status, body.length(),
-                    (unsigned long)(millis() - t0), body.c_str());
-    } else {
-      Serial.printf("ts: failed: %s\n", err.c_str());
-    }
+    tsGet(args.substring(4));
   } else {
-    Serial.println("ts: status | mem | log on|off | restart | get <http://host[:port]/path>");
+    Serial.println("ts: status | on | off | mem | log on|off | restart | get <url>");
   }
 }

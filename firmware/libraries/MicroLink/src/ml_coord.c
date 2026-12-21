@@ -39,6 +39,17 @@
 
 static const char *TAG = "ml_coord";
 
+/* Our own MagicDNS name, without the trailing dot. */
+static void self_name_from_node(microlink_t *ml, const cJSON *node) {
+    const cJSON *name = cJSON_GetObjectItem(node, "Name");
+    if (!name || !name->valuestring || !name->valuestring[0]) return;
+    char n[sizeof(ml->self_name)];
+    strlcpy(n, name->valuestring, sizeof(n));
+    size_t len = strlen(n);
+    if (len && n[len - 1] == '.') n[len - 1] = '\0';
+    if (strcmp(n, ml->self_name) != 0) strlcpy(ml->self_name, n, sizeof(ml->self_name));
+}
+
 /* Effective control plane host: NVS override or compiled default */
 #define CTRL_HOST(ml) ((ml)->ctrl_host[0] ? (ml)->ctrl_host : ML_CTRL_HOST)
 
@@ -1398,6 +1409,7 @@ static int do_register(microlink_t *ml, ml_noise_state_t *noise) {
     /* Extract our VPN IP from Node.Addresses */
     cJSON *node = cJSON_GetObjectItem(resp_json, "Node");
     if (node) {
+        self_name_from_node(ml, node);
         cJSON *addresses = cJSON_GetObjectItem(node, "Addresses");
         if (addresses && addresses_ip6(addresses, ml->vpn_ip6)) ml->has_vpn_ip6 = true;
         if (addresses && cJSON_GetArraySize(addresses) > 0) {
@@ -1857,6 +1869,7 @@ static int add_endpoints_to_json(microlink_t *ml, cJSON *root) {
 static void parse_self_node_from_map(microlink_t *ml, cJSON *map_json) {
     cJSON *node = cJSON_GetObjectItem(map_json, "Node");
     if (!node) return;
+    self_name_from_node(ml, node);
 
     /* Extract VPN IP if not already set */
     if (ml->vpn_ip == 0) {
@@ -1911,6 +1924,7 @@ static void parse_self_node_from_map(microlink_t *ml, cJSON *map_json) {
     /* Parse KeyExpiry (ISO 8601: "YYYY-MM-DDTHH:MM:SSZ") */
     cJSON *key_expiry = cJSON_GetObjectItem(node, "KeyExpiry");
     if (key_expiry && key_expiry->valuestring) {
+        ml->key_expiry_epoch = 0;  /* year 1: expiry turned off for this node */
         int yr, mo, dy, hr, mn, sc;
         if (sscanf(key_expiry->valuestring, "%d-%d-%dT%d:%d:%d",
                    &yr, &mo, &dy, &hr, &mn, &sc) >= 6 &&
@@ -2507,6 +2521,7 @@ static void lp_handle_message(microlink_t *ml, const char *json, size_t len) {
     /* Update VPN IP if present */
     cJSON *node = cJSON_GetObjectItem(update_json, "Node");
     if (node) {
+        self_name_from_node(ml, node);
         cJSON *addresses = cJSON_GetObjectItem(node, "Addresses");
         if (addresses && addresses_ip6(addresses, ml->vpn_ip6)) ml->has_vpn_ip6 = true;
         if (addresses && cJSON_GetArraySize(addresses) > 0) {

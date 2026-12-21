@@ -87,6 +87,8 @@ jobs:
         run: firmware/test/qr/run.sh
       - name: Home Assistant connection (addresses, the websocket handshake and frames, the login message)
         run: firmware/test/hass/run.sh
+      - name: Tailscale (which hosts are the tailnet's, and what may go outside the tunnel)
+        run: firmware/test/tsroute/run.sh
       - name: Home Assistant app (dashboards to views, every common card type, a stand-in Home Assistant and firmware)
         run: apps/hass/test/run.sh
       - name: ClujBus (Romania's time, the 20 minute window, the timetables)

@@ -529,6 +529,7 @@ struct microlink_s {
     /* State (atomic reads from any task, writes only from coord) */
     volatile microlink_state_t state;
     volatile uint32_t vpn_ip;
+    char self_name[64];  /* our MagicDNS name, as the control server gave it (may be "name-1") */
     uint8_t vpn_ip6[16];                /* our tailnet IPv6 address, if has_vpn_ip6 */
     volatile bool has_vpn_ip6;
 

@@ -1,6 +1,7 @@
 #include "influx.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include "config.h"
 #include "i18n.h"
 #include "net.h"
@@ -42,7 +43,8 @@ bool fetchInflux(CalList &out, String &error) {
   if (!influxConfigured()) return error = T(S_N_INFLUX_NONE), false;
   while (url.endsWith("/")) url.remove(url.length() - 1);
   url += "/api/v2/query?org=" + cfg::str("influx.org");
-  WiFiClientSecure tls;  // for an https:// URL: your own CA (mqtt.ca) when it's set, else the public ones
+  NetSecure tls;  // for an https:// URL: your own CA (mqtt.ca) when it's set, else the public ones
+  NetPlain plain;
   bool ok;
   NetTls *use = nullptr;
   if (url.startsWith("https://")) {
@@ -51,7 +53,7 @@ bool fetchInflux(CalList &out, String &error) {
     tls.setTimeout(10000);
     ok = http.begin(tls, url);
   } else {
-    ok = http.begin(url);
+    ok = http.begin(plain, url);
   }
   std::unique_ptr<NetTls> held(use);
   if (!ok) return error = T(S_N_INFLUX_BAD_ADDRESS), false;

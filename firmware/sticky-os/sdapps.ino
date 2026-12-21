@@ -22,6 +22,7 @@
 #include "src/elf_loader/esp_elf.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include "src/sdapp/sticky_app.h"
 #include "src/sdapp/appstore.h"
 #include "hass.h"
@@ -627,7 +628,7 @@ static int apiHttpReq(const char *method, const char *url, const char *body, cha
   int ret = -2;
   {
     HTTPClient http;
-    WiFiClientSecure tls;
+    NetSecure tls;
     netTrust(tls, false);
     http.setReuse(false);
     http.setUserAgent("StickyOS/1.20");

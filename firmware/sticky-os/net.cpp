@@ -4,6 +4,7 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include <algorithm>
 
 #include "config.h"
@@ -546,7 +547,7 @@ bool fetchWeather(Weather &w, String &error) {
   error = "";
   if (!netUp() || !weatherKnowsWhere()) return error = T(S_N_NO_WIFI), false;
   NetTls use;
-  WiFiClientSecure tls;
+  NetSecure tls;
   tls.setCACert(LETSENCRYPT_CA);  // api.open-meteo.com is on Let's Encrypt
   tls.setHandshakeTimeout(NET_HANDSHAKE_S);
   tls.setTimeout(10000);          // or body reads stop after the stream's 1 s default
@@ -621,7 +622,7 @@ bool busNeedsKey(const char *code) {
 // One https GET for the Bus app into `body`: the status (200: read whole).
 static int busGet(const String &url, String &body, size_t max, bool tapi) {
   NetTls use;
-  WiFiClientSecure tls;
+  NetSecure tls;
   netTrust(tls, false);
   tls.setTimeout(15000);
   HTTPClient http;
@@ -775,7 +776,7 @@ bool fetchHourly(long date, HourlyDay &out, String &error) {
   error = "";
   if (!netUp() || !weatherKnowsWhere()) return error = T(S_N_NO_WIFI), false;
   NetTls use;
-  WiFiClientSecure tls;
+  NetSecure tls;
   tls.setCACert(LETSENCRYPT_CA);  // api.open-meteo.com, as fetchWeather
   tls.setHandshakeTimeout(NET_HANDSHAKE_S);
   tls.setTimeout(10000);
@@ -830,8 +831,8 @@ bool fetchHourly(long date, HourlyDay &out, String &error) {
 // Every wait is bounded: the TCP connect 4 s, the TLS handshake 8 s, the
 // broker's answer (CONNACK) 5 s. `why` says what failed, for the screen.
 struct Broker {
-  WiFiClientSecure tls;
-  WiFiClient plain;
+  NetSecure tls;
+  NetPlain plain;
   PubSubClient mqtt;
   String host;  // PubSubClient keeps the pointer
   String why;

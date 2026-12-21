@@ -5,6 +5,7 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "netclient.h"
 #include <memory>
 
 #include "config.h"
@@ -248,8 +249,8 @@ static int httpGet(String url, bool allowHttp, bool api, Sink &sink, String &why
       why = "not an https address: " + hostOf(url);
       return -100;
     }
-    WiFiClientSecure tls;
-    WiFiClient plain;
+    NetSecure tls;
+    NetPlain plain;
     std::unique_ptr<NetTls> use;
     if (https) {
       netTrust(tls, false);  // the public CA bundle: GitHub and its download hosts; an 8 s handshake
