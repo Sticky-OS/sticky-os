@@ -71,6 +71,8 @@ jobs:
         run: firmware/test/ics/run.sh
       - name: Background refresh schedule tests
         run: firmware/test/refresh/run.sh
+      - name: When asleep (the picture the screen shows, and which photo is next)
+        run: firmware/test/sleepscreen/run.sh
       - name: Screen lock (the PIN pad's steps, the wait after wrong tries)
         run: firmware/test/lock/run.sh
       - name: AI service (OpenAI or OpenRouter by the key, the models, the errors)

@@ -606,6 +606,8 @@ export const GROUPS = [
     blurb: 'The networks the board joins, tried from the top. Passwords can be written, never read back.' },
   { id: 'device', title: 'Name, language and time', prefixes: ['device', 'language'], area: 'board',
     blurb: 'What the board is called, the language of its screens, dates and keyboard (the AI answers in it too), and the local time it shows. This page stays in English for now.' },
+  { id: 'sleep', title: 'When asleep', prefixes: ['sleep'], area: 'board',
+    blurb: 'E-paper keeps its picture with no power, so a sleeping board can show one of yours. A small moon in the corner says it’s asleep; any button brings back the screen you were on. Also in Settings → When asleep on the board.' },
   { id: 'refresh', title: 'Background refresh', prefixes: ['refresh'], area: 'board',
     blurb: 'Wake silently while asleep to update the screen on a schedule, then go straight back to sleep. Off by default; also in Settings → Background refresh on the board.' },
   { id: 'weather', title: 'Weather', prefixes: ['weather'], area: 'apps', apps: ['weather'],
@@ -685,6 +687,10 @@ export const KEY_INFO = {
   'telemetry.enabled': { label: 'Send readings to my broker' },
   'quotes.online':     { label: 'Quotes from ZenQuotes', help: 'Once a day, and when you tap New quote, the board asks zenquotes.io for a quote. Without WiFi, or when ZenQuotes asks for a pause, the board’s own list stands in.' },
   'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an AI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
+  'sleep.screen':      { label: 'The screen shows', options: {
+    screen: 'The screen as it was', picture: 'My picture', photos: 'My photos, a different one each time',
+  }, help: 'My photos takes turns: the board’s photos first, then the ones on its microSD card. A screen that background refresh updates stays on, and keeps updating. Turn off has its own screen.' },
+  'sleep.photo':       { label: 'My picture', type: 'photo', help: 'One of the photos on the board. With none picked, the board shows sleep.jpg from the top of its microSD card (a baseline JPEG), if there is one.' },
   'refresh.interval':  { label: 'Frequency', options: {
     off: 'Off', '30m': 'Every 30 minutes', '1h': 'Every hour', '2h': 'Every 2 hours',
     '3h': 'Every 3 hours', '6h': 'Every 6 hours', daily: 'Once a day',
@@ -2047,7 +2053,7 @@ class App {
   groupCard(g) {
     const basic = g.keys.filter((k) => !isAdvanced(k)), adv = g.keys.filter(isAdvanced);
     const card = h('div.card', h('div.card-head', h('h2', g.title)), g.blurb ? h('p.blurb', g.blurb) : null);
-    for (const k of basic) card.append(isWifiList(k) ? this.wifiEditor(k) : this.field(k));
+    for (const k of basic) if (this.fieldShown(k)) card.append(isWifiList(k) ? this.wifiEditor(k) : this.field(k));
     if (adv.length) {
       const open = this.openAdv.has(g.id) || adv.some((k) => this.edits.has(k.key) || this.errors.has(k.key));
       const d = h('details.advanced', { open },
@@ -2057,6 +2063,11 @@ class App {
       card.append(d);
     }
     return card;
+  }
+
+  // My picture only matters while it's the choice (or has a change to save or an error).
+  fieldShown(k) {
+    return k.key !== 'sleep.photo' || !this.key('sleep.screen') || this.value('sleep.screen') === 'picture' || this.edits.has(k.key) || this.errors.has(k.key);
   }
 
   // ------------------------------------------------------------ fields
@@ -2074,6 +2085,7 @@ class App {
     let control, labelFor = id;
 
     if (type === 'ics') { control = this.icsControl(k, id, describedBy); labelFor = null; }
+    else if (type === 'photo') { control = this.photoControl(k, id, describedBy); labelFor = null; }
     else if (type === 'qrcards') { control = this.qrCardsControl(k, id, describedBy); labelFor = null; }
     else if (k.secret) { control = this.secretControl(k, id, info, describedBy); labelFor = null; }
     else if (type === 'bool') {
@@ -2256,6 +2268,26 @@ class App {
       ? h('button.btn.quiet.small', { type: 'button', onclick: () => { rows.push({ label: '', payload: '' }); this.rerender(); } }, '+ Add card')
       : null;
     return h('div.qr-cards', ...els, addBtn ? h('div.row', addBtn) : null);
+  }
+
+  // One of the board's photos, by its picture; none: the card's sleep.jpg.
+  photoControl(k, id, describedBy) {
+    const ph = this.ph, cur = this.value(k.key) || '';
+    if (!this.info?.photos) return h('p.muted', 'This board keeps no photos.');
+    if (!ph.list && !ph.loading) queueMicrotask(() => this.loadPhotos());
+    if (!ph.list) return h('p.muted', h('span.spinner.inline', { 'aria-hidden': 'true' }), ' Asking the board for its photos…');
+    const pick = (value, thumb, title) => h('label.ph-pick', { class: value === cur ? 'on' : '' },
+      h('input.sr-only', { id: `${id}-${value || 'card'}`, type: 'radio', name: id, value, checked: value === cur, onchange: () => this.stage(k, value) }),
+      thumb, h('span.small', title));
+    const gone = cur && !ph.list.some((e) => e.id === cur);
+    return h('div.ph-picks', { role: 'radiogroup', 'aria-labelledby': id + '-label', 'aria-describedby': describedBy },
+      pick('', h('span.ph-thumb', h('span.muted.small', 'microSD')), 'sleep.jpg on the card'),
+      ...ph.list.map((e) => {
+        const t = ph.thumbs.get(e.id);
+        return pick(e.id, h('span.ph-thumb', { class: e.orient, 'data-photo': e.id }, t ? levelsCanvas(t.levels, t.w, t.h, 'ph-thumb-img') : h('span.muted.small', '…')), e.title || e.id);
+      }),
+      gone ? h('p.notice.error', 'The picture you picked isn’t on the board any more. Pick another.') : null,
+      h('p.small', h('a', { href: '#photos', onclick: (e) => { e.preventDefault(); this.show('photos', { focus: true }); } }, ph.list.length ? 'Add another photo' : 'Send a photo to the board')));
   }
 
   tzControl(k, id, describedBy) {
@@ -2943,20 +2975,20 @@ class App {
       const r = await this.client.request('photo_list');
       ph.list = r.photos || []; ph.storage = r.storage || ph.storage;
       if (this.info?.photos) this.info.photos.count = ph.list.length;
-      if (this.section === 'photos') this.rerender();
+      if (this.section === 'photos' || this.section === 'sleep') this.rerender();
       for (const e of ph.list) {   // thumbnails one at a time, after the list is up
         if (ph.thumbs.has(e.id) || !this.connected) continue;
         try {
           const t = await this.client.request('photo_thumb', { photo: e.id }, { quiet: true });
           ph.thumbs.set(e.id, { w: t.w, h: t.h, levels: unpack2(fromBase64(t.data), t.w, t.h) });
-          const box = document.querySelector(`#ph-del-${e.id}`)?.closest('.ph-item')?.querySelector('.ph-thumb');
+          const box = document.querySelector(`#ph-del-${e.id}`)?.closest('.ph-item')?.querySelector('.ph-thumb') || document.querySelector(`.ph-thumb[data-photo="${e.id}"]`);
           box?.replaceChildren(levelsCanvas(ph.thumbs.get(e.id).levels, t.w, t.h, 'ph-thumb-img'));
         } catch (err) { this.log('warn', `thumbnail of ${e.id}: ${err.message}`); }
       }
     } catch (e) {
       ph.list = ph.list || [];
       this.toast('Couldn’t list the board’s photos: ' + friendlyError(e, this.transport?.kind), 'error');
-      if (this.section === 'photos') this.rerender();
+      if (this.section === 'photos' || this.section === 'sleep') this.rerender();
     } finally { ph.loading = false; }
   }
 

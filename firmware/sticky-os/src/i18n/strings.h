@@ -226,6 +226,12 @@ S(S_SET_SLEEP, "Sleep on battery")
 S(S_AFTER_MINUTES, "After %d minutes")  // always 5 or 30
 S(S_NEVER, "Never")
 S(S_SET_SLEEP_HINT, "without a touch or a button")  // under "After 5 minutes"
+S(S_SET_SLEEP_SCREEN, "When asleep")
+S(S_SLEEP_PICTURE, "My picture")
+S(S_SLEEP_PICTURE_HINT, "Picked in the setup app, or sleep.jpg from the card")
+S(S_SLEEP_PHOTOS, "My photos")
+S(S_SLEEP_PHOTOS_HINT, "A different one each time")
+S(S_SLEEP_SCREEN_NOTE, "With background refresh on, a screen it updates stays instead.")
 S(S_SET_HOME_APPS, "Home screen apps")
 S(S_ALWAYS_SHOWN, "Always shown")
 S(S_SHOWN, "Shown")

@@ -131,6 +131,8 @@ then 1, 2, 4 and every 5 minutes.
 | `buttons.hold_ok` | What holding OK does: one action, `menu` (the OK menu), `off`, `sleep`, `voice`, `refresh`, `clean`, `home`, `quick` (quick settings), `lock`, `shot` (a screenshot to the microSD card's `screenshots` folder), or `app:<id>` (a built-in app's id, such as `app:weather`, or an installed app's package id). In Notes and the Recipes list holding OK always records. Never set, a board with `openai.api_key` records (`voice`). Also in Settings → Buttons | `menu` |
 | `buttons.menu` | The OK menu's tiles: up to 6 actions, comma-separated, none twice, not `menu`. `off` goes first when it's missing; `voice` is `clean` on a board that can't record. Also in Settings → Buttons | `off,sleep,voice,home,shot` |
 | `buttons.hold_updown` | What holding UP and DOWN for 2 seconds does: one action, as `buttons.hold_ok`. Also in Settings → Buttons | `sleep` |
+| `sleep.screen` | What the screen shows while asleep: `screen` (as it was), `picture` (`sleep.photo`) or `photos` (the board's photos, then the card's, the next one each time). See *When asleep* under [The apps](#the-apps). Also in Settings → When asleep | `screen` |
+| `sleep.photo` | The picture for `picture`: the id of a photo on the board (8 hex digits; the setup app shows them to pick from). Empty, or deleted since: `sleep.jpg` from the top of the microSD card | none |
 | `buttons.off_screen` | What Turn off leaves on the screen: `logo` (the logo, or `poweroff.jpg` from the card) or `screen` (the screen as it was) | `logo` |
 
 An action that can't run on the board (an app that isn't on Home, `voice`
@@ -513,6 +515,16 @@ Controls inside an app:
   status bar, or in the top corner in full screen, to say the board is asleep
   and the screen isn't updating. The last forecast and located town stay in
   RTC memory across sleep, so waking shows them at once.
+- **When asleep** (Settings → When asleep, or the setup app's *When asleep*
+  section): *As it was*, the default, keeps the screen as above. *My picture*
+  fills the screen with one picture: a photo on the board, picked in the
+  setup app, or else `sleep.jpg` from the top of the microSD card (a baseline
+  JPEG). *My photos* shows a different one each time the board sleeps: the
+  photos on the board, then the card's, and round again. The moon is in the
+  top corner, and any button (DOWN too) brings back the screen you were on.
+  With no picture, or none it can read, the screen stays as it was. A screen
+  that background refresh (below) will update stays too, and keeps updating.
+  A locked board still wakes locked, and Turn off has its own screen.
 - **DOWN while asleep: refresh and sleep again.** On Home, Weather or
   Calendar, a press of DOWN wakes the board quietly (no boot screen, no
   beep), fetches the weather (and the calendar, on Calendar), redraws the

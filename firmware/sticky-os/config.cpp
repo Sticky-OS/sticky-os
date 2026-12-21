@@ -1,6 +1,7 @@
 #include "config.h"
 #include "qr.h"
 #include "buttons_core.h"
+#include "sleepscreen.h"
 #include <Preferences.h>
 #include "esp_heap_caps.h"
 #ifndef CFG_HOST_TEST
@@ -66,6 +67,8 @@ static const CfgKey KEYS[] = {
   {"buttons.menu",        "btn_menu",    CFG_STR,    false, CHK_BTN_MENU, 3,  200,   "off,sleep,voice,home,shot", "The OK menu's tiles, up to 6 (Turn off is always one)"},
   {"buttons.hold_updown", "btn_updown",  CFG_STR,    false, CHK_BTN_ACTION, 3, 40, "sleep",                  "What holding UP and DOWN for 2 s does"},
   {"buttons.off_screen",  "btn_off_scr", CFG_STR,    false, CHK_BTN_OFFSCR, 4, 6,  "logo",                   "Turned off: the logo (or poweroff.jpg), or the screen as it was"},
+  {"sleep.screen",        "slp_screen",  CFG_STR,    false, CHK_SLEEP_SCREEN, 6, 7, "screen",                "Asleep: the screen as it was, my picture, or my photos in turn"},
+  {"sleep.photo",         "slp_photo",   CFG_STR,    false, CHK_PHOTO_ID, 0, 8,    "",                       "My picture: a photo on the board; empty: the card's sleep.jpg"},
   {"tailscale.enabled",   "ts_on",       CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Join your tailnet while awake (experimental)"},
   {"tailscale.auth_key",  "ts_key",      CFG_STR,    true,  CHK_TOKEN,  0,    128,   "",                       "Tailscale auth key (tskey-auth-...)"},
   {"tailscale.name",      "ts_name",     CFG_STR,    false, CHK_HOST,   0,    63,    "",                       "Name on the tailnet; empty: the board's name"},
@@ -472,6 +475,8 @@ static bool checkString(const CfgKey &k, const String &v, String &err) {
       break;
     case CHK_BTN_ACTION: ok = btnValidAction(v.c_str()); break;
     case CHK_BTN_OFFSCR: ok = btnValidOffScreen(v.c_str()); break;
+    case CHK_SLEEP_SCREEN: ok = sleepScreenValid(v.c_str()); break;
+    case CHK_PHOTO_ID: ok = sleepPhotoValid(v.c_str()); break;
     case CHK_BTN_MENU: {
       char buf[96];
       if (!btnValidMenu(v.c_str(), buf, sizeof buf)) {

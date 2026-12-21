@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <algorithm>
 #include "config.h"
+#include "sleepscreen.h"
 #include "provjson.h"
 #include "qr.h"
 #include "buttons_core.h"
@@ -102,6 +103,11 @@ static String keysJson() {
     if (k.check == CHK_BTN_OFFSCR) {
       s += ",\"options\":[";
       for (int j = 0; j < BTN_OFF_SCREEN_COUNT; j++) s += String(j ? "," : "") + "\"" + BTN_OFF_SCREENS[j] + "\"";
+      s += "]";
+    }
+    if (k.check == CHK_SLEEP_SCREEN) {
+      s += ",\"options\":[";
+      for (int j = 0; j < SLEEP_SCREEN_COUNT; j++) s += String(j ? "," : "") + "\"" + SLEEP_SCREENS[j] + "\"";
       s += "]";
     }
     if (k.check == CHK_BTN_MENU) s += String(",\"max_items\":") + BTN_MENU_MAX;

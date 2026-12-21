@@ -106,6 +106,7 @@
 #include "cardfiles.h"
 #include "config.h"
 #include "shot_core.h"
+#include "sleepscreen.h"
 #include "games.h"
 #include "chess_room.h"
 #include "tutor7_core.h"
@@ -300,7 +301,7 @@ enum Screen { SCREEN_HOME, SCREEN_APP, SCREEN_QUICK, SCREEN_WELCOME };
 enum SettingsPage {
   SP_MAIN, SP_ROTATION, SP_TEMPERATURE, SP_SLEEP, SP_APPS, SP_WIFI, SP_WIFI_SCAN, SP_WIFI_NET, SP_UPDATE, SP_LANGUAGE,
   SP_REFRESH, SP_REFRESH_FREQ, SP_REFRESH_START, SP_REFRESH_END, SP_REFRESH_TARGET, SP_REFRESH_BATTERY, SP_LOCK,
-  SP_TAILSCALE, SP_BUTTONS, SP_BTN_OFF_SCREEN  // Settings > Buttons, and its Screen when off (buttons.ino; the rest are a chooser card)
+  SP_TAILSCALE, SP_SLEEP_SCREEN, SP_BUTTONS, SP_BTN_OFF_SCREEN  // Settings > Buttons, and its Screen when off (buttons.ino; the rest are a chooser card)
 };
 
 // One row of a list screen (Settings, About). Long lists turn a page at a time.
@@ -591,6 +592,8 @@ static BtnRef btnHoldOk(bool log = false);
 static BtnRef btnHoldUpDown(bool log = false);
 static int btnMenu(BtnRef out[BTN_MENU_MAX], bool log = false);
 RTC_DATA_ATTR static bool rtcOff;
+RTC_DATA_ATTR static bool rtcSleepPicture;  // asleep with a picture on the screen (sleep.screen), not the screen it was on
+static bool photoStoreUp;  // photoStoreBegin() has run: not in a silent refresh
 static bool sleepingNow;  // deepSleep(): the screen stays, with a moon (fullScreenOn(), drawBar())
 static bool fullScreenOn();
 static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
@@ -3469,6 +3472,15 @@ static std::vector<ListRow> settingsRows() {
         add(ROW_RADIO, i, -1, v, i ? T(S_SET_SLEEP_HINT) : "", settings.sleepChoice == i);
       }
       return rows;
+    case SP_SLEEP_SCREEN: {
+      SleepScreen now = sleepScreenOf(cfg::str("sleep.screen").c_str());
+      add(ROW_BACK, -1, -1, T(S_SET_SLEEP_SCREEN), "");
+      add(ROW_RADIO, SLEEP_AS_IT_WAS, -1, T(S_BTN_OFF_KEEP), T(S_BTN_OFF_KEEP_HINT), now == SLEEP_AS_IT_WAS);
+      add(ROW_RADIO, SLEEP_PICTURE, -1, T(S_SLEEP_PICTURE), T(S_SLEEP_PICTURE_HINT), now == SLEEP_PICTURE);
+      add(ROW_RADIO, SLEEP_PHOTOS, -1, T(S_SLEEP_PHOTOS), T(S_SLEEP_PHOTOS_HINT), now == SLEEP_PHOTOS);
+      add(ROW_INFO, -1, -1, "", T(S_SLEEP_SCREEN_NOTE));
+      return rows;
+    }
     case SP_BUTTONS:
     case SP_BTN_OFF_SCREEN:
       btnSettingsRows(rows);
@@ -3702,6 +3714,8 @@ static std::vector<ListRow> settingsRows() {
   if (SLEEP_MINUTES[settings.sleepChoice]) snprintf(v, sizeof v, T(S_SLEEP_AFTER), SLEEP_MINUTES[settings.sleepChoice]);
   else utf8Copy(v, T(S_NEVER), sizeof v);
   add(ROW_LINK, SP_SLEEP, SI_SLEEP, T(S_SET_SLEEP), v);
+  static const StrId SLEEP_NAMES[] = {S_BTN_OFF_KEEP, S_SLEEP_PICTURE, S_SLEEP_PHOTOS};
+  add(ROW_LINK, SP_SLEEP_SCREEN, 100 + APP_PHOTOS, T(S_SET_SLEEP_SCREEN), T(SLEEP_NAMES[sleepScreenOf(cfg::str("sleep.screen").c_str())]));
   add(ROW_LINK, SP_BUTTONS, SI_POWER, T(S_SET_BUTTONS), TF(S_BTN_SUMMARY, btnName(btnHoldOk()).c_str()));
   add(ROW_LINK, SP_REFRESH, SI_CHECK, T(S_SET_REFRESH), refreshSummary(loadRefreshConfig()));
   add(ROW_LINK, SP_LOCK, SI_LOCK, T(S_SET_LOCK), lockSummary());
@@ -3879,6 +3893,10 @@ static void settingsTap(int y) {
       if (settingsPage == SP_REFRESH_BATTERY) {
         refreshSetInt("refresh.min_battery", r.id);
         return settingsOpenPage(SP_REFRESH);
+      }
+      if (settingsPage == SP_SLEEP_SCREEN) {
+        btnSet("sleep.screen", SLEEP_SCREENS[r.id]);
+        return settingsOpenPage(SP_MAIN);
       }
       if (settingsPage == SP_LOCK) {  // when it locks by itself: the page stays, with its other rows
         lockSetAfter(r.id);
@@ -6138,6 +6156,83 @@ static void logHeap(const char *step) {
 
 static void sleepPins(bool off);
 
+// The moon's badge onto a picture in photoBuffer, top right: show() draws it over the screen, but a
+// four-grey picture covers the canvas.
+static void sleepMoonOnPhoto() {
+  const int bx = W - 52, by = 8, bw = 44, bh = 36;
+  auto draw = [&](uint16_t inside) {  // INK: only the shape, to tell its corners from the picture
+    canvas->fillRect(bx, by, bw, bh, PAPER);
+    canvas->fillRoundRect(bx, by, bw, bh, 10, inside);
+  };
+  static bool in[bw * bh];
+  draw(INK);
+  for (int i = 0; i < bw * bh; i++) in[i] = canvas->getPixel(bx + i % bw, by + i / bw) == INK;
+  draw(PAPER);
+  canvas->drawRoundRect(bx, by, bw, bh, 10, INK);
+  moonIcon(W - 40, 17, INK, PAPER);
+  for (int i = 0; i < bw * bh; i++) {
+    if (!in[i]) continue;
+    int x = bx + i % bw, y = by + i / bw, shift = (3 - (x & 3)) * 2;
+    uint8_t &b = photoBuffer[y * (W / 4) + x / 4];
+    b = (b & ~(3 << shift)) | (canvas->getPixel(x, y) == INK ? 0 : 3) << shift;
+  }
+}
+
+// The picture this sleep shows (sleep.screen), filling the screen, with the moon. False with none, or
+// none that can be read: the screen stays as it was.
+static bool drawSleepPicture(SleepScreen choice) {
+  if (!panel || setupMode || !photoStoreUp) return false;
+  if (!photoBuffer) photoBuffer = (uint8_t *)heap_caps_malloc(NW / 4 * NW, MALLOC_CAP_SPIRAM);
+  if (!photoBuffer) return false;
+  uint32_t t = millis();
+  const char *why = "";
+  char name[64] = "";
+  bool drawn = false;
+  if (choice == SLEEP_PICTURE) {
+    String id = cfg::str("sleep.photo");
+    for (int i = 0; i < photoStoreCount() && !drawn && id.length(); i++)
+      if (id == photoStoreAt(i)->id) drawn = photoStoreRender(i, photoBuffer, W, H, true, &why), strlcpy(name, id.c_str(), sizeof name);
+    if (!drawn && cardIn() && cardMount()) {
+      strlcpy(name, "sleep.jpg", sizeof name);
+      drawn = jpegRender(CARD_ROOT "/sleep.jpg", photoBuffer, W, H, false, &why);
+    }
+  } else {
+    photosReady = photosMount();  // the card as it is now
+    int onBoard = photoStoreCount(), total = photoTotal(), place = prefs.getInt("slp_next", 0);
+    for (int i = 0; i < sleepPhotoTries(total) && !drawn; i++) {
+      int at = sleepPhotoAt(place, total, i);
+      if (at < onBoard) strlcpy(name, photoStoreAt(at)->id, sizeof name), drawn = photoStoreRender(at, photoBuffer, W, H, true, &why);
+      else drawn = photoRender(at - onBoard, photoBuffer, W, H, name, sizeof name, &why);
+      if (drawn) prefs.putInt("slp_next", sleepPhotoAfter(at, total));
+      else Serial.printf("sleep: photo %s: %s\n", name, why);
+    }
+  }
+  if (!drawn) return Serial.printf("sleep: no picture to show (%s %s), the screen as it was\n", name, why), false;
+  shotNote = "";
+  canvas->fillScreen(PAPER);
+  sleepMoonOnPhoto();
+  Serial.printf("sleep: %s ready in %lu ms\n", name, (unsigned long)(millis() - t));
+  showGrey(photoBuffer, 0);
+  return true;
+}
+
+// Seconds to the timer wake that refreshes the screen that's on; 0: none.
+static uint32_t sleepNextRefresh(bool off) {
+  RefreshConfig rc = loadRefreshConfig();
+  if (off || !refreshScreenEligible(rc.target, currentRefreshScreen())) return 0;  // off: no refreshes
+  return refreshNextWakeSeconds(rc, makeRefreshContext());
+}
+
+// The screen a sleep leaves: a picture (sleep.screen), or as it was, drawn once more with a full
+// refresh and the moon that says it's asleep (e-paper keeps it with no power).
+static void drawSleepScreen(bool off) {
+  sleepingNow = true;
+  quietWake = false;
+  SleepScreen choice = sleepScreenOf(cfg::str("sleep.screen").c_str());
+  rtcSleepPicture = sleepMayShowPicture(choice, off, sleepNextRefresh(off)) && drawSleepPicture(choice);
+  if (!rtcSleepPicture) render(true);  // with an installed app still open: it's drawn as it is, not as it would start
+}
+
 static void deepSleep(bool redraw, bool off) {
   pickDrop();
   okMenuOpen = false;
@@ -6152,13 +6247,7 @@ static void deepSleep(bool redraw, bool off) {
   if (dataLock) xSemaphoreTake(dataLock, portMAX_DELAY);
   if (weather.ok) rtcWeather = weather;
   if (dataLock) xSemaphoreGive(dataLock);
-  // The screen stays as it was (e-paper keeps a picture with no power), drawn
-  // once more with a full refresh and the moon that says it's asleep.
-  if (redraw && panel) {
-    sleepingNow = true;
-    quietWake = false;
-    render(true);  // with an installed app still open: it's drawn as it is, not as it would start
-  }
+  if (redraw && panel) drawSleepScreen(off);
   sdAppsLeave();  // an installed app closes (it may save its state): it isn't kept across sleep
   panelWaitIdle();  // the moon's full refresh, queued by render(), is on the panel first
   if (panel) seeed_epaper_panel_sleep(panel);
@@ -6168,10 +6257,7 @@ static void deepSleep(bool redraw, bool off) {
 
   sleepPins(off);
 
-  RefreshConfig rc = loadRefreshConfig();
-  RefreshContext rctx = makeRefreshContext();
-  RefreshScreenKind rscr = currentRefreshScreen();
-  uint32_t wakeAfterS = !off && refreshScreenEligible(rc.target, rscr) ? refreshNextWakeSeconds(rc, rctx) : 0;  // off: no refreshes
+  uint32_t wakeAfterS = rtcSleepPicture ? 0 : sleepNextRefresh(off);  // a picture has nothing to refresh
   if (wakeAfterS > 0) {
     esp_sleep_enable_timer_wakeup((uint64_t)wakeAfterS * 1000000ULL);
     Serial.printf("power: deep sleep, a button or timer in %lu s (fails %u, battery %d%%%s)\n",
@@ -7662,9 +7748,8 @@ static void devCommands() {
     } else if (line == "sleep") {  // what the quick settings' Sleep now does: the screen stays, with the moon
       deepSleep();
     } else if (line == "sleep preview") {  // the screen deepSleep() leaves, without sleeping (for `shot`)
-      sleepingNow = true;
-      render(true);
-      sleepingNow = false;
+      drawSleepScreen(false);
+      sleepingNow = rtcSleepPicture = false;
     } else if (line == "off preview") {  // the screen Turn off leaves (the logo, or the card's /poweroff.jpg), without turning off
       drawOffScreen();
     } else if (line == "okmenu") {  // the OK menu, as holding OK opens it (with the default setting)
@@ -7689,6 +7774,9 @@ static void devCommands() {
     } else if (line == "settings tailscale") {  // Settings, its Tailscale page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_TAILSCALE);
+    } else if (line == "settings asleep") {  // Settings, its When asleep page
+      openApp(APP_SETTINGS);
+      settingsOpenPage(SP_SLEEP_SCREEN);
     } else if (line == "settings buttons") {  // Settings, its Buttons page
       openApp(APP_SETTINGS);
       settingsOpenPage(SP_BUTTONS);
@@ -7891,6 +7979,7 @@ static void silentRefreshTask(void *arg) {
 static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited, bool manual = false) {
   Serial.println(manual ? "refresh: DOWN pressed while asleep" : "refresh: silent timer wake");
   if (anyButtonPressed()) return true;
+  if (manual && rtcSleepPicture) return true;  // a picture is up, not a screen to refresh: an ordinary wake
 
   RefreshConfig rc = loadRefreshConfig();
   RefreshContext rctx = makeRefreshContext();
@@ -8061,6 +8150,7 @@ void setup() {
     upPresses = downPresses = okPresses = 0;
     interrupts();
   }
+  rtcSleepPicture = false;  // awake: the screen it was on comes back
 
   if (!screenOk) {
     screenOk = screenBegin();
@@ -8089,6 +8179,7 @@ void setup() {
   qrBegin();
   sdAppsBegin();  // a package that crashed the board last time is blocked
   photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
+  photoStoreUp = true;
   if (!netInited) netBegin();  // before the network task: what both tasks read is loaded once, here
   if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
   revertNotice = prefs.getBool("revnote", false) && !setupMode;
