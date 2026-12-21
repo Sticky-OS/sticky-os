@@ -76,8 +76,6 @@ bool photoRender(int index, uint8_t *out, int w, int h, char *name, size_t nameS
   return jpegRender(path.c_str(), out, w, h, false, why);
 }
 
-bool jpegBigBuffer = true;  // perf: serial "photobuf off" reads with stdio's default buffer, for an A/B
-
 bool jpegRender(const char *path, uint8_t *out, int w, int h, bool fit, const char **why) {
   static const char *none = "";
   if (!why) why = &none;
@@ -88,7 +86,7 @@ bool jpegRender(const char *path, uint8_t *out, int w, int h, bool fit, const ch
   // made each a separate read from the card. 16 KB at once (PSRAM; this
   // function isn't re-entered: `work` below is static too).
   static char *readBuf = (char *)heap_caps_malloc(16384, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (readBuf && jpegBigBuffer) setvbuf(job.file, readBuf, _IOFBF, 16384);
+  if (readBuf) setvbuf(job.file, readBuf, _IOFBF, 16384);
 
   static uint8_t work[4096];  // the decoder's own workspace
   JDEC jd;

@@ -600,7 +600,6 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // flashes, comes at 60: after 12 partials while in use, as before, but only
 // about once an hour on a board left on USB updating its clock, instead of
 // every 12 minutes.
-static uint32_t renderStartUs;  // perf: when the last render() began (show() logs the draw time)
 // The frame on the panel (as sent: rotated), in PSRAM. show() skips a frame that
 // is the same, and the full refresh owed for ghosting (fullDue) is done from it
 // once nobody is using the board, instead of in the middle of a tap.
@@ -623,7 +622,7 @@ static bool quietWake;  // a Home Assistant timer wake: nothing shown until it's
 // queue frames, so once idle the panel stays free while they use it.
 static uint8_t *pendingFrame, *sendingFrame;  // PSRAM, 48 KB each; swapped under frameLock
 static bool pendingValid, pendingFull, panelBusy;
-static uint32_t pendingDrawUs, pendingAt;
+static uint32_t pendingAt;
 static SemaphoreHandle_t frameLock;
 static TaskHandle_t displayTaskHandle;
 static uint32_t framesDropped;  // queued, then replaced by a newer one before it was sent
@@ -642,7 +641,6 @@ static void panelWaitIdle(uint32_t maxMs = 5000) {
 }
 
 static void displayTask(void *) {
-  const size_t frameBytes = NW / 8 * NH;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     for (;;) {
@@ -654,12 +652,12 @@ static void displayTask(void *) {
       }
       std::swap(pendingFrame, sendingFrame);
       bool full = pendingFull;
-      uint32_t drawUs = pendingDrawUs, waited = millis() - pendingAt;
+      uint32_t waited = millis() - pendingAt;
       pendingValid = pendingFull = false;
       panelBusy = true;
       xSemaphoreGive(frameLock);
 
-      uint32_t t = millis(), u0 = micros(), sendUs = 0;
+      uint32_t t = millis();
       esp_err_t err;
       if (full) {
         err = seeed_epaper_panel_refresh_area(panel, &FULL, sendingFrame, NW / 8,
@@ -669,17 +667,12 @@ static void displayTask(void *) {
         err = seeed_epaper_panel_write_bitmap(panel, &FULL, sendingFrame, NW / 8,
                                               SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
                                               SEEED_EPAPER_REFRESH_PARTIAL);
-        sendUs = micros() - u0;
         if (err == ESP_OK) err = seeed_epaper_panel_commit(panel, &FULL, SEEED_EPAPER_REFRESH_PARTIAL);
       }
       if (err != ESP_OK) lastSentOk = false;  // what the panel shows is unknown: the next frame is sent whatever it is
-      Serial.printf("screen: %s refresh in %lu ms: %s\n", full ? "full" : "partial",
-                    (unsigned long)(millis() - t), esp_err_to_name(err));
-      Serial.printf("perf: screen draw %lu ms, queued %lu ms, send %lu ms, panel %lu ms (%s)\n",
-                    (unsigned long)(drawUs / 1000), (unsigned long)waited, (unsigned long)(sendUs / 1000),
-                    (unsigned long)((micros() - u0 - sendUs) / 1000), full ? "full: send+panel together" : "partial");
+      Serial.printf("screen: %s refresh in %lu ms (after %lu ms queued): %s\n", full ? "full" : "partial",
+                    (unsigned long)(millis() - t), (unsigned long)waited, esp_err_to_name(err));
     }
-    (void)frameBytes;
   }
 }
 
@@ -696,14 +689,13 @@ static bool displayBegin() {
 }
 
 // Queues `frame` (rotated, as the panel takes it) for the display task.
-static void panelQueue(const uint8_t *frame, bool full, uint32_t drawUs) {
+static void panelQueue(const uint8_t *frame, bool full) {
   const size_t frameBytes = NW / 8 * NH;
   xSemaphoreTake(frameLock, portMAX_DELAY);
   if (pendingValid) framesDropped++;
   memcpy(pendingFrame, frame, frameBytes);
   pendingFull = pendingFull || full;
   pendingValid = true;
-  pendingDrawUs = drawUs;
   pendingAt = millis();
   xSemaphoreGive(frameLock);
   xTaskNotifyGive(displayTaskHandle);
@@ -728,8 +720,6 @@ static void show(bool full) {
     moonIcon(W - 40, 17, INK, PAPER);
   }
   uint32_t u0 = micros();
-  uint32_t drawUs = renderStartUs ? u0 - renderStartUs : 0;
-  renderStartUs = 0;
   rotateCanvas();
   const size_t frameBytes = NW / 8 * NH;
   // lastSent: the newest frame given to the panel (sent, or queued to be).
@@ -745,7 +735,7 @@ static void show(bool full) {
   (full ? fullRefreshes : partialRefreshes)++;
   memcpy(lastSent, rotated, frameBytes);
   lastSentOk = true;
-  panelQueue(rotated, full, drawUs);  // returns at once: the display task sends it
+  panelQueue(rotated, full);  // returns at once: the display task sends it
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
 }
 
@@ -759,7 +749,7 @@ static void showFullWhenQuiet() {
   partials = 0;
   fullRefreshes++;
   Serial.println("screen: a full refresh now it's quiet, to clear ghosts");
-  panelQueue(lastSent, true, 0);
+  panelQueue(lastSent, true);
 }
 
 // Shows the canvas with `photo` (H - top rows of four-grey pixels) from row
@@ -5824,7 +5814,6 @@ static void drawUpdating() {
 
 // Draws the current app. Photos use the four-grey refresh; the rest are black and white.
 static void render(bool full) {
-  renderStartUs = micros();
   // An installed app's code stays loaded only while it's the app on screen (quick settings over it keep it).
   if (sdAppLoaded() && ((screen == SCREEN_APP && app != APP_SDAPPS) || screen == SCREEN_HOME || screen == SCREEN_WELCOME)) sdAppsLeave();
   keyboardShown = redrawDue = false;  // drawing the keyboard sets the first again
@@ -7680,10 +7669,6 @@ static void devCommands() {
         esp_timer_start_once(tapTimer, (uint64_t)ms * 1000);
         Serial.printf("tapin: a tap at %d, %d in %d ms\n", tapX, tapY, ms);
       }
-    } else if (line == "photobuf on" || line == "photobuf off") {  // perf: the photo reader's 16 KB buffer, for an A/B
-      extern bool jpegBigBuffer;
-      jpegBigBuffer = line.endsWith("on");
-      Serial.printf("photobuf: %s\n", jpegBigBuffer ? "16 KB" : "stdio default");
     } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
       lastActivity = millis();
       Serial.println("poke: input now");
@@ -7904,8 +7889,6 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
   return false;
 }
 
-// Startup timeline (perf): "boot: <stage> at <ms since reset>".
-static void bootMark(const char *stage) { Serial.printf("boot: %s at %lu ms\n", stage, (unsigned long)millis()); }
 
 void setup() {
   powerLatch();
@@ -8002,7 +7985,6 @@ void setup() {
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
     if (screenOk) readSensors();
   }
-  bootMark("screen and sensors");
   setRotation(wantedRotation());
   // The boot screen, the right way up, after a start from off or a restart:
   // a full refresh, so the screen that follows can be a quick partial one.
@@ -8012,28 +7994,19 @@ void setup() {
     drawBoot();
     show(true);  // queued: the display task refreshes while the rest of setup() goes on
   }
-  bootMark("boot screen started");
   touchOk = touchBegin() && touchSamplerBegin();
-  bootMark("touch");
   Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   if (!notesInited) notesBegin();  // mounts LittleFS
-  bootMark("notes");
   recipesBegin();
-  bootMark("recipes");
   gamesBegin();
   chessRoomBegin(deviceId());
   gamesUiBegin();
-  bootMark("games");
   booksBegin();
   hourlyCache = (HourlyDay *)heap_caps_calloc(HOURLY_DAYS, sizeof(HourlyDay), MALLOC_CAP_SPIRAM);
-  bootMark("books");
   busBegin();
   qrBegin();
-  bootMark("bus, qr");
   sdAppsBegin();  // a package that crashed the board last time is blocked
-  bootMark("sd apps");
   photoStoreBegin(NW, NH - BAR_H, NH, NW - BAR_H, NW, NH);  // the Photos app's area, landscape and portrait; full screen
-  bootMark("photos");
   if (!netInited) netBegin();  // before the network task: what both tasks read is loaded once, here
   if (cfg::reverted()) prefs.putBool("revnote", true);  // shown until it's dismissed, across restarts
   revertNotice = prefs.getBool("revnote", false) && !setupMode;
@@ -8077,11 +8050,9 @@ void setup() {
     xTaskCreatePinnedToCore(netTask, "net", 12288, nullptr, 1, &netTaskHandle, 0);
     notesWorkerBegin();
   }
-  bootMark("network started");
   render(!bootShown);  // on screen at once; the network fills things in as it answers
   lastActivity = millis();
   beep(2000, 60);
-  bootMark("ready");
   Serial.printf("sticky: ready%s, %u KB free, %u KB PSRAM free\n", setupMode ? " (Bluetooth setup mode)" : "",
                 (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   provSerialBanner();  // the setup app waits for this line after the port's open reset the board

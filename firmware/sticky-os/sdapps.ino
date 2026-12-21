@@ -275,9 +275,7 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   strlcpy(p.name, p.id, sizeof p.name);
   p.version[0] = 0, p.api = 0, p.host = false, p.hass = false, p.hostCount = 0;
   String dir = sdDir(p);
-  uint32_t pt0 = micros();  // perf: where a scan's time goes
   String m = sdReadSmall((dir + "/manifest.json").c_str(), 4096);
-  uint32_t ptManifest = micros() - pt0;
   if (!m.length()) return void(p.state = PKG_BAD);
   strlcpy(p.name, jsonString(m, "name").c_str(), sizeof p.name);
   strlcpy(p.version, jsonString(m, "version").c_str(), sizeof p.version);
@@ -303,9 +301,7 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
   }
   String sig = dir + "/manifest.sig";
   if (!sdExists(sig.c_str())) return void(p.state = PKG_UNSIGNED);
-  uint32_t pt1 = micros();
   if (!sdSignatureOk(m, sig.c_str())) return void(p.state = PKG_BAD_SIG);
-  uint32_t ptSig = micros() - pt1, pt2 = micros();
   if (jsonString(m, "id") != p.id) return void(p.state = PKG_BAD);  // a signed package copied under another name
   bool sawElf = false;
   for (auto &f : sdManifestFiles(m)) {
@@ -325,9 +321,6 @@ static void sdCheck(SdPkg &p, bool deep, uint8_t **elf = nullptr, size_t *elfLen
     else if (isIcon && n == ICON_PX * ICON_PX / 8 && !p.icon) p.icon = bytes;
     else if (bytes) heap_caps_free(bytes);
   }
-  Serial.printf("perf: sdCheck %s (%s): manifest %lu ms, signature %lu ms, files %lu ms\n", p.id,
-                p.where == appstore::CARD ? "card" : "board", (unsigned long)(ptManifest / 1000),
-                (unsigned long)(ptSig / 1000), (unsigned long)((micros() - pt2) / 1000));
   if (p.api < 1 || p.api > STICKY_API_VERSION) p.state = PKG_NEWER_API;
   else if (sdBlocked(p.id)) p.state = PKG_BLOCKED;
   else p.state = sawElf ? PKG_OK : PKG_BAD;
