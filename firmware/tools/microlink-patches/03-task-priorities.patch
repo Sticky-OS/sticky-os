@@ -1,0 +1,48 @@
+--- microlink_internal.h	2026-12-21 14:29:39
++++ microlink_internal.h	2026-12-21 14:29:39
+@@ -65,26 +65,45 @@
+ #ifndef ML_TASK_NET_IO_STACK
+ #define ML_TASK_NET_IO_STACK    (8 * 1024)
+ #endif
++#ifndef ML_TASK_NET_IO_PRIO
+ #define ML_TASK_NET_IO_PRIO     7
++#endif
++#ifndef ML_TASK_NET_IO_CORE
+ #define ML_TASK_NET_IO_CORE     0
++#endif
+ 
+ #ifndef ML_TASK_DERP_TX_STACK
+ #define ML_TASK_DERP_TX_STACK   (14 * 1024)
+ #endif
++#ifndef ML_TASK_DERP_TX_PRIO
+ #define ML_TASK_DERP_TX_PRIO    5
++#endif
++#ifndef ML_TASK_DERP_TX_CORE
+ #define ML_TASK_DERP_TX_CORE    0
++#endif
+ 
+ #ifndef ML_TASK_COORD_STACK
+ #define ML_TASK_COORD_STACK     (12 * 1024)
+ #endif
++#ifndef ML_TASK_COORD_PRIO
+ #define ML_TASK_COORD_PRIO      5
++#endif
++#ifndef ML_TASK_COORD_CORE
+ #define ML_TASK_COORD_CORE      ML_TASK_APP_CORE
++#endif
+ 
+ #ifndef ML_TASK_WG_MGR_STACK
+ #define ML_TASK_WG_MGR_STACK    (8 * 1024)
+ #endif
++#ifndef ML_TASK_WG_MGR_PRIO
+ #define ML_TASK_WG_MGR_PRIO     7
++#endif
++#ifndef ML_TASK_WG_MGR_CORE
+ #define ML_TASK_WG_MGR_CORE     ML_TASK_APP_CORE
++#endif
++
++/* Sticky OS: each task's priority and core can be set before this header
++ * (ml_arduino_config.h), as its stack can (patch 03). */
+ 
+ /* Sticky OS: tasks whose stacks go to PSRAM (ML_TASK_BIT_* mask). Only tasks
+  * that never touch flash (NVS) may: a flash access disables the cache that

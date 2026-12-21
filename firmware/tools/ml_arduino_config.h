@@ -43,3 +43,14 @@
  * internal, trimmed from 8 KB. */
 #define ML_PSRAM_STACK_TASKS (ML_TASK_BIT_NET_IO | ML_TASK_BIT_DERP_TX | ML_TASK_BIT_COORD)
 #define ML_TASK_WG_MGR_STACK (6 * 1024)
+/* The control-plane task (handshakes, the tailnet map's JSON) and the
+ * WireGuard manager share core 1 with Arduino's loop(), the UI. At their
+ * upstream priorities (5, 7) a join held loop() up for ~750 ms. At loop()'s
+ * own priority, FreeRTOS time-slices them: the UI keeps going, and they still
+ * get the core whenever loop() waits (most of the time). */
+#define ML_TASK_COORD_PRIO 1
+#define ML_TASK_WG_MGR_PRIO 1
+/* The DERP relay's sender runs on core 0 and does a TLS handshake (~1.5 s of
+ * crypto) at a join: at its upstream 5 it starves Sticky OS's tasks there
+ * (touch, the screen). At 1, below them. */
+#define ML_TASK_DERP_TX_PRIO 1
