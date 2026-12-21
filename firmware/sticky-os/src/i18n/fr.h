@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Il faut une clé OpenAI et Notes sur l'accueil"},
 {S_BTN_WHY_HIDDEN, "Pas sur l'écran d'accueil"},
 {S_BTN_MENU_FIXED, "Toujours dans le menu"},
-{S_BTN_MENU_NOTE, "Jusqu'à 4 tuiles. Éteindre en fait toujours partie."},
+{S_BTN_MENU_NOTE, "Jusqu'à 6 tuiles. Éteindre en fait toujours partie."},
 {S_OKM_TITLE, "Menu OK"},
 {S_OKM_OFF, "Éteindre"},
 {S_OKM_OFF_HINT, "Maintenez OK pour allumer"},

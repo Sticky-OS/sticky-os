@@ -6486,21 +6486,26 @@ static const uint32_t OKM_IDLE_MS = 10000;     // nothing done in the menu this 
 static const uint32_t PICK_IDLE_MS = 30000;    // Settings > Buttons' cards: longer, there's more to read
 static const uint32_t OFF_WAKE_MS = 1700;      // turned off: OK held this long after the start (about 2 s in all)
 static BtnRef okMenuTiles[BTN_MENU_MAX];       // buttons.menu as it runs here (buttons.ino), when the menu opened
-static int okMenuN;                            // how many: 1..4, then Cancel
+static int okMenuN;                            // how many: 1..6, then Cancel
 static int okMenuSel;                          // the ringed one, 0..okMenuN (Cancel): UP / DOWN move it, OK chooses
 static uint32_t okMenuAt;                      // millis() of the last thing done in the menu
 
+// Two tiles a row, room for two rows at least. Three rows on the 480 px high screen: lower tiles, closer together.
+static int okMenuRows() { return max(2, (okMenuN + 1) / 2); }
+static int okMenuTileH() { return !TALL && okMenuRows() > 2 ? 80 : 96; }
+static int okMenuRowGap() { return TALL ? 14 : okMenuRows() > 2 ? 16 : 22; }
+
 static void okMenuCard(int &cx, int &cy, int &cw, int &ch) {
-  int tw = TALL ? 206 : 250, th = 96, gap = TALL ? 14 : 22, pad = TALL ? 18 : 26;
-  cw = 2 * tw + gap + 2 * pad, ch = 64 + 2 * th + gap + 104;
+  int tw = TALL ? 206 : 250, gap = TALL ? 14 : 22, pad = TALL ? 18 : 26, rows = okMenuRows();
+  cw = 2 * tw + gap + 2 * pad, ch = 64 + rows * okMenuTileH() + (rows - 1) * okMenuRowGap() + 104;
   cx = (W - cw) / 2, cy = (H - ch) / 2 + (TALL ? 20 : 8);
 }
 
 static void okMenuBox(int i, int &x, int &y, int &w, int &h) {
   int cx, cy, cw, ch;
   okMenuCard(cx, cy, cw, ch);
-  int tw = TALL ? 206 : 250, th = 96, gap = TALL ? 14 : 22, pad = TALL ? 18 : 26;
-  if (i < okMenuN) x = cx + pad + (i % 2) * (tw + gap), y = cy + 64 + (i / 2) * (th + gap), w = tw, h = th;
+  int tw = TALL ? 206 : 250, th = okMenuTileH(), gap = TALL ? 14 : 22, pad = TALL ? 18 : 26;
+  if (i < okMenuN) x = cx + pad + (i % 2) * (tw + gap), y = cy + 64 + (i / 2) * (th + okMenuRowGap()), w = tw, h = th;
   else w = 170, h = 44, x = cx + (cw - w) / 2, y = cy + ch - 84;
 }
 

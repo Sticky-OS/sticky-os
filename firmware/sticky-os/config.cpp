@@ -63,7 +63,7 @@ static const CfgKey KEYS[] = {
   {"refresh.target",      "ref_target",  CFG_STR,    false, CHK_REFRESH_TGT, 1, 20, "weather",                "What background refresh updates"},
   {"refresh.min_battery", "ref_minbat",  CFG_INT,    false, CHK_TEXT,   5,    50,    "15",                     "Minimum battery (%) for background refresh"},
   {"buttons.hold_ok",     "btn_hold_ok", CFG_STR,    false, CHK_BTN_ACTION, 3, 40, "menu",                   "What holding OK does (Notes and Recipes always record)"},
-  {"buttons.menu",        "btn_menu",    CFG_STR,    false, CHK_BTN_MENU, 3,  160,   "off,sleep,voice,home",   "The OK menu's tiles, up to 4 (Turn off is always one)"},
+  {"buttons.menu",        "btn_menu",    CFG_STR,    false, CHK_BTN_MENU, 3,  200,   "off,sleep,voice,home,shot", "The OK menu's tiles, up to 6 (Turn off is always one)"},
   {"buttons.hold_updown", "btn_updown",  CFG_STR,    false, CHK_BTN_ACTION, 3, 40, "sleep",                  "What holding UP and DOWN for 2 s does"},
   {"buttons.off_screen",  "btn_off_scr", CFG_STR,    false, CHK_BTN_OFFSCR, 4, 6,  "logo",                   "Turned off: the logo (or poweroff.jpg), or the screen as it was"},
 };

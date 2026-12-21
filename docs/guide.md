@@ -126,7 +126,7 @@ then 1, 2, 4 and every 5 minutes.
 | `refresh.target` | What a silent wake fetches: `weather` (Home and Weather screens, fast ~5 s wake) or `weather_calendar` (also updates iCal events on Home and Calendar). Asleep on the Home Assistant app, a wake updates it whatever this says: it reconnects, draws the dashboard once Home Assistant has sent the latest states (30 s at most) and sleeps again | `weather` |
 | `refresh.min_battery` | Minimum battery percentage (`5` to `50`) for timer wakes on battery; ignored on USB power | `15` |
 | `buttons.hold_ok` | What holding OK does: one action, `menu` (the OK menu), `off`, `sleep`, `voice`, `refresh`, `clean`, `home`, `quick` (quick settings), `lock`, `shot` (a screenshot to the microSD card's `screenshots` folder), or `app:<id>` (a built-in app's id, such as `app:weather`, or an installed app's package id). In Notes and the Recipes list holding OK always records. Never set, a board with `openai.api_key` records (`voice`). Also in Settings → Buttons | `menu` |
-| `buttons.menu` | The OK menu's tiles: up to 4 actions, comma-separated, none twice, not `menu`. `off` goes first when it's missing; `voice` is `clean` on a board that can't record. Also in Settings → Buttons | `off,sleep,voice,home` |
+| `buttons.menu` | The OK menu's tiles: up to 6 actions, comma-separated, none twice, not `menu`. `off` goes first when it's missing; `voice` is `clean` on a board that can't record. Also in Settings → Buttons | `off,sleep,voice,home,shot` |
 | `buttons.hold_updown` | What holding UP and DOWN for 2 seconds does: one action, as `buttons.hold_ok`. Also in Settings → Buttons | `sleep` |
 | `buttons.off_screen` | What Turn off leaves on the screen: `logo` (the logo, or `poweroff.jpg` from the card) or `screen` (the screen as it was) | `logo` |
 
@@ -458,8 +458,8 @@ Controls inside an app:
   update installs or a voice note is being sorted. Boards updated from 1.16
   or earlier that were on *Never* move to 5 minutes once; choose *Never*
   again to keep it awake.
-- **Hold OK: the OK menu.** A card over the screen with up to four tiles
-  (*Turn off*, *Sleep*, *Voice note* and *Home* to start with; *Clean screen*
+- **Hold OK: the OK menu.** A card over the screen with up to six tiles
+  (*Turn off*, *Sleep*, *Voice note*, *Home* and *Screenshot* to start with; *Clean screen*
   instead of *Voice note* without an OpenAI key) and *Cancel*. UP / DOWN move
   the ring, OK chooses; a tap chooses too, a tap outside the card or 10
   seconds left alone closes it. *Power* in quick settings opens it as well.
@@ -468,7 +468,7 @@ Controls inside an app:
     Boards with an OpenAI key that never chose keep *Voice note*, as before
     1.18; a choice made in the earlier Settings → Hold OK carries over. In Notes
     and the Recipes list, holding OK always records.
-  - *OK menu*: its tiles, up to four. *Turn off* is always one of them.
+  - *OK menu*: its tiles, up to six. *Turn off* is always one of them.
   - *Hold UP + DOWN*: *Sleep* (the default) or any other action. Not while
     the board is locked.
   - *Screen when off*: the logo (or `poweroff.jpg`, below), or the screen as

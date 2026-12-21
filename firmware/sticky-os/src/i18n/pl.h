@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Wymaga klucza OpenAI i Notatek na ekranie głównym"},
 {S_BTN_WHY_HIDDEN, "Nie ma jej na ekranie głównym"},
 {S_BTN_MENU_FIXED, "Zawsze w menu"},
-{S_BTN_MENU_NOTE, "Do 4 kafelków. Wyłącz jest zawsze jednym z nich."},
+{S_BTN_MENU_NOTE, "Do 6 kafelków. Wyłącz jest zawsze jednym z nich."},
 {S_OKM_TITLE, "Menu OK"},
 {S_OKM_OFF, "Wyłącz"},
 {S_OKM_OFF_HINT, "Przytrzymaj OK, by włączyć"},

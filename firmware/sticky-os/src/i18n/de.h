@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Braucht einen OpenAI-Schlüssel und Notizen auf dem Startbildschirm"},
 {S_BTN_WHY_HIDDEN, "Nicht auf dem Startbildschirm"},
 {S_BTN_MENU_FIXED, "Immer im Menü"},
-{S_BTN_MENU_NOTE, "Bis zu 4 Kacheln. Ausschalten ist immer dabei."},
+{S_BTN_MENU_NOTE, "Bis zu 6 Kacheln. Ausschalten ist immer dabei."},
 {S_OKM_TITLE, "OK-Menü"},
 {S_OKM_OFF, "Ausschalten"},
 {S_OKM_OFF_HINT, "OK halten zum Einschalten"},

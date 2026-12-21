@@ -135,7 +135,7 @@ static void btnRun(const BtnRef &r, BtnFrom from) {
 
 // ---- Settings > Buttons
 
-// The menu as chosen (no check of what can run): Turn off first if missing, at most four.
+// The menu as chosen (no check of what can run): Turn off first if missing, at most six.
 static int btnMenuChosen(BtnRef out[BTN_MENU_MAX]) { return btnMenuResolve(cfg::str("buttons.menu").c_str(), nullptr, nullptr, out); }
 
 static String btnMenuSummary() {
@@ -445,7 +445,7 @@ static void pickSetTile(const BtnRef *ref) {
   int n = okMenuHave;
   for (int i = 0; i < n; i++) m[i] = okMenuTiles[i];
   if (!btnMenuSet(m, n, pickSlot, ref)) return beep(1300, 60);
-  char v[200];
+  char v[200];  // at most 183: off and five app:<id>
   btnSet("buttons.menu", btnMenuJoin(m, n, v, sizeof v));
   pickOpen = false;
   okMenuEditOpen(min(pickSlot, n));

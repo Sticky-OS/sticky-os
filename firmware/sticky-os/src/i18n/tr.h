@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "OpenAI anahtarı ve ana ekranda Notlar gerekir"},
 {S_BTN_WHY_HIDDEN, "Ana ekranda değil"},
 {S_BTN_MENU_FIXED, "Her zaman menüde"},
-{S_BTN_MENU_NOTE, "En çok 4 kutucuk. Kapat her zaman bunlardan biridir."},
+{S_BTN_MENU_NOTE, "En çok 6 kutucuk. Kapat her zaman bunlardan biridir."},
 {S_OKM_TITLE, "OK menüsü"},
 {S_OKM_OFF, "Kapat"},
 {S_OKM_OFF_HINT, "Açmak için OK'u basılı tutun"},

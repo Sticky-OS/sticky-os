@@ -362,7 +362,7 @@
 {S_BTN_WHY_VOICE, "Precisa de uma chave OpenAI e de Notas no início"},
 {S_BTN_WHY_HIDDEN, "Não está no ecrã inicial"},
 {S_BTN_MENU_FIXED, "Sempre no menu"},
-{S_BTN_MENU_NOTE, "Até 4 botões. Desligar é sempre um deles."},
+{S_BTN_MENU_NOTE, "Até 6 botões. Desligar é sempre um deles."},
 {S_OKM_TITLE, "Menu OK"},
 {S_OKM_OFF, "Desligar"},
 {S_OKM_OFF_HINT, "Mantenha OK para ligar"},

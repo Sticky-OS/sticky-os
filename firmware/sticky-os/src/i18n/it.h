@@ -361,7 +361,7 @@
 {S_BTN_WHY_VOICE, "Servono una chiave OpenAI e Note nella Home"},
 {S_BTN_WHY_HIDDEN, "Non è nella schermata Home"},
 {S_BTN_MENU_FIXED, "Sempre nel menu"},
-{S_BTN_MENU_NOTE, "Fino a 4 riquadri. Spegni è sempre uno di questi."},
+{S_BTN_MENU_NOTE, "Fino a 6 riquadri. Spegni è sempre uno di questi."},
 {S_OKM_TITLE, "Menu OK"},
 {S_OKM_OFF, "Spegni"},
 {S_OKM_OFF_HINT, "Tieni premuto OK per accendere"},
