@@ -300,15 +300,15 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   const raw = JSON.stringify(keys);
   assert.ok(!raw.includes('SECRET') && !raw.includes('hunter2'), 'no secret value in the key list');
   const groups = groupKeys(keys.map(normalizeKey));
-  assert.deepEqual(groups.map((g) => g.id), ['wifi', 'device', 'refresh', 'weather', 'voice', 'calendar', 'bus', 'qr', 'quotes', 'games', 'hass', 'claude', 'mqtt', 'telemetry', 'update']);
+  assert.deepEqual(groups.map((g) => g.id), ['wifi', 'device', 'refresh', 'weather', 'voice', 'calendar', 'bus', 'qr', 'quotes', 'games', 'hass', 'claude', 'tailscale', 'mqtt', 'telemetry', 'update']);
   for (const [a] of AREAS) assert.ok(groups.some((g) => g.area === a), `something in ${a}`);
   assert.deepEqual(groups.filter((g) => g.area === 'board').map((g) => g.id), ['wifi', 'device', 'refresh'], 'Board: the board itself');
-  assert.deepEqual(groups.filter((g) => g.area === 'advanced').map((g) => g.id), ['mqtt', 'telemetry', 'update'], 'Advanced: what most never touch');
+  assert.deepEqual(groups.filter((g) => g.area === 'advanced').map((g) => g.id), ['tailscale', 'mqtt', 'telemetry', 'update'], 'Advanced: what most never touch');
   const voice = groups.find((g) => g.id === 'voice');
   assert.deepEqual(voice.keys.filter((k) => !isAdvanced(k)).map((k) => k.key), ['openai.api_key'], 'a first-time visitor sees only the key');
   const adv = keys.filter(isAdvanced).map((k) => k.key).sort();
   assert.deepEqual(adv, ['hass.redraw', 'influx.bucket', 'influx.org', 'influx.token', 'influx.url', 'mqtt.ca', 'notes.ai_model', 'notes.stt_model',
-    'openai.relay_host', 'openai.relay_port', 'qr.wifi_hidden', 'update.url', 'voice.stt_local']);
+    'openai.relay_host', 'openai.relay_port', 'qr.wifi_hidden', 'tailscale.auth_key', 'update.url', 'voice.stt_local']);
   assert.equal(keys.find((k) => k.key === 'update.auto').value, false, 'updates install by themselves only when asked to');
   // every key the mock reports has a label in the table
   for (const k of keys) assert.ok(KEY_INFO[k.key]?.label, `no label for ${k.key}`);

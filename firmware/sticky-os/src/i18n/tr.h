@@ -1113,6 +1113,7 @@
 {S_QR_SETUP, "Misafir WiFi QR kodu veya taranmak üzere altı adede kadar web sitesi, bağlantı ya da metin kartı gösterin."},
 {S_QR_GUEST_WIFI, "Misafir WiFi"},
 {S_QR_CARD_DEFAULT, "QR kodu"},
+{S_QR_TAILSCALE, "Bu kartı Tailscale’e eklemek için tarayın"},
 {S_QR_OPEN, "Açık ağ"},
 {S_QR_SCAN_WIFI, "Katılmak için tarayın"},
 {S_QR_PREV, "Önceki"},

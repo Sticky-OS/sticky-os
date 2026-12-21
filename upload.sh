@@ -37,6 +37,7 @@ if [ "${STICKY_ICS_HTTP:-}" = 1 ]; then
   FLAGS="$FLAGS -DSTICKY_ICS_ALLOW_HTTP"
 fi
 arduino-cli compile --fqbn "$FQBN" --build-path build \
+  --library ../libraries/MicroLink \
   --build-property "compiler.cpp.extra_flags=$FLAGS" \
   --build-property "upload.maximum_size=$APP_MAX" .
 [ "${1:-}" = build ] && exit 0

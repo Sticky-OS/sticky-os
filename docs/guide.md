@@ -109,6 +109,9 @@ then 1, 2, 4 and every 5 minutes.
 | `hass.url` | Your Home Assistant's address (`http://homeassistant.local:8123`, an `https://` one, or with a path prefix). `https://` is checked against `mqtt.ca` when set, then the public CAs. The Home Assistant app connects to it only while it's on screen | none |
 | `hass.token` | Secret. A long-lived access token from a Home Assistant user's profile (Security). Best a user of its own, set to log in from the local network only | none |
 | `hass.redraw` | The Home Assistant app redraws for changes at most once in this many seconds (0: at once). Something new to check is drawn at once | 60 |
+| `tailscale.enabled` | Experimental. Puts the board on your Tailscale network while it's awake and on WiFi (asleep, it's off it). Without an auth key, the QR codes app shows a login code: scan it, log in, Connect. Once: the board keeps its place. Turn off key expiry for it in the Tailscale admin console | off |
+| `tailscale.name` | The board's name on the tailnet | `sticky` |
+| `tailscale.auth_key` | Secret. Instead of the QR code: a reusable auth key from the Tailscale admin console (Settings → Keys) | none |
 | `claude.topic` | The topic prefix you publish the Claude usage numbers under | none |
 | `bus.stops` | The Bus UK app's stops, one or two: ATCO codes (`490008660N`, `2500717`) or their bustimes.org addresses (`https://bustimes.org/stops/2500717`), with spaces, commas or new lines between them | none |
 | `bus.tapi_id`, `bus.tapi_key` | Your TransportAPI app ID and key (developer.transportapi.com), for stops outside London: NextBuses' times. The key is secret. Free for 30 requests a day | none |

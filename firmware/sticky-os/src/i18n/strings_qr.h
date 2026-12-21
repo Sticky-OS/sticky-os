@@ -4,6 +4,7 @@ S(S_QR_SETUP_TITLE, "QR codes")  // the setup card's title, bold 18pt
 S(S_QR_SETUP, "Show a Guest WiFi QR code, or up to six website, link or text cards for guests to scan.")
 S(S_QR_GUEST_WIFI, "Guest WiFi")  // title of the Guest WiFi card, bold 18pt / 24pt
 S(S_QR_CARD_DEFAULT, "QR code")  // fallback title for a card without a label
+S(S_QR_TAILSCALE, "Scan to add this board to Tailscale")  // the login card while Tailscale waits (tailscale.h)
 S(S_QR_OPEN, "Open network")  // shown under SSID when Guest WiFi has no password (9pt)
 S(S_QR_SCAN_WIFI, "Scan to join")  // eyebrow next to WiFi icon on the Guest WiFi card (bold 9pt)
 S(S_QR_PREV, "Prev")  // previous card button (bold 9pt, ~90 px)

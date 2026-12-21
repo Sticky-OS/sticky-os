@@ -1,0 +1,98 @@
+--- microlink_internal.h	2026-12-21 12:39:13
++++ microlink_internal.h	2026-12-21 12:39:01
+@@ -62,22 +62,37 @@
+ #define ML_TASK_APP_CORE        1
+ #endif
+ 
++#ifndef ML_TASK_NET_IO_STACK
+ #define ML_TASK_NET_IO_STACK    (8 * 1024)
++#endif
+ #define ML_TASK_NET_IO_PRIO     7
+ #define ML_TASK_NET_IO_CORE     0
+ 
++#ifndef ML_TASK_DERP_TX_STACK
+ #define ML_TASK_DERP_TX_STACK   (14 * 1024)
++#endif
+ #define ML_TASK_DERP_TX_PRIO    5
+ #define ML_TASK_DERP_TX_CORE    0
+ 
++#ifndef ML_TASK_COORD_STACK
+ #define ML_TASK_COORD_STACK     (12 * 1024)
++#endif
+ #define ML_TASK_COORD_PRIO      5
+ #define ML_TASK_COORD_CORE      ML_TASK_APP_CORE
+ 
++#ifndef ML_TASK_WG_MGR_STACK
+ #define ML_TASK_WG_MGR_STACK    (8 * 1024)
++#endif
+ #define ML_TASK_WG_MGR_PRIO     7
+ #define ML_TASK_WG_MGR_CORE     ML_TASK_APP_CORE
+ 
++/* Sticky OS: tasks whose stacks go to PSRAM (ML_TASK_BIT_* mask). Only tasks
++ * that never touch flash (NVS) may: a flash access disables the cache that
++ * PSRAM is read through. 0: all internal, as upstream. */
++#ifndef ML_PSRAM_STACK_TASKS
++#define ML_PSRAM_STACK_TASKS    0
++#endif
++
+ // Was a bare `configMAX_PRIORITIES - 2` literal at the ml_udp.c call
+ // site - numerically identical to ESP-IDF's own ESP_TASK_BT_CONTROLLER_PRIO
+ // (esp_task.h), the reserved priority tier for the Bluetooth radio
+--- microlink.c	2026-12-21 12:39:13
++++ microlink.c	2026-12-21 12:39:01
+@@ -210,6 +210,44 @@
+ bool ml_shutdown_requested(const microlink_t *ml) {
+     if (!ml || !ml->events) return true;
+     return (xEventGroupGetBits(ml->events) & ML_EVT_SHUTDOWN_REQUEST) != 0;
++}
++
++/* Sticky OS: a task in ML_PSRAM_STACK_TASKS gets a static stack in PSRAM
++ * (and its TCB in internal RAM, as FreeRTOS needs). The buffers are kept
++ * for the next start: the task deletes itself, and FreeRTOS frees nothing
++ * of a static task. A restart waits a moment so the idle task has finished
++ * with the old TCB. */
++static BaseType_t ml_task_create(const void *key, TaskFunction_t fn, const char *name, uint32_t stack,
++                                 void *arg, UBaseType_t prio, TaskHandle_t *handle, BaseType_t core,
++                                 uint32_t bit) {
++#if ML_PSRAM_STACK_TASKS
++    if (ML_PSRAM_STACK_TASKS & bit) {
++        static struct { const void *key; StackType_t *stack; StaticTask_t *tcb; } slots[4];
++        int k = 0;
++        while (k < 4 && slots[k].key && slots[k].key != key) k++;
++        if (k == 4) return pdFAIL;
++        if (slots[k].key) {
++            vTaskDelay(pdMS_TO_TICKS(50));
++        } else {
++            slots[k].stack = heap_caps_malloc(stack, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++            slots[k].tcb = heap_caps_calloc(1, sizeof(StaticTask_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
++            if (!slots[k].stack || !slots[k].tcb) {
++                heap_caps_free(slots[k].stack);
++                heap_caps_free(slots[k].tcb);
++                slots[k].stack = NULL;
++                slots[k].tcb = NULL;
++                goto internal;
++            }
++            slots[k].key = key;
++        }
++        *handle = xTaskCreateStaticPinnedToCore(fn, name, stack, arg, prio, slots[k].stack, slots[k].tcb, core);
++        return *handle ? pdPASS : pdFAIL;
++    }
++internal:
++#endif
++    (void)key;
++    (void)bit;
++    return xTaskCreatePinnedToCore(fn, name, stack, arg, prio, handle, core);
+ }
+ 
+ void ml_task_exit(microlink_t *ml, uint32_t task_bit) {
+@@ -748,8 +786,8 @@
+ 
+     for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++) {
+         __atomic_fetch_or(&ml->tasks_alive, tasks[i].bit, __ATOMIC_RELEASE);
+-        if (xTaskCreatePinnedToCore(tasks[i].fn, tasks[i].name, tasks[i].stack, ml,
+-                                    tasks[i].prio, handles[i], tasks[i].core) != pdPASS) {
++        if (ml_task_create(&tasks[i].fn, tasks[i].fn, tasks[i].name, tasks[i].stack, ml,
++                           tasks[i].prio, handles[i], tasks[i].core, tasks[i].bit) != pdPASS) {
+             __atomic_fetch_and(&ml->tasks_alive, ~tasks[i].bit, __ATOMIC_RELEASE);
+             *handles[i] = NULL;
+             ESP_LOGE(TAG, "Failed to create %s task (free internal=%u psram=%u); rolling back",
