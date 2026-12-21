@@ -212,6 +212,44 @@ bool ml_shutdown_requested(const microlink_t *ml) {
     return (xEventGroupGetBits(ml->events) & ML_EVT_SHUTDOWN_REQUEST) != 0;
 }
 
+/* Sticky OS: a task in ML_PSRAM_STACK_TASKS gets a static stack in PSRAM
+ * (and its TCB in internal RAM, as FreeRTOS needs). The buffers are kept
+ * for the next start: the task deletes itself, and FreeRTOS frees nothing
+ * of a static task. A restart waits a moment so the idle task has finished
+ * with the old TCB. */
+static BaseType_t ml_task_create(const void *key, TaskFunction_t fn, const char *name, uint32_t stack,
+                                 void *arg, UBaseType_t prio, TaskHandle_t *handle, BaseType_t core,
+                                 uint32_t bit) {
+#if ML_PSRAM_STACK_TASKS
+    if (ML_PSRAM_STACK_TASKS & bit) {
+        static struct { const void *key; StackType_t *stack; StaticTask_t *tcb; } slots[4];
+        int k = 0;
+        while (k < 4 && slots[k].key && slots[k].key != key) k++;
+        if (k == 4) return pdFAIL;
+        if (slots[k].key) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        } else {
+            slots[k].stack = heap_caps_malloc(stack, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            slots[k].tcb = heap_caps_calloc(1, sizeof(StaticTask_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+            if (!slots[k].stack || !slots[k].tcb) {
+                heap_caps_free(slots[k].stack);
+                heap_caps_free(slots[k].tcb);
+                slots[k].stack = NULL;
+                slots[k].tcb = NULL;
+                goto internal;
+            }
+            slots[k].key = key;
+        }
+        *handle = xTaskCreateStaticPinnedToCore(fn, name, stack, arg, prio, slots[k].stack, slots[k].tcb, core);
+        return *handle ? pdPASS : pdFAIL;
+    }
+internal:
+#endif
+    (void)key;
+    (void)bit;
+    return xTaskCreatePinnedToCore(fn, name, stack, arg, prio, handle, core);
+}
+
 void ml_task_exit(microlink_t *ml, uint32_t task_bit) {
     if (ml) {
         if (task_bit & ML_TASK_BIT_NET_IO)  ml->net_io_task = NULL;
@@ -748,8 +786,8 @@ skip_bsd_socket:
 
     for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++) {
         __atomic_fetch_or(&ml->tasks_alive, tasks[i].bit, __ATOMIC_RELEASE);
-        if (xTaskCreatePinnedToCore(tasks[i].fn, tasks[i].name, tasks[i].stack, ml,
-                                    tasks[i].prio, handles[i], tasks[i].core) != pdPASS) {
+        if (ml_task_create(&tasks[i].fn, tasks[i].fn, tasks[i].name, tasks[i].stack, ml,
+                           tasks[i].prio, handles[i], tasks[i].core, tasks[i].bit) != pdPASS) {
             __atomic_fetch_and(&ml->tasks_alive, ~tasks[i].bit, __ATOMIC_RELEASE);
             *handles[i] = NULL;
             ESP_LOGE(TAG, "Failed to create %s task (free internal=%u psram=%u); rolling back",

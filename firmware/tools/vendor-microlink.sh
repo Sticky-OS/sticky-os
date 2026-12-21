@@ -32,6 +32,8 @@ cp "$C/components/wireguard_lwip/LICENSE" "$DEST/LICENSE.wireguard-lwip"
 [ -f "$TMP/ml/x25519-license.txt" ] && cp "$TMP/ml/x25519-license.txt" "$DEST/LICENSE.x25519"
 
 cd "$DEST/src"
+# Upstream mixes CRLF and LF: all LF, so patches apply.
+for f in *.c *.h; do tr -d '\r' < "$f" > "$f.lf" && mv "$f.lf" "$f"; done
 # Includes that named a folder: everything is in src/ now.
 sed -i.bak -E 's@#include "crypto/refc/([^"]+)"@#include "\1"@; s@#include "\.\./\.\./crypto\.h"@#include "crypto.h"@' *.c *.h
 # Kconfig values first, in every source file.
@@ -39,6 +41,13 @@ for f in *.c; do
   printf '#include "ml_arduino_config.h"\n' | cat - "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 done
 rm -f *.bak
+# Sticky OS's changes, in order (firmware/tools/microlink-patches/*.patch,
+# made against the files as they are at this point).
+for p in "$ROOT"/firmware/tools/microlink-patches/*.patch; do
+  [ -e "$p" ] || continue
+  patch -s -p0 < "$p" || { echo "patch $(basename "$p") does not apply" >&2; exit 1; }
+  echo "applied $(basename "$p")"
+done
 
 cp "$ROOT/firmware/tools/ml_arduino_config.h" "$DEST/src/ml_arduino_config.h"
 

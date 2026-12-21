@@ -31,3 +31,12 @@
 #define CONFIG_ML_DEVICE_NAME "sticky"
 #define CONFIG_ML_CTRL_HOST "controlplane.tailscale.com"
 #define CONFIG_ML_CTRL_NOISE_PUBKEY_HEX ""
+
+/* Internal RAM (Sticky OS keeps it for the screen, WiFi and TLS).
+ * Task stacks measured on a board with 11 peers (ts mem): net_io ~2.9 KB,
+ * derp_tx ~4.1 KB, coord ~6.8 KB, wg_mgr ~3.0 KB used.
+ * net_io, derp_tx and coord never touch flash: their stacks go to PSRAM
+ * (patch 01-psram-stacks). wg_mgr writes the peer cache to NVS, so it stays
+ * internal, trimmed from 8 KB. */
+#define ML_PSRAM_STACK_TASKS (ML_TASK_BIT_NET_IO | ML_TASK_BIT_DERP_TX | ML_TASK_BIT_COORD)
+#define ML_TASK_WG_MGR_STACK (6 * 1024)

@@ -62,21 +62,36 @@ extern "C" {
 #define ML_TASK_APP_CORE        1
 #endif
 
+#ifndef ML_TASK_NET_IO_STACK
 #define ML_TASK_NET_IO_STACK    (8 * 1024)
+#endif
 #define ML_TASK_NET_IO_PRIO     7
 #define ML_TASK_NET_IO_CORE     0
 
+#ifndef ML_TASK_DERP_TX_STACK
 #define ML_TASK_DERP_TX_STACK   (14 * 1024)
+#endif
 #define ML_TASK_DERP_TX_PRIO    5
 #define ML_TASK_DERP_TX_CORE    0
 
+#ifndef ML_TASK_COORD_STACK
 #define ML_TASK_COORD_STACK     (12 * 1024)
+#endif
 #define ML_TASK_COORD_PRIO      5
 #define ML_TASK_COORD_CORE      ML_TASK_APP_CORE
 
+#ifndef ML_TASK_WG_MGR_STACK
 #define ML_TASK_WG_MGR_STACK    (8 * 1024)
+#endif
 #define ML_TASK_WG_MGR_PRIO     7
 #define ML_TASK_WG_MGR_CORE     ML_TASK_APP_CORE
+
+/* Sticky OS: tasks whose stacks go to PSRAM (ML_TASK_BIT_* mask). Only tasks
+ * that never touch flash (NVS) may: a flash access disables the cache that
+ * PSRAM is read through. 0: all internal, as upstream. */
+#ifndef ML_PSRAM_STACK_TASKS
+#define ML_PSRAM_STACK_TASKS    0
+#endif
 
 // Was a bare `configMAX_PRIORITIES - 2` literal at the ml_udp.c call
 // site - numerically identical to ESP-IDF's own ESP_TASK_BT_CONTROLLER_PRIO

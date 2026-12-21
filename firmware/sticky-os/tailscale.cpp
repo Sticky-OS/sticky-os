@@ -7,12 +7,47 @@
 #include "esp_heap_caps.h"
 #include "ml_arduino_config.h"  // MicroLink's CONFIG_ML_* values, before its header
 #include "microlink.h"
+#include "mbedtls/platform.h"
+#include "esp_memory_utils.h"
+#include "freertos/task.h"
 
 static microlink_t *tsMl = nullptr;
 static volatile microlink_state_t tsState = ML_STATE_IDLE;
 static bool tsOn = false;
 static String tsKey, tsName;  // copied in tsBegin(): cfg is read on the main task only
 static volatile bool tsScreenChange = false;
+
+// ---- memory accounting (ts mem)
+// Every mbedTLS allocation in the firmware goes through these: live and peak
+// bytes, internal and PSRAM, to see what the TLS sessions cost.
+static volatile int32_t tlsLiveInt = 0, tlsLivePs = 0, tlsPeakInt = 0;
+// What the core's esp_mbedtls_mem_calloc does (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC).
+static uint32_t tlsCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+// MicroLink's own TLS (its control and DERP relay connections, on its ml_*
+// tasks) goes to PSRAM; everything else stays where the core puts it.
+static bool tsTlsCaller() {
+  const char *t = pcTaskGetName(nullptr);
+  return t && t[0] == 'm' && t[1] == 'l' && t[2] == '_';
+}
+static void *tsTlsCalloc(size_t n, size_t size) {
+  void *p = tsTlsCaller() ? heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+  if (!p) p = heap_caps_calloc(n, size, tlsCaps);
+  if (p) {
+    int32_t sz = (int32_t)heap_caps_get_allocated_size(p);
+    if (esp_ptr_external_ram(p)) tlsLivePs += sz;
+    else if ((tlsLiveInt += sz) > tlsPeakInt) tlsPeakInt = tlsLiveInt;
+  }
+  return p;
+}
+static void tsTlsFree(void *p) {
+  if (p) {
+    int32_t sz = (int32_t)heap_caps_get_allocated_size(p);
+    if (esp_ptr_external_ram(p)) tlsLivePs -= sz;
+    else tlsLiveInt -= sz;
+  }
+  heap_caps_free(p);
+}
+static size_t tsHeapBeforeInt, tsHeapBeforePs;  // free just before microlink_init
 
 static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
   bool wasLogin = tsState == ML_STATE_NEEDS_LOGIN;
@@ -34,8 +69,8 @@ static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
 static void tsTask(void *) {
   // MicroLink wants the network up before it starts; it handles drops itself after that.
   while (WiFi.status() != WL_CONNECTED) vTaskDelay(pdMS_TO_TICKS(1000));
-  size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-  size_t beforePs = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  size_t before = tsHeapBeforeInt = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  size_t beforePs = tsHeapBeforePs = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   microlink_config_t c = {};
   c.auth_key = tsKey.length() ? tsKey.c_str() : nullptr;  // none: interactive login
   c.device_name = tsName.c_str();
@@ -69,6 +104,7 @@ void tsBegin() {
   tsName = cfg::str("tailscale.name");
   tsOn = cfg::flag("tailscale.enabled");
   if (!tsOn) return;
+  mbedtls_platform_set_calloc_free(tsTlsCalloc, tsTlsFree);
   xTaskCreatePinnedToCore(tsTask, "tailscale", 6144, nullptr, 1, nullptr, 0);
 }
 
@@ -198,6 +234,39 @@ void tsDevCommand(const String &args) {
       Serial.printf("ts:   %-24s %-15s %s%s\n", p.hostname, ip, p.online ? "online" : "offline",
                     p.direct_path ? ", direct" : "");
     }
+  } else if (args == "mem") {
+    auto kb = [](long b) { return (double)b / 1024.0; };
+    size_t fi = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), fp = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    Serial.printf("ts mem: internal free %.1f KB (min ever %.1f, largest block %.1f) of %.1f KB; PSRAM free %.1f of %.1f KB\n",
+                  kb(fi), kb(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+                  kb(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)), kb(heap_caps_get_total_size(MALLOC_CAP_INTERNAL)),
+                  kb(fp), kb(heap_caps_get_total_size(MALLOC_CAP_SPIRAM)));
+    if (tsHeapBeforeInt)
+      Serial.printf("ts mem: since MicroLink started: internal %.1f KB, PSRAM %.1f KB\n",
+                    kb((long)tsHeapBeforeInt - (long)fi), kb((long)tsHeapBeforePs - (long)fp));
+    Serial.printf("ts mem: TLS (all mbedTLS) live: internal %.1f KB (peak %.1f), PSRAM %.1f KB\n",
+                  kb(tlsLiveInt), kb(tlsPeakInt), kb(tlsLivePs));
+    UBaseType_t n = uxTaskGetNumberOfTasks();
+    TaskStatus_t *st = (TaskStatus_t *)heap_caps_malloc(n * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM);
+    if (st) {
+      n = uxTaskGetSystemState(st, n, nullptr);
+      for (UBaseType_t i = 0; i < n; i++) {
+        const char *nm = st[i].pcTaskName;
+        Serial.printf("ts mem: task %-16s stack %s, %5u B never used\n", nm,
+                      esp_ptr_external_ram(st[i].pxStackBase) ? "PSRAM   " : "internal",
+                      (unsigned)st[i].usStackHighWaterMark);  // bytes on ESP-IDF
+      }
+      free(st);
+    }
+  } else if (args == "restart") {
+    Serial.println("ts: restarting the board");
+    Serial.flush();
+    ESP.restart();
+  } else if (args == "log on" || args == "log off") {
+    // MicroLink's own messages (warnings and up; "on": info too), until a restart.
+    static const char *const tags[] = {"microlink", "ml_at_sock", "ml_cell", "ml_config", "ml_coord", "ml_coord_tls", "ml_derp", "ml_filter", "ml_h2", "ml_net_io", "ml_net_sw", "ml_noise", "ml_ota", "ml_peer_nvs", "ml_stun", "ml_tcp", "ml_udp", "ml_wg_mgr", "ml_zc", "wg"};
+    for (const char *t : tags) esp_log_level_set(t, args == "log on" ? ESP_LOG_INFO : ESP_LOG_WARN);
+    Serial.printf("ts: MicroLink log %s\n", args == "log on" ? "on (info)" : "warnings only");
   } else if (args.startsWith("get ")) {
     int status;
     String body, err;
@@ -209,6 +278,6 @@ void tsDevCommand(const String &args) {
       Serial.printf("ts: failed: %s\n", err.c_str());
     }
   } else {
-    Serial.println("ts: status | get <http://host[:port]/path>");
+    Serial.println("ts: status | mem | log on|off | restart | get <http://host[:port]/path>");
   }
 }
