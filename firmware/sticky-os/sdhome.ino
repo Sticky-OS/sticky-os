@@ -10,13 +10,6 @@ static const char *const APP_IDS[] = {"clock", "weather", "calendar", "notes", "
                                       "quote", "recipes", "games", "books", "bus", "qr", "clujbus-builtin", "sdapps"};
 static_assert(sizeof APP_IDS / sizeof APP_IDS[0] == APP_COUNT, "an id for each App");
 
-// Serial "app <id>": a built-in app opened by its id, as its icon would.
-static bool openAppById(const String &id) {
-  for (int a = 0; a < APP_COUNT; a++)
-    if (id == APP_IDS[a]) return openApp(a), true;
-  return false;
-}
-
 static bool homeListed(int a) { return a != APP_SETTINGS && a != APP_SDAPPS && a != APP_CLUJBUS; }
 
 static String homeListJson() {

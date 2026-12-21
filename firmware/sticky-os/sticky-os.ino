@@ -7684,10 +7684,6 @@ static void devCommands() {
       extern bool jpegBigBuffer;
       jpegBigBuffer = line.endsWith("on");
       Serial.printf("photobuf: %s\n", jpegBigBuffer ? "16 KB" : "stdio default");
-    } else if (line.startsWith("app ")) {  // app <id>: open a built-in app (APP_IDS), as its icon would
-      String id = line.substring(4);
-      id.trim();
-      if (!openAppById(id)) Serial.printf("app: no app %s\n", id.c_str());
     } else if (line == "poke") {  // counts as a touch (tests of what waits for quiet, e.g. the full refresh)
       lastActivity = millis();
       Serial.println("poke: input now");
