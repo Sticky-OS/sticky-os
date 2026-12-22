@@ -39,8 +39,10 @@ long localDate(time_t t);  // 20261113
 
 struct ClaudeUsage {
   bool ok;
+  int sessionPct;                 // the 5-hour session; -1: not published
   int weekPct, fablePct;          // the week, all models and Fable only; -1: not published
-  long weekReset, fableReset;     // unix seconds, 0: not published
+  long sessionReset;              // unix seconds, 0: not published
+  long weekReset, fableReset;     // the same
   long ageSeconds;                // how old the numbers were when they were published
   time_t at;
 };

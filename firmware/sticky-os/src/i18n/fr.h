@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "La jauge affiche les chiffres que vous publiez sur votre propre broker MQTT. Il lui faut le broker et le préfixe du topic."},
 {S_CLAUDE_NONE, "Pas encore de chiffres d'usage"},
 {S_CLAUDE_NONE_NO_WIFI, "Pas de WiFi : pas d'usage"},
+{S_CLAUDE_SESSION, "Session de 5 heures"},
 {S_CLAUDE_WEEK_ALL, "Cette semaine, tous modèles"},
 {S_CLAUDE_WEEK_FABLE, "Cette semaine, Fable"},
 {S_CLAUDE_RESETS, "remise à zéro %A à %H:%M"},

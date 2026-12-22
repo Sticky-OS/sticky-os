@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "Шкала показує числа, які ви публікуєте у свій MQTT-брокер. Потрібні брокер і префікс топіка."},
 {S_CLAUDE_NONE, "Даних про використання ще немає"},
 {S_CLAUDE_NONE_NO_WIFI, "Немає WiFi: немає даних"},
+{S_CLAUDE_SESSION, "5-годинна сесія"},
 {S_CLAUDE_WEEK_ALL, "Цей тиждень, усі моделі"},
 {S_CLAUDE_WEEK_FABLE, "Цей тиждень, Fable"},
 {S_CLAUDE_RESETS, "скидання: %A, %H:%M"},

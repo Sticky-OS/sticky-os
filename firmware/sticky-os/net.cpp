@@ -889,8 +889,11 @@ static void onClaude(char *topic, uint8_t *payload, unsigned int length) {
   memcpy(value, payload, length);
   value[length] = 0;
   String t = topic;
+  // The 5-hour session.
+  if (t.endsWith("five_hour/percent")) collecting->sessionPct = atoi(value);
+  else if (t.endsWith("five_hour/resets_at_unix")) collecting->sessionReset = atol(value);
   // The week's two numbers: all models, and the per-model weekly cap.
-  if (t.endsWith("seven_day/percent")) collecting->weekPct = atoi(value);
+  else if (t.endsWith("seven_day/percent")) collecting->weekPct = atoi(value);
   else if (t.endsWith("seven_day/resets_at_unix")) collecting->weekReset = atol(value);
   // The per-model weekly cap: one number, the highest of them (Fable's, in practice). It resets with the week.
   else if (t.endsWith("weekly_scoped/percent")) collecting->fablePct = atoi(value);
@@ -907,7 +910,8 @@ bool fetchClaude(ClaudeUsage &c, String &error) {
     error = b.why;
     return false;
   }
-  ClaudeUsage r = {false, -1, -1, 0, 0, 0, 0};
+  ClaudeUsage r = {};
+  r.sessionPct = r.weekPct = r.fablePct = -1;
   collecting = &r;
   String topic = cfg::str("claude.topic") + "/#";
   b.mqtt.subscribe(topic.c_str());
@@ -918,7 +922,7 @@ bool fetchClaude(ClaudeUsage &c, String &error) {
   }
   collecting = nullptr;
   b.mqtt.disconnect();
-  if (r.weekPct < 0 && r.fablePct < 0) {
+  if (r.sessionPct < 0 && r.weekPct < 0 && r.fablePct < 0) {
     Serial.println("claude: no usage numbers on the broker");
     return error = TF(S_N_BROKER_NO_USAGE, cfg::str("claude.topic").c_str()), false;
   }
@@ -926,7 +930,7 @@ bool fetchClaude(ClaudeUsage &c, String &error) {
   r.fableReset = r.weekReset;
   r.at = time(nullptr);
   c = r;
-  Serial.printf("claude: week %d%%, Fable %d%%\n", c.weekPct, c.fablePct);
+  Serial.printf("claude: session %d%%, week %d%%, Fable %d%%\n", c.sessionPct, c.weekPct, c.fablePct);
   return true;
 }
 

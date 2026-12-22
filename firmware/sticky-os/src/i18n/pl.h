@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "Wskaźnik pokazuje liczby, które publikujesz we własnym brokerze MQTT. Potrzebuje brokera i prefiksu tematu."},
 {S_CLAUDE_NONE, "Brak danych o użyciu"},
 {S_CLAUDE_NONE_NO_WIFI, "Brak WiFi: brak danych"},
+{S_CLAUDE_SESSION, "Sesja 5-godzinna"},
 {S_CLAUDE_WEEK_ALL, "Tydzień, wszystkie modele"},
 {S_CLAUDE_WEEK_FABLE, "Tydzień, Fable"},
 {S_CLAUDE_RESETS, "reset: %A, %H:%M"},

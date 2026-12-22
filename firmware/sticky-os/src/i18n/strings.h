@@ -91,6 +91,7 @@ S(S_CLAUDE_SETUP_TITLE, "Claude usage")
 S(S_CLAUDE_SETUP, "The gauge shows numbers you publish to your own MQTT broker. It needs the broker and the topic prefix.")
 S(S_CLAUDE_NONE, "No usage numbers yet")
 S(S_CLAUDE_NONE_NO_WIFI, "No WiFi: no usage")
+S(S_CLAUDE_SESSION, "5-hour session")  // the usage limit that runs for 5 hours
 S(S_CLAUDE_WEEK_ALL, "This week, all models")
 S(S_CLAUDE_WEEK_FABLE, "This week, Fable")
 S(S_CLAUDE_RESETS, "resets %A at %H:%M")  // a date format: "resets Monday at 09:00"

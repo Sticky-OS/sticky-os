@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "L'indicatore mostra i numeri che pubblichi sul tuo broker MQTT. Servono il broker e il prefisso del topic."},
 {S_CLAUDE_NONE, "Nessun dato d'uso"},
 {S_CLAUDE_NONE_NO_WIFI, "Nessun WiFi: nessun dato"},
+{S_CLAUDE_SESSION, "Sessione di 5 ore"},
 {S_CLAUDE_WEEK_ALL, "Questa settimana, tutti i modelli"},
 {S_CLAUDE_WEEK_FABLE, "Questa settimana, Fable"},
 {S_CLAUDE_RESETS, "si azzera %A alle %H:%M"},
