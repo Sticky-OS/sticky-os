@@ -689,7 +689,7 @@ export const KEY_INFO = {
   'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an AI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
   'sleep.screen':      { label: 'The screen shows', options: {
     screen: 'The screen as it was', picture: 'My picture', photos: 'My photos, a different one each time',
-  }, help: 'My photos takes turns: the board’s photos first, then the ones on its microSD card. A screen that background refresh updates stays on, and keeps updating. Turn off has its own screen.' },
+  }, help: 'My photos takes turns: the board’s photos first, then the ones on its microSD card. With background refresh on, Weather, Calendar and Home Assistant stay on and keep updating; Home shows the picture. Turn off has its own screen.' },
   'sleep.photo':       { label: 'My picture', type: 'photo', help: 'One of the photos on the board. With none picked, the board shows sleep.jpg from the top of its microSD card (a baseline JPEG), if there is one.' },
   'refresh.interval':  { label: 'Frequency', options: {
     off: 'Off', '30m': 'Every 30 minutes', '1h': 'Every hour', '2h': 'Every 2 hours',

@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Вибрана в застосунку налаштування або sleep.jpg з картки"},
 {S_SLEEP_PHOTOS, "Мої фото"},
 {S_SLEEP_PHOTOS_HINT, "Щоразу інше"},
-{S_SLEEP_SCREEN_NOTE, "З фоновим оновленням лишається екран, який оновлюється."},
+{S_SLEEP_SCREEN_NOTE, "З фоновим оновленням лишаються Погода, Календар і Home Assistant."},
 {S_SET_HOME_APPS, "Застосунки на головній"},
 {S_ALWAYS_SHOWN, "Завжди видно"},
 {S_SHOWN, "Видно"},

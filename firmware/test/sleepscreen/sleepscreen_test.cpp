@@ -32,11 +32,11 @@ int main(int argc, char **argv) {
 
   // when a picture may show
   for (SleepScreen s : {SLEEP_PICTURE, SLEEP_PHOTOS}) {
-    CHECK(sleepMayShowPicture(s, false, 0));
-    CHECK(!sleepMayShowPicture(s, true, 0));      // turned off: its own screen
-    CHECK(!sleepMayShowPicture(s, false, 1800));  // a screen that a timer wake refreshes stays
+    CHECK(sleepMayShowPicture(s, false, false));
+    CHECK(!sleepMayShowPicture(s, true, false));  // turned off: its own screen
+    CHECK(!sleepMayShowPicture(s, false, true));  // an app that a timer wake refreshes stays
   }
-  CHECK(!sleepMayShowPicture(SLEEP_AS_IT_WAS, false, 0));
+  CHECK(!sleepMayShowPicture(SLEEP_AS_IT_WAS, false, false));
 
   // My photos: each in turn, then round again
   int place = 0;

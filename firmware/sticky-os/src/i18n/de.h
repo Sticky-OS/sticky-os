@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "In der Einrichtungs-App gewählt, oder sleep.jpg von der Karte"},
 {S_SLEEP_PHOTOS, "Meine Fotos"},
 {S_SLEEP_PHOTOS_HINT, "Jedes Mal ein anderes"},
-{S_SLEEP_SCREEN_NOTE, "Mit „Aktualisierung im Schlaf“ bleibt der Bildschirm, den sie aktualisiert."},
+{S_SLEEP_SCREEN_NOTE, "Mit „Aktualisierung im Schlaf“ bleiben Wetter, Kalender und Home Assistant."},
 {S_SET_HOME_APPS, "Apps auf dem Start"},
 {S_ALWAYS_SHOWN, "Immer sichtbar"},
 {S_SHOWN, "Sichtbar"},

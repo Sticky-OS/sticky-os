@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Kurulum uygulamasında seçilen ya da karttaki sleep.jpg"},
 {S_SLEEP_PHOTOS, "Fotoğraflarım"},
 {S_SLEEP_PHOTOS_HINT, "Her seferinde başka biri"},
-{S_SLEEP_SCREEN_NOTE, "Arka plan yenileme açıksa yenilenen ekran kalır."},
+{S_SLEEP_SCREEN_NOTE, "Arka plan yenileme açıksa Hava, Takvim ve Home Assistant kalır."},
 {S_SET_HOME_APPS, "Ana ekran uygulamaları"},
 {S_ALWAYS_SHOWN, "Hep görünür"},
 {S_SHOWN, "Görünür"},

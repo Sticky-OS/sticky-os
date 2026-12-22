@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Scelta nell'app di configurazione, o sleep.jpg dalla scheda"},
 {S_SLEEP_PHOTOS, "Le mie foto"},
 {S_SLEEP_PHOTOS_HINT, "Una diversa ogni volta"},
-{S_SLEEP_SCREEN_NOTE, "Con «Aggiornamento in pausa» resta la schermata che aggiorna."},
+{S_SLEEP_SCREEN_NOTE, "Con «Aggiornamento in pausa» restano Meteo, Calendario e Home Assistant."},
 {S_SET_HOME_APPS, "App nella schermata Home"},
 {S_ALWAYS_SHOWN, "Sempre visibile"},
 {S_SHOWN, "Visibile"},

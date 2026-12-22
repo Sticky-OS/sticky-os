@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Выбранная в приложении настройки или sleep.jpg с карты"},
 {S_SLEEP_PHOTOS, "Мои фото"},
 {S_SLEEP_PHOTOS_HINT, "Каждый раз другое"},
-{S_SLEEP_SCREEN_NOTE, "При фоновом обновлении остаётся экран, который обновляется."},
+{S_SLEEP_SCREEN_NOTE, "При фоновом обновлении остаются Погода, Календарь и Home Assistant."},
 {S_SET_HOME_APPS, "Приложения на главной"},
 {S_ALWAYS_SHOWN, "Всегда видно"},
 {S_SHOWN, "Видно"},

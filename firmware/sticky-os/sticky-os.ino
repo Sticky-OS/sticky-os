@@ -6229,7 +6229,8 @@ static void drawSleepScreen(bool off) {
   sleepingNow = true;
   quietWake = false;
   SleepScreen choice = sleepScreenOf(cfg::str("sleep.screen").c_str());
-  rtcSleepPicture = sleepMayShowPicture(choice, off, sleepNextRefresh(off)) && drawSleepPicture(choice);
+  bool liveApp = currentRefreshScreen() != REFRESH_SCREEN_HOME && sleepNextRefresh(off);  // Home gives way to the picture
+  rtcSleepPicture = sleepMayShowPicture(choice, off, liveApp) && drawSleepPicture(choice);
   if (!rtcSleepPicture) render(true);  // with an installed app still open: it's drawn as it is, not as it would start
 }
 

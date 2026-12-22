@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Wybrany w aplikacji konfiguracji albo sleep.jpg z karty"},
 {S_SLEEP_PHOTOS, "Moje zdjęcia"},
 {S_SLEEP_PHOTOS_HINT, "Za każdym razem inne"},
-{S_SLEEP_SCREEN_NOTE, "Przy odświeżaniu w uśpieniu zostaje ekran, który się odświeża."},
+{S_SLEEP_SCREEN_NOTE, "Przy odświeżaniu w uśpieniu zostają Pogoda, Kalendarz i Home Assistant."},
 {S_SET_HOME_APPS, "Aplikacje ekranu głównego"},
 {S_ALWAYS_SHOWN, "Zawsze widoczna"},
 {S_SHOWN, "Widoczna"},

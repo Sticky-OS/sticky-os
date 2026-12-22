@@ -522,8 +522,9 @@ Controls inside an app:
   JPEG). *My photos* shows a different one each time the board sleeps: the
   photos on the board, then the card's, and round again. The moon is in the
   top corner, and any button (DOWN too) brings back the screen you were on.
-  With no picture, or none it can read, the screen stays as it was. A screen
-  that background refresh (below) will update stays too, and keeps updating.
+  With no picture, or none it can read, the screen stays as it was. Weather,
+  Calendar or Home Assistant stays too when background refresh (below) will
+  update it, and keeps updating; Home gives way to the picture.
   A locked board still wakes locked, and Turn off has its own screen.
 - **DOWN while asleep: refresh and sleep again.** On Home, Weather or
   Calendar, a press of DOWN wakes the board quietly (no boot screen, no

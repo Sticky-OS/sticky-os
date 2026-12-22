@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "La elegida en la app de configuración, o sleep.jpg de la tarjeta"},
 {S_SLEEP_PHOTOS, "Mis fotos"},
 {S_SLEEP_PHOTOS_HINT, "Una distinta cada vez"},
-{S_SLEEP_SCREEN_NOTE, "Con «Actualización en reposo», la pantalla que actualiza se queda."},
+{S_SLEEP_SCREEN_NOTE, "Con «Actualización en reposo», Tiempo, Calendario y Home Assistant se quedan."},
 {S_SET_HOME_APPS, "Apps de inicio"},
 {S_ALWAYS_SHOWN, "Siempre visible"},
 {S_SHOWN, "Visible"},

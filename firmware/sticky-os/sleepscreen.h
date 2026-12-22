@@ -33,9 +33,10 @@ inline bool sleepPhotoValid(const char *v) {
 }
 
 // Whether this sleep may show a picture. Not when it turns off (that has its own screen), nor when
-// a timer wake will refresh the screen that's on (nextRefreshS): that one stays and keeps updating.
-inline bool sleepMayShowPicture(SleepScreen choice, bool off, uint32_t nextRefreshS) {
-  return choice != SLEEP_AS_IT_WAS && !off && !nextRefreshS;
+// an app a timer wake will refresh is on (liveApp: Weather, Calendar, Home Assistant): that one
+// stays and keeps updating. Home is not one: the picture shows, and no timer wake is set.
+inline bool sleepMayShowPicture(SleepScreen choice, bool off, bool liveApp) {
+  return choice != SLEEP_AS_IT_WAS && !off && !liveApp;
 }
 
 // My photos: `place` is the photo due now, kept across sleeps. One that can't be read is passed

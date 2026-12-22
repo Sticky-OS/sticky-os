@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Choisie dans l'app de configuration, ou sleep.jpg de la carte"},
 {S_SLEEP_PHOTOS, "Mes photos"},
 {S_SLEEP_PHOTOS_HINT, "Une différente à chaque fois"},
-{S_SLEEP_SCREEN_NOTE, "Avec « Mise à jour en veille », l'écran qu'elle met à jour reste."},
+{S_SLEEP_SCREEN_NOTE, "Avec « Mise à jour en veille », Météo, Agenda et Home Assistant restent."},
 {S_SET_HOME_APPS, "Applis de l'accueil"},
 {S_ALWAYS_SHOWN, "Toujours affichée"},
 {S_SHOWN, "Affichée"},

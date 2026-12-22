@@ -215,7 +215,7 @@
 {S_SLEEP_PICTURE_HINT, "Aleasă în aplicația de configurare, sau sleep.jpg de pe card"},
 {S_SLEEP_PHOTOS, "Fotografiile mele"},
 {S_SLEEP_PHOTOS_HINT, "Alta de fiecare dată"},
-{S_SLEEP_SCREEN_NOTE, "Cu „Actualizare în repaus” pornită, rămâne ecranul pe care îl actualizează."},
+{S_SLEEP_SCREEN_NOTE, "Cu „Actualizare în repaus” pornită, rămân Meteo, Calendar și Home Assistant."},
 {S_SET_HOME_APPS, "Aplicații pe ecran"},
 {S_ALWAYS_SHOWN, "Mereu afișat"},
 {S_SHOWN, "Afișat"},
