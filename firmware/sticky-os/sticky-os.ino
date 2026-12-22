@@ -99,6 +99,7 @@
 
 #include "bleprov.h"
 #include "bookfonts.h"
+#include "bookfontpack.h"
 #include "booklib.h"
 #include "bookpage.h"
 #include "buttons_core.h"
@@ -4408,6 +4409,7 @@ static void drawHome() {
 }
 
 static void goHome() {
+  if (screen == SCREEN_APP && app == APP_BOOKS) booksLeave();  // the reading font's memory back
   tapWait.on = false;
   pickDrop();
   okMenuOpen = false;
@@ -7125,6 +7127,7 @@ static void openApp(int next) {
   notesTyping = false;
   wifiTyping = false;
   settingsPage = SP_MAIN, listPage = 0;
+  if (app == APP_BOOKS && (next + APP_COUNT) % APP_COUNT != APP_BOOKS) booksLeave();  // the reading font's memory back
   app = (next + APP_COUNT) % APP_COUNT;
   if (app == APP_CALENDAR) calMode = CM_VIEW, calendarPage = 0;  // it opens on today
   hourlyDate = 0;

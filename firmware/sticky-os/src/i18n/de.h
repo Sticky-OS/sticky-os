@@ -968,6 +968,7 @@
 {S_BOOKS_MARKS_FULL, "Dieses Buch hat schon 32 Lesezeichen."},
 {S_BOOKS_DONE, "Fertig"},
 {S_BOOKS_HINT, "Rechts tippen für die nächste Seite, links für die vorige, in der Mitte für das Menü."},
+{S_BOOKS_FONT, "Schrift"},
 {S_BOOKS_SPACING, "Zeilenabstand"},
 {S_BOOKS_MARGINS, "Ränder"},
 {S_BOOKS_START, "Lesen beginnen"},

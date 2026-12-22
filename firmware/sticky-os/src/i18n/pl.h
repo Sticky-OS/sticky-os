@@ -971,6 +971,7 @@
 {S_BOOKS_MARKS_FULL, "Ta książka ma już 32 zakładki."},
 {S_BOOKS_DONE, "Gotowe"},
 {S_BOOKS_HINT, "Dotknij z prawej, by przejść dalej, z lewej, by wrócić, a pośrodku, by otworzyć menu."},
+{S_BOOKS_FONT, "Czcionka"},
 {S_BOOKS_SPACING, "Interlinia"},
 {S_BOOKS_MARGINS, "Marginesy"},
 {S_BOOKS_START, "Zacznij czytać"},

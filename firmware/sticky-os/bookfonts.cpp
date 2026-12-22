@@ -8,6 +8,8 @@
 #if defined(ARDUINO) || __has_include(<Arduino.h>)
 #include "bookfonts.h"
 
+#include "bookfontpack.h"
+
 #include "src/fonts/BookSerif10.h"
 #include "src/fonts/BookSerif11.h"
 #include "src/fonts/BookSerif12.h"
@@ -68,7 +70,26 @@ const BookFont *bookHeadingFont(int size, int level) {
   return BOLD[HEADING[row][clampSize(size)]];
 }
 
+static const BookFontPack *inUse;
+
+void bookFontsUse(const BookFontPack *pack) { inUse = pack; }
+const BookFontPack *bookFontsInUse() { return inUse; }
+
+const BookFont *bookReadFont(int size, int style) {
+  return inUse ? bookPackFace(inUse, (style & 3) * BOOK_SIZES + clampSize(size)) : bookFont(size, style);
+}
+
+// A font file's bolds, small to large, as BOLD: the body's bold at each text size, then faces 28 and 29.
+const BookFont *bookReadHeadingFont(int size, int level) {
+  if (!inUse) return bookHeadingFont(size, level);
+  int row = level < 1 ? 0 : level > 3 ? 2 : level - 1, b = HEADING[row][clampSize(size)];
+  return bookPackFace(inUse, b < BOOK_SIZES ? BOOK_BOLD * BOOK_SIZES + b : 28 + (b - BOOK_SIZES));
+}
+
 const BookFont *bookFontOf(const GFXfont *base) {
+  if (inUse)
+    for (int i = 0; i < BOOK_PACK_FACES; i++)
+      if (bookPackFace(inUse, i)->base == base) return bookPackFace(inUse, i);
   for (auto &row : BODY)
     for (const BookFont *f : row)
       if (f->base == base) return f;

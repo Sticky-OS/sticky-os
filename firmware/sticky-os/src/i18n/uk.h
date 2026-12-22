@@ -1020,6 +1020,7 @@
 {S_BOOKS_THE_END, "Кінець"},
 {S_BOOKS_SIZE, "Розмір тексту"},
 {S_BOOKS_JUSTIFY, "Вирівнювання за шириною"},
+{S_BOOKS_FONT, "Шрифт"},
 {S_BOOKS_SPACING, "Інтервал"},
 {S_BOOKS_MARGINS, "Поля"},
 {S_BOOKS_NO_CONTENTS, "У цій книзі немає змісту."},

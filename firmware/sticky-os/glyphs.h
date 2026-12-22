@@ -23,6 +23,7 @@ struct ExtFont {
 };
 
 int extIndex(uint32_t cp);          // where cp is in every ExtFont, -1: not there
+int extCount();                     // how many code points every ExtFont has
 bool drawable(uint32_t cp);         // printable ASCII, or in the extra tables
 // An ASCII look-alike for a character the fonts can't draw ("..." for an
 // ellipsis, "1/2", 'e' for an e with a mark the tables don't have); nullptr: none, drop it.

@@ -45,6 +45,7 @@ S(S_BOOKS_LAST_IN_CHAPTER, "Last page of the chapter")
 S(S_BOOKS_THE_END, "The end")  // the last page of a book
 S(S_BOOKS_SIZE, "Text size")  // the Text panel
 S(S_BOOKS_JUSTIFY, "Even right edge")  // a switch: justified text
+S(S_BOOKS_FONT, "Font")  // the Text panel: a label left of the typeface's name (~200 px)
 S(S_BOOKS_SPACING, "Line spacing")  // the Text panel: a label left of three small buttons (~200 px)
 S(S_BOOKS_MARGINS, "Margins")
 S(S_BOOKS_NO_CONTENTS, "This book has no table of contents.")
