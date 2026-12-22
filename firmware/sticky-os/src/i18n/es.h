@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "El indicador muestra cifras que publicas en tu propio bróker MQTT. Necesita el bróker y el prefijo del tema."},
 {S_CLAUDE_NONE, "Aún no hay cifras de uso"},
 {S_CLAUDE_NONE_NO_WIFI, "Sin WiFi: no hay datos de uso"},
+{S_CLAUDE_SESSION, "Sesión de 5 horas"},
 {S_CLAUDE_WEEK_ALL, "Semana: todos los modelos"},
 {S_CLAUDE_WEEK_FABLE, "Semana: Fable"},
 {S_CLAUDE_RESETS, "se reinicia: %A, %H:%M"},

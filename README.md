@@ -65,7 +65,7 @@ The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy
 | Calculator | An optional app (install it from the setup app: *Apps* → *Get more apps*). A pocket calculator with big seven-segment digits: + − × ÷ (× and ÷ first, as on a phone), percent, ± and a back key, the sum shown above the result; OK is =. The decimal comma in every language but English |
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI or OpenRouter key) |
 | Games | 2048, Memory, Maths Quest, Daily (Daily maths, a Sudoku of the day at three levels and a Nonogram of the day at two sizes), Quiz, Adventure, X and O, Tutor (7th grade geometry lessons, units 4 to 7 of the textbook, in Romanian and English), Solitaire (Klondike, draw 1 or 3), Mines (three sizes), Four in a Row and Chess (both against the board, at three levels), Bimaru (battleship solitaire, three sizes, every puzzle with one solution) |
-| Claude | Your weekly Claude Code usage, from your own MQTT broker |
+| Claude | Your Claude Code usage, the 5-hour session and the week, from your own MQTT broker |
 | Settings | Language, rotation, sound, sleep, background refresh, screen lock (a PIN), WiFi, which apps show, software update |
 | About | The project's website (with a QR code), source and videos; then firmware, memory, network, battery, sensors |
 

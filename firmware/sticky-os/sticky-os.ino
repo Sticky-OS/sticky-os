@@ -1816,13 +1816,14 @@ static void drawWeather() {
 
 // ---------------------------------------------------------------- Claude usage
 
-static void usageRow(int y, const char *label, int percent, long resetsAt, const char *resetFormat) {
+// compact: a thinner bar with less air around it, for three rows in landscape.
+static void usageRow(int y, const char *label, int percent, long resetsAt, const char *resetFormat, bool compact) {
   char line[80];
   text(40, y, TALL ? &FreeSansBold12pt7b : &FreeSansBold18pt7b, label);
   if (percent >= 0) snprintf(line, sizeof line, "%d%%", percent);
   else strlcpy(line, "--", sizeof line);
   textRight(W - 40, y, &FreeSansBold24pt7b, line);
-  int barY = y + 18, barW = W - 80, barH = 38;
+  int barY = y + (compact ? 12 : 18), barW = W - 80, barH = compact ? 26 : 38;
   canvas->drawRoundRect(40, barY, barW, barH, 8, INK);
   canvas->drawRoundRect(41, barY + 1, barW - 2, barH - 2, 7, INK);
   int fill = constrain(percent, 0, 100) * (barW - 12) / 100;
@@ -1830,7 +1831,7 @@ static void usageRow(int y, const char *label, int percent, long resetsAt, const
   if (resetsAt > 0) {
     time_t t = resetsAt;
     tStrftime(line, sizeof line, resetFormat, localtime(&t));
-    text(40, barY + barH + 30, &FreeSans12pt7b, line);
+    text(40, barY + barH + (compact ? 22 : 30), &FreeSans12pt7b, line);
   }
 }
 
@@ -1850,10 +1851,18 @@ static void drawClaude() {
   const GFXfont *updFont = stale ? &FreeSansBold12pt7b : &FreeSans12pt7b;
   if (TALL) text(40, BODY_Y + 92, updFont, upd.c_str());
   else textRight(W - 40, BODY_Y + 54, updFont, upd.c_str());
-  // The plan's limits are weekly: everything together, and Fable on its own.
-  int first = BODY_Y + (TALL ? 180 : 132), gap = TALL ? 200 : 160;
-  usageRow(first, T(S_CLAUDE_WEEK_ALL), claude.weekPct, claude.weekReset, T(S_CLAUDE_RESETS));
-  usageRow(first + gap, T(S_CLAUDE_WEEK_FABLE), claude.fablePct, claude.fableReset, T(S_CLAUDE_RESETS));
+  // The plan's limits: the 5-hour session, when it's published, then the
+  // week, everything together and Fable on its own.
+  bool session = claude.sessionPct >= 0, compact = session && !TALL;
+  int y = BODY_Y + (TALL ? 180 : compact ? 114 : 132), gap = TALL ? 200 : compact ? 108 : 160;
+  if (session) {
+    // A reset that has passed is the last session's: the next one starts when Claude is used again.
+    long reset = claude.sessionReset > time(nullptr) ? claude.sessionReset : 0;
+    usageRow(y, T(S_CLAUDE_SESSION), claude.sessionPct, reset, T(S_CLAUDE_RESETS), compact);
+    y += gap;
+  }
+  usageRow(y, T(S_CLAUDE_WEEK_ALL), claude.weekPct, claude.weekReset, T(S_CLAUDE_RESETS), compact);
+  usageRow(y + gap, T(S_CLAUDE_WEEK_FABLE), claude.fablePct, claude.fableReset, T(S_CLAUDE_RESETS), compact);
   if (stale && claudeError.length()) {  // why it isn't updating
     textCentre(W / 2, H - 14, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, claudeError, W - 40).c_str());
   } else if (claude.ageSeconds > 1800) {  // the publisher has stopped getting fresh numbers

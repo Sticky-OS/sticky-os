@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "Indicatorul arată cifrele pe care le publicați în propriul broker MQTT. Are nevoie de broker și de prefixul topicului."},
 {S_CLAUDE_NONE, "Nicio cifră de utilizare încă"},
 {S_CLAUDE_NONE_NO_WIFI, "Fără WiFi: fără cifre"},
+{S_CLAUDE_SESSION, "Sesiune de 5 ore"},
 {S_CLAUDE_WEEK_ALL, "Săptămâna asta, toate modelele"},
 {S_CLAUDE_WEEK_FABLE, "Săptămâna asta, Fable"},
 {S_CLAUDE_RESETS, "se resetează %A la %H:%M"},

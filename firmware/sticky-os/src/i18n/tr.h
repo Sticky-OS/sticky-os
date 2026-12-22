@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "Gösterge, kendi MQTT broker'ınıza yayımladığınız sayıları gösterir. Broker ve konu öneki gerekir."},
 {S_CLAUDE_NONE, "Henüz kullanım verisi yok"},
 {S_CLAUDE_NONE_NO_WIFI, "WiFi yok: kullanım yok"},
+{S_CLAUDE_SESSION, "5 saatlik oturum"},
 {S_CLAUDE_WEEK_ALL, "Bu hafta, tüm modeller"},
 {S_CLAUDE_WEEK_FABLE, "Bu hafta, Fable"},
 {S_CLAUDE_RESETS, "sıfırlanma: %A %H:%M"},

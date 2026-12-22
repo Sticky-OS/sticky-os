@@ -82,6 +82,7 @@
 {S_CLAUDE_SETUP, "Die Anzeige zeigt Werte, die du an deinen eigenen MQTT-Broker sendest. Sie braucht den Broker und das Topic-Präfix."},
 {S_CLAUDE_NONE, "Noch keine Nutzungswerte"},
 {S_CLAUDE_NONE_NO_WIFI, "Kein WiFi: keine Nutzung"},
+{S_CLAUDE_SESSION, "5-Stunden-Sitzung"},
 {S_CLAUDE_WEEK_ALL, "Diese Woche, alle Modelle"},
 {S_CLAUDE_WEEK_FABLE, "Diese Woche, Fable"},
 {S_CLAUDE_RESETS, "Reset %A um %H:%M"},
