@@ -17,6 +17,9 @@
 // fragment, bits0-6 = sequence number mod 128, 0 for each message's first
 // fragment) + payload. A message's payloads concatenate into one UTF-8 JSON.
 
+import { parseFont, canvasRaster, makeBookFont, readBookFontHead, bookFontFileName, READY_FONTS, MAX_FONT_BYTES } from './bookfont.js';
+export { parseFont, makeBookFont, writeBookFont, readBookFontHead, bookFontFileName, READY_FONTS, EXT_CODES, TARGET_X } from './bookfont.js';
+
 // ---------------------------------------------------------------- constants
 
 // The one place the GATT UUIDs live. Must match the firmware.
@@ -1633,6 +1636,7 @@ class App {
     this.wifi = null; this.scan = null; this.section = 'overview'; this.openAdv = new Set();
     this.connected = false; this.busy = false;
     this.ph = { list: null, storage: null, thumbs: new Map(), queue: [], editor: null, loading: false, uploading: null, armed: null };
+    this.bf = { list: null, loading: false, error: null, busy: null, done: 0, of: 0, armed: null, own: null };  // Books' fonts on the card
     this.ap = { catalog: null, board: null, card: true, loading: false, busy: null, sent: 0, total: 0, error: null, armed: null };
     this.home = { list: null, loading: false, error: null, menu: null };  // the home screen's apps (home_list), for Apps
     this.fs = { path: '/', entries: null, total: 0, card: null, dirs: null, loading: false, error: null, armed: null, queue: [], running: false, ctl: null };  // the card's files
@@ -1896,6 +1900,7 @@ class App {
     if (cur === 'apps') return { area: 'Apps', title: 'On this board' };
     if (cur === 'store') return { area: 'Apps', title: 'Get more apps' };
     if (cur === 'files') return { area: 'Apps', title: 'Files' };
+    if (id === 'fonts') return { area: 'Apps', title: 'Book fonts' };
     if (cur === 'reset') return { area: 'Advanced', title: 'Factory reset' };
     const g = this.groups().find((x) => x.id === cur);
     if (g) return { area: g.area === 'board' ? 'Board' : g.area === 'apps' ? 'Apps' : 'Advanced', title: g.title };
@@ -1944,7 +1949,7 @@ class App {
 
   // The sidebar entry a section belongs to: an app's settings (and Photos) to "On this board".
   navOf(id) {
-    if (id === 'photos') return 'apps';
+    if (id === 'photos' || id === 'fonts') return 'apps';
     const g = GROUPS.find((x) => x.id === id);
     return g?.area === 'apps' ? 'apps' : id === 'language' ? 'device' : id;
   }
@@ -1969,6 +1974,7 @@ class App {
     else if (id === 'apps') view = this.homeAppsView();
     else if (id === 'store' && this.info?.apps) view = this.appsView();
     else if (id === 'files' && this.info?.files) view = this.filesView();
+    else if (id === 'fonts' && this.info?.files) view = this.appBack(this.fontsView(), 'books');
     else {
       const g = this.groups().find((x) => x.id === id);
       if (!g) return this.show('overview', { focus });
@@ -2627,14 +2633,15 @@ class App {
       case 'games': return this.key('games.ai') ? (v('games.ai') ? 'AI quizzes and stories on' : 'AI off: the board’s own quiz and story') : null;
       case 'claude': return v('claude.topic') ? `Topic ${v('claude.topic')}` : this.key('claude.topic') ? 'Not set up: no topic yet' : null;
       case 'photos': return this.info?.photos ? n(this.ph.list ? this.ph.list.length : this.info.photos.count, 'photo', 'photos') + ' on the board' : null;
+      case 'books': return this.bf.list?.length ? `${n(this.bf.list.length, 'font', 'fonts')} besides FreeSerif` : null;
       default: return null;
     }
   }
 
   homeRow(r) {
     const ap = this.ap, hm = this.home, busy = ap.busy === r.id;
-    const gid = r.builtin ? (r.id === 'photos' && this.info?.photos ? 'photos' : appGroupId(r.id)) : installedGroupId(r.id);
-    const hasSettings = gid && (gid === 'photos' || this.groups().some((g) => g.id === gid));
+    const gid = r.builtin ? (r.id === 'photos' && this.info?.photos ? 'photos' : r.id === 'books' && this.info?.files ? 'fonts' : appGroupId(r.id)) : installedGroupId(r.id);
+    const hasSettings = gid && (gid === 'photos' || gid === 'fonts' || this.groups().some((g) => g.id === gid));
     const b = r.pkg;
     let sub = r.builtin ? (this.appSummary(r.id) || APP_BLURBS[r.id] || '') : b ? [b.present === false ? 'Card out: put the microSD card back in to use it'
       : `${b.version} · ${b.where === 'card' ? 'on the microSD card' : 'on the board'}${b.bytes ? ' · ' + fmtBytes(b.bytes) : ''}`] : 'Installed';
@@ -2922,6 +2929,175 @@ class App {
   // ------------------------------------------------------------- photos
   // Pick pictures, crop each to the board's shape, see it in its four
   // greys, send it. The board's own photos are listed under, with delete.
+  // ---- Books' fonts: font files (.sbf) in the card's /fonts, chosen on the board in Books → Aa → Font
+  fontsView() {
+    const bf = this.bf;
+    if (!bf.list && !bf.loading && !bf.error) queueMicrotask(() => this.loadBookFonts());
+    const have = new Map((bf.list || []).map((f) => [f.file, f]));
+    const busy = !!bf.busy, full = (bf.list || []).length >= 8;
+    const progress = (what) => bf.busy === what ? h('span.muted.small', bf.of ? ` ${Math.round(bf.done / bf.of * 100)}%` : ' …') : null;
+    const ready = READY_FONTS.map((f) => {
+      const on = have.get(f.file);
+      return h('li.bf-item',
+        h('div.bf-meta', h('b', f.name), h('span.small', f.why), h('span.muted.small', `From ${f.from} · ${f.licence}`)),
+        on ? h('span.muted.small', 'On the card') : h('button.btn.small', { id: `bf-add-${f.file}`, disabled: busy || full || !bf.list,
+          onclick: () => this.addReadyFont(f) }, bf.busy === f.file ? 'Adding…' : 'Add to card'), progress(f.file));
+    });
+    const mine = (bf.list || []).map((f) => {
+      const armed = bf.armed === f.file;
+      return h('li.bf-item',
+        h('div.bf-meta', h('b', f.name || f.file), h('span.muted.small', `${f.file} · ${fmtBytes(f.size)}`)),
+        h('button.btn.small', { id: `bf-del-${f.file}`, class: armed ? 'danger-fill' : 'quiet danger', disabled: busy,
+          'aria-label': armed ? `Really remove ${f.name}` : `Remove ${f.name}`,
+          onclick: () => (armed ? this.removeBookFont(f) : (bf.armed = f.file, this.rerender())) }, armed ? 'Remove it' : 'Remove'));
+    });
+    return h('div.card.fonts',
+      h('div.card-head', h('h2', 'Book fonts'), bf.list ? h('button.btn.quiet.small', { onclick: () => { bf.list = null; this.loadBookFonts(); } }, 'Refresh') : null),
+      h('p.blurb', 'Books reads in FreeSerif. Fonts you add here go on the microSD card, in a folder named fonts; on the board, choose one in a book: tap the middle of a page, then Text, then Font. Each font is sized to match FreeSerif, so the text sizes stay the same.'),
+      bf.error ? h('p.notice.error', bf.error) : null,
+      full ? h('p.notice', 'Books lists 8 fonts at most. Remove one to add another.') : null,
+      h('h3', 'On the card'),
+      bf.list == null ? h('p.muted', h('span.spinner.inline', { 'aria-hidden': 'true' }), ' Looking at the card…')
+        : mine.length ? h('ul.bf-list', ...mine) : h('p.muted', 'None yet: Books uses FreeSerif.'),
+      h('h3', 'Ready to add'),
+      h('ul.bf-list', ...ready),
+      h('h3', 'Your own font'),
+      this.ownFontBox(),
+      this.transport?.kind === 'ble' ? h('p.muted.small', 'Over Bluetooth a font (about 0.7 MB) takes several minutes to send; over the USB cable, about two.') : null);
+  }
+
+  ownFontBox() {
+    const bf = this.bf, own = bf.own;
+    const pick = h('input#bf-files.sr-only', { type: 'file', accept: '.ttf,.otf,font/ttf,font/otf', multiple: true,
+      onchange: (e) => { this.pickOwnFont([...e.target.files]); e.target.value = ''; } });
+    const drop = h('label.ph-drop', { for: 'bf-files' }, icon('a_books'),
+      h('span', h('b', 'Choose a .ttf or .otf'), h('span.muted', ' or drop it here')),
+      h('span.muted.small', 'Up to four files: regular, italic, bold and bold italic. A style you leave out is made from the regular one. It’s turned into the board’s letters here, in this page: nothing is uploaded anywhere else.'));
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); this.pickOwnFont([...e.dataTransfer.files]); });
+    if (!own) return h('div', pick, drop);
+    const label = ['Regular', 'Italic', 'Bold', 'Bold italic'];
+    const nameIn = h('input#bf-name', { type: 'text', maxlength: 31, value: own.name, 'aria-label': 'Its name on the board',
+      oninput: (e) => { own.name = e.target.value; } });
+    return h('div.bf-own',
+      own.error ? h('p.notice.error', own.error) : null,
+      h('ul.bf-styles', ...own.styles.map((st, i) => h('li', h('b', label[i]), ' ', st ? h('span', st.file.name)
+        : h('span.muted', `made from the ${i === 3 && own.styles[2] ? 'bold' : i === 3 && own.styles[1] ? 'italic' : 'regular'} one`)))),
+      h('label.field', h('span', 'Its name on the board'), nameIn),
+      h('p.muted.small', 'Made in the browser, the letters come out a little heavier than the ready-made fonts. Letters the font lacks come from FreeSerif.'),
+      h('div.row',
+        h('button.btn.primary', { id: 'bf-make', disabled: !!bf.busy || !own.styles[0] || (bf.list || []).length >= 8,
+          onclick: () => this.addOwnFont() }, bf.busy === 'own' ? `Making it… ${bf.of ? Math.round(bf.done / bf.of * 100) + '%' : ''}` : 'Make it and add to card'),
+        h('button.btn.quiet', { disabled: !!bf.busy, onclick: () => { bf.own = null; this.rerender(); } }, 'Cancel')),
+      own.sample ? own.sample : null);
+  }
+
+  async loadBookFonts() {
+    const bf = this.bf;
+    if (bf.loading || !this.connected) return;
+    bf.loading = true; bf.error = null;
+    try {
+      let entries = [];
+      try {
+        const st = await this.client.request('file_stat', { path: '/fonts' }, { quiet: true });
+        if (st.exists) entries = (await this.client.request('file_list', { path: '/fonts', offset: 0 })).entries || [];
+      } catch (e) { if (!/No such/.test(e.message)) throw e; }
+      const list = [];
+      for (const e of entries) {
+        if (e.dir || !/\.sbf$/i.test(e.name)) continue;
+        let name = '';
+        try {
+          const r = await this.client.request('file_read', { path: `/fonts/${e.name}`, offset: 0, len: 48 }, { quiet: true });
+          name = readBookFontHead(fromBase64(r.data))?.name || '';
+        } catch { /* listed by its file name */ }
+        list.push({ file: e.name, name, size: e.size || 0 });
+      }
+      bf.list = list.sort((a, b) => (a.name || a.file).localeCompare(b.name || b.file));
+    } catch (e) {
+      bf.error = /card/i.test(e.message) ? 'No microSD card in the board: Books’ fonts go on the card.' : friendlyError(e, this.transport?.kind);
+    } finally { bf.loading = false; }
+    if (this.section === 'fonts' || this.section === 'apps') this.rerender();
+  }
+
+  async sendBookFont(file, bytes, what) {
+    const bf = this.bf;
+    bf.busy = what; bf.done = 0; bf.of = bytes.length; this.rerender();
+    try {
+      const st = await this.client.request('file_stat', { path: '/fonts' }, { quiet: true });
+      if (!st.exists) await this.client.request('file_mkdir', { path: '/fonts' });
+      let last = 0;
+      await uploadCardFile(this.client, `/fonts/${file}`, bytes, { replace: true, onProgress: (at, of) => {
+        bf.done = at; bf.of = of;
+        if (at - last > 16384 || at === of) { last = at; const b = document.getElementById(what === 'own' ? 'bf-make' : `bf-add-${what}`); if (b && this.section === 'fonts') this.rerender(); }
+      } });
+      this.toast('On the card. Choose it in a book: Text, then Font.', 'ok');
+    } catch (e) {
+      this.toast(`Couldn’t add the font: ${friendlyError(e, this.transport?.kind)}`, 'error');
+      throw e;
+    } finally { bf.busy = null; bf.list = null; this.loadBookFonts(); }
+  }
+
+  async addReadyFont(f) {
+    try {
+      const r = await fetch(new URL(`../fonts/books/${f.file}`, location.href));
+      if (!r.ok) throw new Error(`The site didn’t send ${f.name} (${r.status}).`);
+      await this.sendBookFont(f.file, new Uint8Array(await r.arrayBuffer()), f.file);
+    } catch (e) { if (!this.bf.busy) this.rerender(); }
+  }
+
+  async pickOwnFont(files) {
+    const bf = this.bf, styles = [null, null, null, null];
+    let error = null, family = '';
+    for (const file of files.slice(0, 8)) {
+      try {
+        if (file.size > MAX_FONT_BYTES) throw new Error(`${file.name} is over ${fmtBytes(MAX_FONT_BYTES)}.`);
+        const bytes = new Uint8Array(await file.arrayBuffer()), info = parseFont(bytes);
+        if (!styles[info.style]) styles[info.style] = { file, bytes, info };
+        family = family || info.family;
+      } catch (e) { error = `${file.name}: ${e.message}`; }
+    }
+    if (!styles[0]) {  // no regular: the first one found stands in for it
+      const any = styles.find(Boolean);
+      if (any) styles[0] = any, styles[styles.indexOf(any, 1)] = null;
+    }
+    bf.own = { styles, name: family || 'My font', error: styles[0] ? error : error || 'Choose a .ttf or .otf file.', sample: null };
+    this.rerender();
+  }
+
+  async addOwnFont() {
+    const bf = this.bf, own = bf.own;
+    if (!own?.styles[0] || bf.busy) return;
+    bf.busy = 'own'; bf.done = 0; bf.of = 30; own.error = null; this.rerender();
+    let bytes;
+    try {
+      const st = [];
+      for (const [i, s] of own.styles.entries()) {
+        if (!s) { st.push(null); continue; }
+        const fam = `sticky-bookfont-${Date.now()}-${i}`, face = new FontFace(fam, s.bytes);
+        await face.load();
+        document.fonts.add(face);
+        st.push({ info: s.info, raster: canvasRaster(fam) });
+      }
+      bytes = await makeBookFont(own.name, st, { onProgress: (d, of) => { bf.done = d; bf.of = of; if (this.section === 'fonts' && d % 3 === 0) this.rerender(); } });
+    } catch (e) {
+      own.error = `Couldn’t make it: ${e.message}`; bf.busy = null; return this.rerender();
+    }
+    bf.busy = null;
+    try { await this.sendBookFont(bookFontFileName(own.name), bytes, 'own'); bf.own = null; } catch { /* the toast said why */ }
+    this.rerender();
+  }
+
+  async removeBookFont(f) {
+    const bf = this.bf;
+    bf.armed = null; bf.busy = 'remove';
+    try {
+      await this.client.request('file_delete', { path: `/fonts/${f.file}` });
+      this.toast(`Removed ${f.name || f.file}. Books goes back to FreeSerif if it was in use.`, 'ok');
+    } catch (e) { this.toast(`Couldn’t remove it: ${friendlyError(e, this.transport?.kind)}`, 'error'); }
+    bf.busy = null; bf.list = null; this.loadBookFonts();
+  }
+
   photosView() {
     const ph = this.ph, p = this.info.photos;
     if (!ph.list && !ph.loading) queueMicrotask(() => this.loadPhotos());

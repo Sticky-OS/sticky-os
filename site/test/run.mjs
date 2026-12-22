@@ -15,7 +15,9 @@ import {
   toGrey, resample, adjust, dither4, pack2, unpack2, cropFor, fitSize, buildPhoto, photoFile, parsePhotoHead, photoTitle, titleFromName,
   joinPath, parentPath, crc32Hex, pathCrumbs, lockedPath, badName, fileDestination, readerDirs, uploadCardFile, downloadCardFile,
   appGroupId, installedGroupId, AREAS, untar, installApp, appRows, appView, hereCountry, appWhere, uploadPhoto, sha256Hex, toBase64, fromBase64, photoAreas, workSize, fullCrop, PHOTO_AREA, PHOTO_HEAD, PHOTO_KIND, PHOTO_THUMB,
+  parseFont, makeBookFont, writeBookFont, readBookFontHead, bookFontFileName, READY_FONTS, EXT_CODES, TARGET_X,
 } from '../src/setup/app.js';
+import { readFileSync, readdirSync } from 'node:fs';
 import { MockDevice, MockTransport, MockSerial, CH343, parsePhoto, PHOTO_LIMITS, appPick } from '../src/setup/mock.js';
 
 let passed = 0;
@@ -1649,6 +1651,115 @@ test('apps: scenarios on the demo board: no card, card in, card out, move, a ful
   assert.match(err.message, /put a microSD card in/);
   assert.equal(err.response?.room?.why, 'needs-card');
   assert.equal(await where(), 'clujbus@board');
+});
+
+// ------------------------------------------------------------------ Books' fonts
+const FW = new URL('../../firmware/', import.meta.url);
+
+// A small TrueType file: its tables as parseFont reads them (head, hhea, cmap format 4, name).
+function tinyFont({ family = 'Test Serif', sub = 'Bold Italic', ranges = [[0x20, 0x7e], [0x410, 0x44f]], magic = 0x00010000 } = {}) {
+  const be = (n, bytes) => { const o = []; for (let i = bytes - 1; i >= 0; i--) o.push((n >> (8 * i)) & 255); return o; };
+  const head = new Array(54).fill(0); head.splice(18, 2, ...be(1000, 2));
+  const hhea = new Array(36).fill(0); hhea.splice(4, 2, ...be(800, 2)); hhea.splice(6, 2, ...be(-200 & 0xffff, 2)); hhea.splice(8, 2, ...be(100, 2));
+  const segs = [...ranges, [0xffff, 0xffff]];
+  const f4 = [...be(4, 2), 0, 0, 0, 0, ...be(segs.length * 2, 2), 0, 0, 0, 0, 0, 0];
+  for (const [, e] of segs) f4.push(...be(e, 2));
+  f4.push(0, 0);
+  for (const [st] of segs) f4.push(...be(st, 2));
+  for (const [st] of segs) f4.push(...be(st === 0xffff ? 1 : (1 - st) & 0xffff, 2));   // glyph = cp + delta: 1.. (0xffff maps to 0)
+  for (let i = 0; i < segs.length; i++) f4.push(0, 0);
+  f4.splice(2, 2, ...be(f4.length, 2));
+  const cmap = [0, 0, 0, 1, 0, 3, 0, 1, ...be(12, 4), ...f4];
+  const str = (t) => [...t].flatMap((ch) => be(ch.charCodeAt(0), 2));
+  const n1 = str(family), n2 = str(sub);
+  const name = [0, 0, 0, 2, ...be(6 + 24, 2), 0, 3, 0, 1, 4, 9, 0, 1, ...be(n1.length, 2), 0, 0, 0, 3, 0, 1, 4, 9, 0, 2, ...be(n2.length, 2), ...be(n1.length, 2), ...n1, ...n2];
+  const tables = [['cmap', cmap], ['head', head], ['hhea', hhea], ['name', name]];
+  const out = [...be(magic, 4), ...be(tables.length, 2), 0, 0, 0, 0, 0, 0];
+  let at = 12 + tables.length * 16;
+  const body = [];
+  for (const [tag, t] of tables) { out.push(...[...tag].map((c) => c.charCodeAt(0)), 0, 0, 0, 0, ...be(at, 4), ...be(t.length, 4)); body.push(...t); at += t.length; while (at % 4) body.push(0), at++; }
+  return new Uint8Array([...out, ...body]);
+}
+
+// The board's checks of a font file (bookfontpack.cpp), in JS: every glyph inside its bitmap.
+function checkBookFont(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), ext = EXT_CODES.length;
+  assert.equal(String.fromCharCode(...b.subarray(0, 4)), 'SBF1');
+  assert.deepEqual([v.getUint16(4, true), v.getUint16(6, true), v.getUint16(8, true), v.getUint16(10, true)], [1, 30, 95, ext]);
+  let end = 48 + 600;
+  for (let i = 0; i < 30; i++) {
+    const d = 48 + i * 20, off = v.getUint32(d + 12, true), len = v.getUint32(d + 16, true);
+    assert.ok(b[d] > 0 && b[d + 1] > 0 && b[d + 4] >= 2, `face ${i}'s measures`);
+    assert.equal(off, end, `face ${i} follows the one before`);
+    const aBits = v.getUint32(off, true), eBits = v.getUint32(off + 4, true);
+    assert.equal(len, 8 + 95 * 8 + ext * 12 + aBits + eBits, `face ${i}'s length`);
+    for (let c = 0; c < 95; c++) { const g = off + 8 + c * 8; if (!b[g + 7]) assert.ok(v.getUint16(g, true) + Math.ceil(b[g + 2] * b[g + 3] / 8) <= aBits, `face ${i} '${String.fromCharCode(32 + c)}'`); }
+    for (let k = 0; k < ext; k++) { const g = off + 8 + 95 * 8 + k * 12; if (!b[g + 9]) assert.ok(v.getUint32(g, true) + Math.ceil(b[g + 4] * b[g + 5] / 8) <= eBits, `face ${i} U+${EXT_CODES[k].toString(16)}`); }
+    end = off + len;
+  }
+  assert.equal(end, b.length, 'nothing after the last face');
+}
+
+test('book fonts: the letters and sizes are the firmware\'s', () => {
+  const ext = readFileSync(new URL('sticky-os/src/fonts/ExtCodes.h', FW), 'utf8');
+  const codes = ext.slice(ext.indexOf('{')).match(/0x[0-9A-Fa-f]+/g).map((x) => parseInt(x, 16));
+  assert.deepEqual(EXT_CODES, codes);
+  const c = readFileSync(new URL('tools/bookfont/bookfont.c', FW), 'utf8');
+  const tx = c.slice(c.indexOf('TARGET_X[FACES] = {')).split('};')[0].replace(/\/\/.*$/gm, '').match(/\d+/g).map(Number);
+  assert.deepEqual(TARGET_X, tx);
+});
+
+test('book fonts: reading a .ttf: its letters, family and style; other files refused', () => {
+  const f = parseFont(tinyFont());
+  assert.equal(f.family, 'Test Serif'); assert.equal(f.subfamily, 'Bold Italic'); assert.equal(f.style, 3);
+  assert.equal(f.unitsPerEm, 1000); assert.deepEqual([f.ascender, f.descender, f.lineGap], [800, -200, 100]);
+  assert.ok(f.cps.has(0x78) && f.cps.has(0x436) && !f.cps.has(0xe9) && !f.cps.has(0xffff));
+  assert.equal(parseFont(tinyFont({ sub: 'Regular' })).style, 0);
+  assert.equal(parseFont(tinyFont({ sub: 'Italic' })).style, 1);
+  assert.equal(parseFont(tinyFont({ magic: 0x4f54544f, sub: 'SemiBold' })).style, 2);   // OpenType (CFF): the same tables
+  assert.throws(() => parseFont(tinyFont({ magic: 0x774f4632 })), /web font/);
+  assert.throws(() => parseFont(tinyFont({ magic: 0x74746366 })), /collection/);
+  assert.throws(() => parseFont(te.encode('<html>not a font</html>')), /isn’t a/);
+  assert.throws(() => parseFont(tinyFont().subarray(0, 40)), /cut off/);
+});
+
+test('book fonts: a font file the board takes; missing letters marked for FreeSerif', async () => {
+  const info = parseFont(tinyFont({ sub: 'Regular' }));
+  const drawn = [];
+  // A stand-in for the canvas: a box a letter, its x-height growing with the size.
+  const raster = (pt, cp) => {
+    drawn.push(cp);
+    const x = Math.round(pt * 0.8), w = cp === 0x20 ? 0 : Math.max(1, Math.round(pt * 0.5)), h = cp === 0x20 ? 0 : cp === 0x78 ? x : x + (cp % 3);
+    const bits = new Uint8Array(Math.ceil(w * h / 8)).fill(0xa5);
+    return { w, h, adv: w + 2, xo: 1, yo: cp === 0x20 ? 1 : -h, bits };
+  };
+  const out = await makeBookFont('Box Test', [{ info, raster }, null, null, null], { yieldEvery: 100 });
+  checkBookFont(out);
+  assert.deepEqual(readBookFontHead(out), { name: 'Box Test', version: 1 });
+  assert.ok(!drawn.includes(0xe9), 'a letter the font lacks isn\'t drawn');
+  const v = new DataView(out.buffer), at = v.getUint32(48 + 12, true), eg = at + 8 + 95 * 8;
+  assert.equal(out[eg + EXT_CODES.indexOf(0xe9) * 12 + 9], 1, 'é: missing');
+  assert.equal(out[eg + EXT_CODES.indexOf(0x436) * 12 + 9], 0, 'ж: the font\'s own');
+  const pts = Array.from({ length: 7 }, (_, i) => out[48 + i * 20]);
+  assert.ok(pts.every((p, i) => !i || p > pts[i - 1]), `the sizes grow: ${pts}`);
+  assert.ok(out[48 + 8] >= Math.round(out[48 + 4] / 2), 'a space at least half the x-height');
+  assert.equal(bookFontFileName('Café Sans Ünicode!'), 'cafe-sans-unicode.sbf');
+  assert.equal(bookFontFileName('***'), 'font.sbf');
+  await assert.rejects(makeBookFont('x', [null, null, null, null]), /regular/);
+});
+
+test('book fonts: the ready-made ones are on the site, named as listed, with their licences', () => {
+  const dir = new URL('../src/fonts/books/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sbf')).sort();
+  assert.deepEqual(files, READY_FONTS.map((f) => f.file).sort());
+  for (const f of READY_FONTS) {
+    const b = new Uint8Array(readFileSync(new URL(f.file, dir)));
+    assert.equal(readBookFontHead(b).name, f.name);
+    checkBookFont(b);
+  }
+  // Reserved Font Names (OFL): a converted Charis SIL or OpenDyslexic can't be called that.
+  for (const f of READY_FONTS) assert.doesNotMatch(f.name, /Charis|SIL|OpenDyslexic/);
+  assert.equal(readdirSync(new URL('LICENSES/', dir)).length, 4);
 });
 
 // ------------------------------------------------------------------ run
