@@ -73,6 +73,8 @@ const KEYS = [
   { key: 'update.url', type: 'string', secret: false, max_len: 200 },
   { key: 'quotes.online', type: 'bool', secret: false, default: true },
   { key: 'games.ai', type: 'bool', secret: false, default: true },
+  { key: 'sleep.screen', type: 'string', secret: false, default: 'screen', max_len: 7, options: ['screen', 'picture', 'photos'] },
+  { key: 'sleep.photo', type: 'string', secret: false, max_len: 8, photo: true },
   { key: 'refresh.interval', type: 'string', secret: false, default: 'off', max_len: 8,
     options: ['off', '30m', '1h', '2h', '3h', '6h', 'daily'] },
   { key: 'refresh.start_hour', type: 'int', secret: false, min: 0, max: 23, default: 7 },
@@ -686,6 +688,7 @@ export class MockDevice {
     }
     if (k.key === 'openai.api_key' && v && !v.startsWith('sk-')) throw new Error("that doesn't look like an OpenAI key (they start with sk-)");
     if (k.key === 'device.timezone' && !/^[<A-Za-z]/.test(v)) throw new Error('not a POSIX TZ string');
+    if (k.photo && v && !/^[0-9a-f]{8}$/.test(v)) throw new Error(`${k.key}: not a valid value`);
     if (k.options && !k.options.includes(v)) throw new Error(`${k.key}: not a valid value`);
     if ((k.key === 'weather.lat' || k.key === 'weather.lon') && v && !/^-?\d{1,3}(\.\d+)?$/.test(v)) throw new Error(`${k.key}: a number like 38.72`);
     if (k.key === 'mqtt.ca' && v && !v.includes('-----BEGIN CERTIFICATE-----')) throw new Error('mqtt.ca: not a PEM certificate');

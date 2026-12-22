@@ -41,6 +41,8 @@ enum CfgCheck : uint8_t {
   CHK_BTN_ACTION,  // one action (buttons_core.h): "sleep", "app:weather"...
   CHK_BTN_MENU,    // the OK menu's tiles: up to 6 actions, comma-separated, none twice, not "menu"
   CHK_BTN_OFFSCR,  // one of BTN_OFF_SCREENS: what Turn off leaves on the screen
+  CHK_SLEEP_SCREEN,  // one of SLEEP_SCREENS (sleepscreen.h): what the screen shows while asleep
+  CHK_PHOTO_ID,    // a photo on the board: 8 hex digits (photostore.h)
 };
 
 // The languages device.language takes (i18n.h's LANGS, in the same order;

@@ -300,9 +300,9 @@ test('keys: the Sticky key list, grouped; secrets never come back', async () => 
   const raw = JSON.stringify(keys);
   assert.ok(!raw.includes('SECRET') && !raw.includes('hunter2'), 'no secret value in the key list');
   const groups = groupKeys(keys.map(normalizeKey));
-  assert.deepEqual(groups.map((g) => g.id), ['wifi', 'device', 'refresh', 'weather', 'voice', 'calendar', 'bus', 'qr', 'quotes', 'games', 'hass', 'claude', 'tailscale', 'mqtt', 'telemetry', 'update']);
+  assert.deepEqual(groups.map((g) => g.id), ['wifi', 'device', 'sleep', 'refresh', 'weather', 'voice', 'calendar', 'bus', 'qr', 'quotes', 'games', 'hass', 'claude', 'tailscale', 'mqtt', 'telemetry', 'update']);
   for (const [a] of AREAS) assert.ok(groups.some((g) => g.area === a), `something in ${a}`);
-  assert.deepEqual(groups.filter((g) => g.area === 'board').map((g) => g.id), ['wifi', 'device', 'refresh'], 'Board: the board itself');
+  assert.deepEqual(groups.filter((g) => g.area === 'board').map((g) => g.id), ['wifi', 'device', 'sleep', 'refresh'], 'Board: the board itself');
   assert.deepEqual(groups.filter((g) => g.area === 'advanced').map((g) => g.id), ['tailscale', 'mqtt', 'telemetry', 'update'], 'Advanced: what most never touch');
   const voice = groups.find((g) => g.id === 'voice');
   assert.deepEqual(voice.keys.filter((k) => !isAdvanced(k)).map((k) => k.key), ['openai.api_key'], 'a first-time visitor sees only the key');
@@ -364,6 +364,22 @@ test('background refresh: dedicated group, defaults, choices and range checks', 
   await assert.rejects(c.request('set', { key: 'refresh.start_hour', value: 24 }), /0\.\.23/);
   await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 4 }), /5\.\.50/);
   await assert.rejects(c.request('set', { key: 'refresh.min_battery', value: 55 }), /5\.\.50/);
+});
+
+test('when asleep: its own group, as it was by default, and only real choices', async () => {
+  const { transport, client } = rig();
+  await transport.connect();
+  const c = client();
+  const { keys } = await c.request('keys');
+  const by = (name) => keys.find((x) => x.key === name);
+  assert.equal(groupOf('sleep.screen'), 'sleep');
+  assert.equal(groupOf('sleep.photo'), 'sleep');
+  assert.equal(by('sleep.screen').value, 'screen', 'the screen as it was, for existing boards');
+  assert.deepEqual(Object.keys(KEY_INFO['sleep.screen'].options), by('sleep.screen').options, 'every choice has a label');
+  for (const value of by('sleep.screen').options) assert.equal((await c.request('set', { key: 'sleep.screen', value })).ok, true);
+  assert.equal((await c.request('set', { key: 'sleep.photo', value: '0123abef' })).ok, true);
+  await assert.rejects(c.request('set', { key: 'sleep.screen', value: 'logo' }), /not a valid value/);
+  for (const value of ['0123ABEF', '../../ab', '0123']) await assert.rejects(c.request('set', { key: 'sleep.photo', value }), /not a valid value/);
 });
 
 test('calendar links: the value the app sends; webcal is https; bad links are refused with a reason', () => {
