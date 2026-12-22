@@ -682,10 +682,10 @@ it) and how far you are in the book.
   to it, the one you're in has a dot), *Bookmarks*, and *Text*. Tap the
   page, or press OK, to close the menu.
 - **Text:** seven text sizes (the smallest about 6 pt in print, the
-  largest 12.5 pt), line spacing (tight, normal, loose), margins (narrow,
-  normal, wide) and *Even right edge* (justified lines) on or off. The page
-  changes as you choose and keeps your place; the choices are kept for
-  every book.
+  largest 12.5 pt), the font (see [Fonts](#fonts)), line spacing (tight,
+  normal, loose), margins (narrow, normal, wide) and *Even right edge*
+  (justified lines) on or off. The page changes as you choose and keeps your
+  place; the choices are kept for every book.
 - **Bookmarks:** tap the top right corner of a page to add one (a ribbon
   shows there) or remove it. *Bookmarks* in the menu lists them with the
   chapter and the first words; tap one to go there, the X removes it.
@@ -700,6 +700,39 @@ the books ready to read, their covers and your places and bookmarks. You can
 delete it; the books are got ready again when opened (your places and
 bookmarks go with it). When the card fills, the board makes room by
 removing the ready copies of finished books first.
+
+### Fonts
+
+Books reads in FreeSerif. It can read in other fonts too: font files
+(`.sbf`) in a folder named `fonts` at the top of the microSD card. In a book,
+tap the middle of a page, then *Text*, then *Font*: each tap goes to the next
+font on the card, then back to FreeSerif. The page is laid out again in about
+a second, at your place. Every font is sized to FreeSerif's small letters, so
+a text size looks as big in any of them. Letters a font lacks (Cyrillic, in
+Atkinson Hyperlegible) come from FreeSerif. Books lists up to 8 fonts.
+
+The setup app puts them on the card: in *Apps → On this board*, the ⚙ on the
+Books row opens **Book fonts**. Four are ready to add:
+
+| Font | Why |
+|---|---|
+| Literata | Drawn for reading on screens (Google Play Books' font); calm and even |
+| Sturdy Serif | Strong serifs and plain shapes that hold up on this screen (made from Charis SIL) |
+| Atkinson Hyperlegible | For low vision: letters that are hard to mix up (I l 1, O 0); no Cyrillic |
+| Weighted Sans | Heavy, wide letters made for readers with dyslexia (made from OpenDyslexic); fewer words a line |
+
+All four are under the SIL Open Font License (`site/src/fonts/books`). Charis
+SIL and OpenDyslexic reserve their names, which a converted copy may not use,
+hence Sturdy Serif and Weighted Sans.
+
+**Your own font:** drop a `.ttf` or `.otf` (up to four: regular, italic, bold,
+bold italic) on the same page. It is turned into the board's letters in the
+browser, in the page, and sent to the card; a style you leave out is made
+from another. Made in the browser, the letters come out a little heavier than
+the ready-made ones. A font file is 0.5 to 0.8 MB on the card; Books loads the
+one in use into memory while it's open. To make a font file on a computer
+instead, `firmware/tools/bookfont` does it with FreeType, as the ready-made
+ones are made.
 
 ## Files on the card
 
