@@ -8316,6 +8316,7 @@ void loop() {
     // A touch acts when the finger lifts: little movement is a tap, more is a swipe.
     static int downX, downY, lastX, lastY;
     static uint32_t lastSeen;
+    static bool touchHeld;  // a hold acted while the finger was down
     TouchSample ts = {};
     bool any = touchQPop(ts);
     int8_t count = any ? ts.count : GT911::kNoUpdate;  // queue empty: as the chip's "nothing new"
@@ -8333,11 +8334,20 @@ void loop() {
       wasTouching = true;
       lastActivity = millis();
       lastSeen = ts.at;
+      // Held still on a book's page: its menu now, not when the finger lifts (booksHold()).
+      if (!touchHeld && millis() - touchDownAt > 450 && abs(lastX - downX) < 25 && abs(lastY - downY) < 25 && screen == SCREEN_APP &&
+          app == APP_BOOKS && booksHold(downX, downY)) {
+        touchHeld = true;
+        Serial.printf("touch: held at %d, %d\n", downX, downY);
+      }
     } else if (wasTouching && (count == 0 || millis() - lastSeen > 150)) {  // 0: lifted; kNoUpdate: no new report yet
       wasTouching = false;
+      bool held = touchHeld;  // it acted while held: the lift is nothing
+      touchHeld = false;
       int dx = lastX - downX, dy = lastY - downY;
       bool quick = keyboardShown || (screen == SCREEN_APP && (fullScreenApp(app) || app == APP_BOOKS));  // typing, a double tap, page turns: taps come fast
-      if (millis() - lastTap > (quick ? 60u : 300u)) {
+      if (held) lastTap = millis();
+      else if (millis() - lastTap > (quick ? 60u : 300u)) {
         lastTap = millis();
         if (abs(dx) > 70 || abs(dy) > 70) swipe(downX, downY, dx, dy);
         else {

@@ -81,6 +81,7 @@ struct BooksState {
   // The reading font: FreeSerif, or a font file from the card (bookfontpack.h)
   BookFontPack *pack = nullptr;
   String packFile;              // the file loaded (in /fonts), "" FreeSerif
+  String fontTried;             // the file last tried: one that didn't load isn't tried at every page
   int fontGen = 0, layoutFont = -1;  // a new font lays the pages out again
   static const int MAX_FONTS = 8;
   int fontCount = 0;
@@ -179,8 +180,9 @@ static void booksFontDrop() {
 // isn't. A file that's gone or damaged: FreeSerif, and the log says why.
 static void booksFontEnsure() {
   String want = prefs.getString("bfont", "");
-  if (want == bs->packFile && (want.length() == 0) == (bs->pack == nullptr)) return;
+  if (want == bs->fontTried) return;
   booksFontDrop();
+  bs->fontTried = want;
   if (!want.length() || !cardIn() || !cardMount()) return;
   String path = String(CARD_ROOT) + BK_FONT_DIR + "/" + want;
   uint32_t t = millis();
@@ -245,7 +247,9 @@ static void booksFontNext() {
 
 // Leaving Books: the font's memory back (it loads again on the way in).
 void booksLeave() {
-  if (bs) booksFontDrop();
+  if (!bs) return;
+  booksFontDrop();
+  bs->fontTried = "-";  // on the way back in: tried again (the card may have changed)
 }
 
 // The pages follow the board's turns, the text size and the font.
@@ -1474,6 +1478,16 @@ static void booksGoto(int permille) {
 static void booksSetSize(int s) {
   bs->size = constrain(s, 0, BOOK_SIZES - 1);
   prefs.putInt("bsizept", bookFont(bs->size, BOOK_REGULAR)->pt);
+}
+
+// A finger held still on a page (BOOKS_HOLD_MS): the menu, at once, without waiting for it
+// to lift (the lift is then nothing). Not in the bookmark corner. True: it acted.
+bool booksHold(int x, int y) {
+  if (!bs || bs->mode != BM_READING || !bs->pager || bs->pager->status() != BP_OK) return false;
+  if (x > W - 70 && y < 70) return false;
+  bs->mode = BM_MENU;
+  render(false);
+  return true;
 }
 
 // Taps: what's under the finger on each screen.
