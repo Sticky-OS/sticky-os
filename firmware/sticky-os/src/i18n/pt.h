@@ -972,6 +972,7 @@
 {S_BOOKS_MARKS_FULL, "Este livro já tem 32 marcadores."},
 {S_BOOKS_DONE, "Feito"},
 {S_BOOKS_HINT, "Toque à direita para a página seguinte, à esquerda para a anterior e ao meio para o menu."},
+{S_BOOKS_FONT, "Tipo de letra"},
 {S_BOOKS_SPACING, "Entrelinha"},
 {S_BOOKS_MARGINS, "Margens"},
 {S_BOOKS_START, "Começar a ler"},

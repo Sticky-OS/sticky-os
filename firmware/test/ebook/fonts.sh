@@ -16,10 +16,17 @@ if ! echo '#include <new>' | "$CXX" -std=c++17 -x c++ -fsyntax-only - 2>/dev/nul
   [ -n "$SDK" ] && FLAGS+=(-isysroot "$SDK" -I"$SDK/usr/include/c++/v1")
 fi
 if [ "${1:-}" = specimen ]; then
-  "$CXX" "${FLAGS[@]}" -o build/fontspecimen tools/fontspecimen.cpp "$SRC/bookfonts.cpp" "$SRC/glyphs.cpp"
+  "$CXX" "${FLAGS[@]}" -o build/fontspecimen tools/fontspecimen.cpp "$SRC/bookfonts.cpp" "$SRC/bookfontpack.cpp" "$SRC/glyphs.cpp"
   mkdir -p "${2:?usage: fonts.sh specimen <folder>}"
   exec ./build/fontspecimen "$2"
 fi
-"$CXX" "${FLAGS[@]}" -o build/fonts_shim fonts_test.cpp "$SRC/bookfonts.cpp" "$SRC/glyphs.cpp"
+"$CXX" "${FLAGS[@]}" -o build/fonts_shim fonts_test.cpp "$SRC/bookfonts.cpp" "$SRC/bookfontpack.cpp" "$SRC/glyphs.cpp" &
+f=$!
+# The font files: with the address sanitizer too, which catches a read past a damaged file.
+"$CXX" "${FLAGS[@]}" -fsanitize=address -o build/pack_shim pack_test.cpp "$SRC/bookfonts.cpp" "$SRC/bookfontpack.cpp" "$SRC/glyphs.cpp" &
+p=$!
+wait "$f" && wait "$p"
 echo "== fonts"
 ./build/fonts_shim "$PWD/fixtures"
+echo "== pack"
+./build/pack_shim

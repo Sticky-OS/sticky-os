@@ -9,7 +9,8 @@
 //   ebook.*      turning a book (EPUB, MOBI/AZW3, FB2, PDF, text, HTML) into
 //   book*.cpp    the app's own text format once, the first time it's opened
 //   bookpage.*   laying that text out in pages, and moving through them
-//   bookfonts.*  the reading typeface: FreeSerif, four styles, five sizes
+//   bookfonts.*  the reading typeface: FreeSerif, four styles, seven sizes
+//   bookfontpack.* another one, from a font file on the card (/fonts/*.sbf)
 //
 // Screens: the library (a Continue card, then the books being read, the new
 // ones and the finished ones), "getting the book ready" the first time a book
@@ -77,6 +78,14 @@ struct BooksState {
   int toOpenToc = -1;           // a chapter tapped on a book's page: go there once the book is open
   uint32_t turnAt = 0, pendMs = 0, pendPages = 0, pendBytes = 0;
   uint32_t turnLayoutMs = 0;
+  // The reading font: FreeSerif, or a font file from the card (bookfontpack.h)
+  BookFontPack *pack = nullptr;
+  String packFile;              // the file loaded (in /fonts), "" FreeSerif
+  String fontTried;             // the file last tried: one that didn't load isn't tried at every page
+  int fontGen = 0, layoutFont = -1;  // a new font lays the pages out again
+  static const int MAX_FONTS = 8;
+  int fontCount = 0;
+  String fontFiles[MAX_FONTS], fontNames[MAX_FONTS];  // on the card, for the Text panel
 };
 static uint32_t bkDrawMs;  // the last page's drawing, before it went to the panel
 static BooksState *bs;
@@ -109,13 +118,13 @@ static int bkPt(int pt) {
 
 static const BookFont *booksRoleFont(int role) {
   switch (role) {
-    case BR_ITALIC: return bookFont(bs->size, BOOK_ITALIC);
-    case BR_BOLD: return bookFont(bs->size, BOOK_BOLD);
-    case BR_BOLD_ITALIC: return bookFont(bs->size, BOOK_BOLD_ITALIC);
-    case BR_H1: return bookHeadingFont(bs->size, 1);
-    case BR_H2: return bookHeadingFont(bs->size, 2);
-    case BR_H3: return bookHeadingFont(bs->size, 3);
-    default: return bookFont(bs->size, BOOK_REGULAR);
+    case BR_ITALIC: return bookReadFont(bs->size, BOOK_ITALIC);
+    case BR_BOLD: return bookReadFont(bs->size, BOOK_BOLD);
+    case BR_BOLD_ITALIC: return bookReadFont(bs->size, BOOK_BOLD_ITALIC);
+    case BR_H1: return bookReadHeadingFont(bs->size, 1);
+    case BR_H2: return bookReadHeadingFont(bs->size, 2);
+    case BR_H3: return bookReadHeadingFont(bs->size, 3);
+    default: return bookReadFont(bs->size, BOOK_REGULAR);
   }
 }
 
@@ -141,7 +150,7 @@ static void booksLayout(BookLayout &L) {
     L.font[r].lineHeight = f->yAdvance;
     L.font[r].ascent = f->ascent;
   }
-  int em = bookFont(bs->size, BOOK_REGULAR)->pt * 141 / 72;
+  int em = bookFont(bs->size, BOOK_REGULAR)->pt * 141 / 72;  // FreeSerif's, whichever font: the fonts are sized to it
   L.advance = booksAdvance;
   L.ctx = nullptr;
   static const int16_t SPACING[] = {90, 100, 118};
@@ -154,16 +163,106 @@ static void booksLayout(BookLayout &L) {
   L.centreHeadings = true;
 }
 
-// The pages follow the board's turns and the text size.
+// ---- the reading font: FreeSerif, or a font file in the card's /fonts
+
+static const char *BK_FONT_DIR = "/fonts";
+
+static void booksFontDrop() {
+  if (!bs->pack) return;
+  bookFontsUse(nullptr);
+  bookPackFree(bs->pack);
+  bs->pack = nullptr;
+  bs->packFile = "";
+  bs->fontGen++;
+}
+
+// The font in prefs ("bfont": a file in /fonts; none: FreeSerif), loaded if it
+// isn't. A file that's gone or damaged: FreeSerif, and the log says why.
+static void booksFontEnsure() {
+  String want = prefs.getString("bfont", "");
+  if (want == bs->fontTried) return;
+  booksFontDrop();
+  bs->fontTried = want;
+  if (!want.length() || !cardIn() || !cardMount()) return;
+  String path = String(CARD_ROOT) + BK_FONT_DIR + "/" + want;
+  uint32_t t = millis();
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) return (void)Serial.printf("books: font %s: not on the card, FreeSerif\n", want.c_str());
+  fseek(f, 0, SEEK_END);
+  long len = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  uint8_t *buf = len > 0 && len < 8 * 1024 * 1024 ? (uint8_t *)psMalloc(len) : nullptr;
+  bool read = buf && fread(buf, 1, len, f) == (size_t)len;
+  fclose(f);
+  const char *why = "no memory";
+  BookFontPack *p = read ? bookPackLoad(buf, len, &why) : nullptr;
+  free(buf);
+  if (!p) return (void)Serial.printf("books: font %s: %s, FreeSerif\n", want.c_str(), read ? why : "can't read it");
+  bs->pack = p;
+  bs->packFile = want;
+  bookFontsUse(p);
+  bs->fontGen++;
+  Serial.printf("books: font %s (%s), %ld bytes, %d letters from FreeSerif, in %lu ms\n", bookPackName(p), want.c_str(), len, bookPackBorrowed(p),
+                (unsigned long)(millis() - t));
+}
+
+// The font files on the card, for the Text panel: their names from their headers, sorted.
+static void booksFontList() {
+  bs->fontCount = 0;
+  if (!cardIn() || !cardMount()) return;
+  String dir = String(CARD_ROOT) + BK_FONT_DIR;
+  DIR *d = opendir(dir.c_str());
+  if (!d) return;
+  while (struct dirent *e = readdir(d)) {
+    String n = e->d_name;
+    if (bs->fontCount >= BooksState::MAX_FONTS || n.startsWith(".") || !n.endsWith(".sbf")) continue;
+    FILE *f = fopen((dir + "/" + n).c_str(), "rb");
+    if (!f) continue;
+    uint8_t head[48];
+    char name[BOOK_PACK_NAME];
+    bool ok = fread(head, 1, sizeof head, f) == sizeof head && bookPackPeekName(head, sizeof head, name);
+    fclose(f);
+    if (!ok) continue;
+    int at = bs->fontCount++;
+    while (at > 0 && bs->fontNames[at - 1].compareTo(name) > 0) bs->fontFiles[at] = bs->fontFiles[at - 1], bs->fontNames[at] = bs->fontNames[at - 1], at--;
+    bs->fontFiles[at] = n, bs->fontNames[at] = name;
+  }
+  closedir(d);
+}
+
+// The reader's font's name: FreeSerif, or the file's.
+static const char *booksFontName() { return bs->pack ? bookPackName(bs->pack) : "FreeSerif"; }
+
+// The Text panel's Font row: the next font on the card, then FreeSerif again.
+static void booksFontNext() {
+  booksFontList();
+  int at = -1;
+  for (int i = 0; i < bs->fontCount; i++)
+    if (bs->fontFiles[i] == bs->packFile) at = i;
+  String next = at + 1 < bs->fontCount ? bs->fontFiles[at + 1] : String();
+  prefs.putString("bfont", next);
+  booksFontEnsure();
+  if (next.length() && !bs->pack) prefs.putString("bfont", "");  // it didn't load: FreeSerif, as the row says
+}
+
+// Leaving Books: the font's memory back (it loads again on the way in).
+void booksLeave() {
+  if (!bs) return;
+  booksFontDrop();
+  bs->fontTried = "-";  // on the way back in: tried again (the card may have changed)
+}
+
+// The pages follow the board's turns, the text size and the font.
 static void booksFitLayout() {
   if (!bs->pager || bs->pager->status() == BP_CLOSED) return;
-  if (bs->layoutW == W && bs->layoutH == H && bs->layoutSize == bs->size && bs->layoutLook == booksLook()) return;
+  booksFontEnsure();
+  if (bs->layoutW == W && bs->layoutH == H && bs->layoutSize == bs->size && bs->layoutLook == booksLook() && bs->layoutFont == bs->fontGen) return;
   BookLayout L;
   booksLayout(L);
   uint32_t t = millis();
   bs->pager->resetStats();
   bs->pager->setLayout(L);
-  bs->layoutW = W, bs->layoutH = H, bs->layoutSize = bs->size, bs->layoutLook = booksLook();
+  bs->layoutW = W, bs->layoutH = H, bs->layoutSize = bs->size, bs->layoutLook = booksLook(), bs->layoutFont = bs->fontGen;
   const BookPagerStats &st = bs->pager->stats();
   Serial.printf("books: layout %d x %d, size %d, in %lu ms (%lu bytes read, %lu seeks, %lu laid out, %lu pages)\n", L.width, L.height, bs->size,
                 (unsigned long)(millis() - t), (unsigned long)st.bytesRead, (unsigned long)st.seeks, (unsigned long)st.bytesLaidOut, (unsigned long)st.pages);
@@ -435,6 +534,7 @@ static void booksStartReading() {
     void *mem = psMalloc(sizeof(BookPager));
     bs->pager = mem ? new (mem) BookPager() : nullptr;
   }
+  booksFontEnsure();
   BookLayout L;
   booksLayout(L);
   uint32_t t = millis();
@@ -443,7 +543,7 @@ static void booksStartReading() {
     bs->mode = BM_ERROR;
     return;
   }
-  bs->layoutW = W, bs->layoutH = H, bs->layoutSize = bs->size, bs->layoutLook = booksLook();
+  bs->layoutW = W, bs->layoutH = H, bs->layoutSize = bs->size, bs->layoutLook = booksLook(), bs->layoutFont = bs->fontGen;
   bs->openTitle = lib.openTitle();
   bs->openAuthor = lib.openAuthor();
   bs->cover = lib.position() == 0;
@@ -643,9 +743,9 @@ static void booksToolIcon(int k, int cx, int cy) {
   }
 }
 
-static int booksMenuBottom() { return bs->mode == BM_TEXT ? H - 316 : H - (TALL ? 236 : 212); }  // where the menu's foot panel starts
+static int booksMenuBottom() { return bs->mode == BM_TEXT ? H - 368 : H - (TALL ? 236 : 212); }  // where the menu's foot panel starts
 
-// The Text panel's rows: the sizes, then line spacing, margins and the switch.
+// The Text panel's rows: the sizes, then the font, line spacing, margins and the switch.
 static int bkTextSizesY() { return booksMenuBottom() + 56; }
 static const int BK_TEXT_SIZE_H = 64, BK_TEXT_ROW = 52;
 static int bkTextRowY(int row) { return bkTextSizesY() + BK_TEXT_SIZE_H + 14 + row * BK_TEXT_ROW; }  // a row's top
@@ -661,7 +761,7 @@ static void booksSegments(int row, int chosen) {
     uint16_t fg = on ? PAPER : INK;
     if (on) canvas->fillRoundRect(x, y, BK_SEG_W, BK_SEG_H, 10, INK);
     else canvas->drawRoundRect(x, y, BK_SEG_W, BK_SEG_H, 10, INK), canvas->drawRoundRect(x + 1, y + 1, BK_SEG_W - 2, BK_SEG_H - 2, 9, INK);
-    if (row == 0) {  // lines further apart
+    if (row == 1) {  // lines further apart
       int gap = 4 + k * 3, top = y + BK_SEG_H / 2 - gap - 1;
       for (int l = 0; l < 3; l++) canvas->fillRect(x + 16, top + l * gap, BK_SEG_W - 32, 2, fg);
     } else {  // a page with its text further in
@@ -700,16 +800,25 @@ static void booksDrawMenu() {
       bool on = s == bs->size;
       if (on) canvas->fillRoundRect(bx, by, bw, bh, 12, INK);
       else canvas->drawRoundRect(bx, by, bw, bh, 12, INK), canvas->drawRoundRect(bx + 1, by + 1, bw - 2, bh - 2, 11, INK);
-      const BookFont *f = bookFont(s, BOOK_REGULAR);
+      const BookFont *f = bookReadFont(s, BOOK_REGULAR);  // in the reader's font
       canvas->setTextColor(on ? PAPER : INK);
       textCentre(bx + bw / 2, by + bh / 2 + f->capHeight / 2, f->base, "A");
       canvas->setTextColor(INK);
     }
-    text(m, bkTextRowY(0) + 33, &FreeSans12pt7b, T(S_BOOKS_SPACING));
-    booksSegments(0, bs->spacing);
-    text(m, bkTextRowY(1) + 33, &FreeSans12pt7b, T(S_BOOKS_MARGINS));
-    booksSegments(1, bs->margins);
-    int sy = bkTextRowY(2) + 34;
+    {  // the font: its name, in it, in a box; a tap: the next one on the card
+      int fy = bkTextRowY(0) + (BK_TEXT_ROW - BK_SEG_H) / 2, fx = bkSegX(0) - 60, fw = W - m - fx;
+      text(m, bkTextRowY(0) + 33, &FreeSans12pt7b, T(S_BOOKS_FONT));
+      canvas->drawRoundRect(fx, fy, fw, BK_SEG_H, 10, INK), canvas->drawRoundRect(fx + 1, fy + 1, fw - 2, BK_SEG_H - 2, 9, INK);
+      const BookFont *f = bookReadFont(BOOK_SIZE_DEFAULT - 1, BOOK_REGULAR);
+      text(fx + 14, fy + BK_SEG_H / 2 + f->capHeight / 2, f->base, fitted(f->base, booksFontName(), fw - 50).c_str());
+      int ax = fx + fw - 22, ay = fy + BK_SEG_H / 2;  // a chevron: there are more
+      for (int k = 0; k < 2; k++) canvas->drawLine(ax - 4 - k, ay - 7, ax + 3 - k, ay, INK), canvas->drawLine(ax - 4 - k, ay + 7, ax + 3 - k, ay, INK);
+    }
+    text(m, bkTextRowY(1) + 33, &FreeSans12pt7b, T(S_BOOKS_SPACING));
+    booksSegments(1, bs->spacing);
+    text(m, bkTextRowY(2) + 33, &FreeSans12pt7b, T(S_BOOKS_MARGINS));
+    booksSegments(2, bs->margins);
+    int sy = bkTextRowY(3) + 34;
     text(m, sy, &FreeSans12pt7b, T(S_BOOKS_JUSTIFY));
     int sw = 64, sx = W - m - sw;  // a switch
     canvas->fillRoundRect(sx, sy - 24, sw, 32, 16, bs->justify ? INK : PAPER);
@@ -1371,6 +1480,16 @@ static void booksSetSize(int s) {
   prefs.putInt("bsizept", bookFont(bs->size, BOOK_REGULAR)->pt);
 }
 
+// A finger held still on a page (BOOKS_HOLD_MS): the menu, at once, without waiting for it
+// to lift (the lift is then nothing). Not in the bookmark corner. True: it acted.
+bool booksHold(int x, int y) {
+  if (!bs || bs->mode != BM_READING || !bs->pager || bs->pager->status() != BP_OK) return false;
+  if (x > W - 70 && y < 70) return false;
+  bs->mode = BM_MENU;
+  render(false);
+  return true;
+}
+
 // Taps: what's under the finger on each screen.
 void booksTap(int x, int y) {
   if (!bs) return;
@@ -1437,17 +1556,21 @@ void booksTap(int x, int y) {
         booksSetSize((x - m) / (bw + gap));
         return render(false);
       }
-      for (int row = 0; row < 3; row++) {
+      for (int row = 0; row < 4; row++) {
         if (y < bkTextRowY(row) || y >= bkTextRowY(row) + BK_TEXT_ROW) continue;
-        if (row == 2) {
+        if (row == 0) {
+          booksFontNext();
+          return render(false);
+        }
+        if (row == 3) {
           bs->justify = !bs->justify;
           prefs.putBool("bjust", bs->justify);
           return render(false);
         }
         for (int k = 0; k < 3; k++)
           if (x >= bkSegX(k) - 4 && x < bkSegX(k) + BK_SEG_W + 4) {
-            (row == 0 ? bs->spacing : bs->margins) = k;
-            prefs.putInt(row == 0 ? "bspace" : "bmarg", k);
+            (row == 1 ? bs->spacing : bs->margins) = k;
+            prefs.putInt(row == 1 ? "bspace" : "bmarg", k);
             return render(false);
           }
       }

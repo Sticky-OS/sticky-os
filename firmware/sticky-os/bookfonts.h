@@ -56,6 +56,15 @@ const BookFont *bookFont(int size, int style);
 // (deeper levels get 3's). Bold; see the table above.
 const BookFont *bookHeadingFont(int size, int level);
 
+// The reader's fonts: those of a font file (bookfontpack.h) once
+// bookFontsUse() is given one, else the ones above. Same sizes, styles and
+// clamping. The library's screens keep FreeSerif (bookFont()).
+struct BookFontPack;
+void bookFontsUse(const BookFontPack *pack);  // nullptr: FreeSerif again
+const BookFontPack *bookFontsInUse();
+const BookFont *bookReadFont(int size, int style);
+const BookFont *bookReadHeadingFont(int size, int level);
+
 // Every font above, for a canvas that is handed only the GFXfont:
 // TextCanvas::extFor() in the sketch asks this for the fonts it doesn't list.
 const BookFont *bookFontOf(const GFXfont *base);  // nullptr: not a book font

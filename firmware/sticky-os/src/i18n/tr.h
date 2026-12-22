@@ -969,6 +969,7 @@
 {S_BOOKS_MARKS_FULL, "Bu kitapta zaten 32 ayraç var."},
 {S_BOOKS_DONE, "Tamam"},
 {S_BOOKS_HINT, "Sonraki sayfa için sağa, önceki için sola, menü için ortaya dokunun."},
+{S_BOOKS_FONT, "Yazı tipi"},
 {S_BOOKS_SPACING, "Satır aralığı"},
 {S_BOOKS_MARGINS, "Kenarlar"},
 {S_BOOKS_START, "Okumaya başla"},

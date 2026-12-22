@@ -1006,6 +1006,7 @@
 {S_BOOKS_MARKS_FULL, "Cartea are deja 32 de marcaje."},
 {S_BOOKS_DONE, "Gata"},
 {S_BOOKS_HINT, "Atingeți dreapta pentru pagina următoare, stânga pentru cea dinainte, mijlocul pentru meniu."},
+{S_BOOKS_FONT, "Font"},
 {S_BOOKS_SPACING, "Interlinie"},
 {S_BOOKS_MARGINS, "Margini"},
 {S_BOOKS_START, "Începeți lectura"},

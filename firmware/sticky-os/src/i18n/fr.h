@@ -971,6 +971,7 @@
 {S_BOOKS_MARKS_FULL, "Ce livre a déjà 32 signets."},
 {S_BOOKS_DONE, "Terminé"},
 {S_BOOKS_HINT, "Touchez à droite pour la page suivante, à gauche pour la précédente, au milieu pour le menu."},
+{S_BOOKS_FONT, "Police"},
 {S_BOOKS_SPACING, "Interligne"},
 {S_BOOKS_MARGINS, "Marges"},
 {S_BOOKS_START, "Commencer la lecture"},

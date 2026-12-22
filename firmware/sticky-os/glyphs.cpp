@@ -3,6 +3,8 @@
 
 static const int EXT_COUNT = sizeof(EXT_CODES) / sizeof(EXT_CODES[0]);
 
+int extCount() { return EXT_COUNT; }
+
 int extIndex(uint32_t cp) {
   if (cp < EXT_CODES[0] || cp > EXT_CODES[EXT_COUNT - 1]) return -1;
   int lo = 0, hi = EXT_COUNT - 1;

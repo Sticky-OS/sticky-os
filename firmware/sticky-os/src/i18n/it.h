@@ -971,6 +971,7 @@
 {S_BOOKS_MARKS_FULL, "Questo libro ha già 32 segnalibri."},
 {S_BOOKS_DONE, "Fatto"},
 {S_BOOKS_HINT, "Tocca a destra per la pagina successiva, a sinistra per la precedente, al centro per il menu."},
+{S_BOOKS_FONT, "Carattere"},
 {S_BOOKS_SPACING, "Interlinea"},
 {S_BOOKS_MARGINS, "Margini"},
 {S_BOOKS_START, "Inizia a leggere"},
