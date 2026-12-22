@@ -453,6 +453,8 @@ S(S_OKM_HOME, "Home")
 S(S_OKM_HOME_HINT, "The home screen")
 S(S_OKM_SHOT, "Screenshot")  // the OK menu tile: what is under the menu, to the card
 S(S_OKM_SHOT_HINT, "To the SD card")
+S(S_OKM_INVERT, "Invert screen")  // the OK menu tile and Settings' switch: the screen white on black, or back
+S(S_OKM_INVERT_HINT, "White on black")
 S(S_SHOT_SAVED, "Screenshot saved")  // a note low on the screen for 4 s, bold 12pt, the file name under it
 S(S_SHOT_NO_CARD, "No microSD card: put one in first")  // the same note, bold 12pt, under about 700 px
 S(S_SHOT_FAILED, "Couldn't save the screenshot")  // the same note

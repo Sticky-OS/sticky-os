@@ -67,6 +67,7 @@ static const CfgKey KEYS[] = {
   {"buttons.menu",        "btn_menu",    CFG_STR,    false, CHK_BTN_MENU, 3,  200,   "off,sleep,voice,home,shot", "The OK menu's tiles, up to 6 (Turn off is always one)"},
   {"buttons.hold_updown", "btn_updown",  CFG_STR,    false, CHK_BTN_ACTION, 3, 40, "sleep",                  "What holding UP and DOWN for 2 s does"},
   {"buttons.off_screen",  "btn_off_scr", CFG_STR,    false, CHK_BTN_OFFSCR, 4, 6,  "logo",                   "Turned off: the logo (or poweroff.jpg), or the screen as it was"},
+  {"screen.invert",       "scr_invert",  CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "White on black: the screen inverted (photos stay as they are)"},
   {"sleep.screen",        "slp_screen",  CFG_STR,    false, CHK_SLEEP_SCREEN, 6, 7, "screen",                "Asleep: the screen as it was, my picture, or my photos in turn"},
   {"sleep.photo",         "slp_photo",   CFG_STR,    false, CHK_PHOTO_ID, 0, 8,    "",                       "My picture: a photo on the board; empty: the card's sleep.jpg"},
   {"tailscale.enabled",   "ts_on",       CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Join your tailnet while awake (experimental)"},

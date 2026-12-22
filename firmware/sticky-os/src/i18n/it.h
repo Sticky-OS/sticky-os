@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "La schermata home"},
 {S_OKM_SHOT, "Screenshot"},
 {S_OKM_SHOT_HINT, "Sulla scheda SD"},
+{S_OKM_INVERT, "Inverti schermo"},
+{S_OKM_INVERT_HINT, "Bianco su nero"},
 {S_SHOT_SAVED, "Screenshot salvato"},
 {S_SHOT_NO_CARD, "Nessuna scheda microSD: inseriscine una"},
 {S_SHOT_FAILED, "Screenshot non salvato"},

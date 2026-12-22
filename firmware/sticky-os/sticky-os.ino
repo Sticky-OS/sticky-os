@@ -554,10 +554,14 @@ static uint8_t reverseBits(uint8_t b) {
   return (b & 0xAA) >> 1 | (b & 0x55) << 1;
 }
 
+// screen.invert: 0xFF while the screen is white on black. Apps draw black on white
+// as ever; the frame is flipped on its way to the panel (photos' greys are not).
+static uint8_t invertMask;
+
 static void rotateCanvas() {
   const uint8_t *src = canvas->getBuffer();
   const size_t n = NW / 8 * NH;
-  for (size_t i = 0; i < n; i++) rotated[n - 1 - i] = reverseBits(src[i]);
+  for (size_t i = 0; i < n; i++) rotated[n - 1 - i] = reverseBits(src[i]) ^ invertMask;
 }
 
 // The Listening / Thinking card over the screen (drawn last, by show()).
@@ -574,6 +578,7 @@ static uint32_t shotAskedAt;
 static String shotNote, shotNoteDetail;  // empty: no note
 static uint32_t shotNoteAt;
 static void shotAsk();
+static void screenInvertToggle();  // screen.invert on or off (the OK menu's Invert, Settings), and the screen again
 static void shotTake(bool four);
 static void drawShotNote();
 static bool okMenuEdit;  // Settings > Buttons > OK menu: the same card, to change its tiles (Done, not Cancel)
@@ -611,6 +616,7 @@ static void moonIcon(int x, int y, uint16_t ink, uint16_t paper);
 // once nobody is using the board, instead of in the middle of a tap.
 static uint8_t *lastSent;
 static bool lastSentOk;  // lastSent is what the panel shows (false after greys, an error, or before the first)
+static uint8_t lastSentMask;  // invertMask when lastSent was sent: a change is a full refresh
 static bool fullDue;     // ghosting over budget while in use: a full refresh at the next quiet moment
 static uint32_t sameFrames;  // show() calls that changed nothing on the panel, skipped
 static const uint32_t FULL_WHEN_QUIET_MS = 5000;  // no touch or button this long: quiet
@@ -726,6 +732,8 @@ static void show(bool full) {
     moonIcon(W - 40, 17, INK, PAPER);
   }
   uint32_t u0 = micros();
+  invertMask = cfg::flag("screen.invert") ? 0xFF : 0;
+  if (lastSentOk && invertMask != lastSentMask) full = true;  // turned over: a full refresh, no ghosts of the other way
   rotateCanvas();
   const size_t frameBytes = NW / 8 * NH;
   // lastSent: the newest frame given to the panel (sent, or queued to be).
@@ -741,6 +749,7 @@ static void show(bool full) {
   (full ? fullRefreshes : partialRefreshes)++;
   memcpy(lastSent, rotated, frameBytes);
   lastSentOk = true;
+  lastSentMask = invertMask;
   panelQueue(rotated, full);  // returns at once: the display task sends it
   if (shotPending && !okMenuOpen && !pickOpen) shotTake(false);  // what's on the panel now, the menu gone
 }
@@ -3136,7 +3145,7 @@ static bool appShown(int a);
 static std::vector<int> homeApps();
 static void openApp(int next);
 
-enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE, SI_LOCK, SI_POWER, SI_TAILSCALE };
+enum SetIcon { SI_ROTATION, SI_TEMPERATURE, SI_SOUND, SI_SLEEP, SI_WIFI, SI_APPS, SI_ABOUT, SI_SETUP, SI_ADD, SI_UPDATE, SI_CHECK, SI_LANGUAGE, SI_LOCK, SI_POWER, SI_TAILSCALE, SI_INVERT };
 // A list row's icon: -1 none, 0.. a settings picture (SetIcon), 100 + n app
 // n's icon, ICON_SIGNAL + bars * 2 + locked: a network's signal (Settings -> WiFi).
 static const int ICON_SIGNAL = 200;
@@ -3171,6 +3180,13 @@ static void settingsIcon(int which, int cx, int cy) {  // about 32 x 32
       canvas->fillCircle(cx + 7, cy - 5, 11, PAPER);
       break;
     case SI_TAILSCALE: tailscaleIcon(cx - 11, cy - 11, tsConnected()); break;
+    case SI_INVERT:  // a circle, its right half black
+      ring(cx, cy, 13, 3);
+      for (int dx = 0; dx <= 13; dx++) {
+        int dy = (int)sqrtf(169 - dx * dx);
+        canvas->drawFastVLine(cx + dx, cy - dy, 2 * dy + 1, INK);
+      }
+      break;
     case SI_WIFI: wifiIcon(cx - 15, cy - 10, netUp() ? netBars() : 0); break;
     case SI_APPS:  // four little tiles
       for (int i = 0; i < 4; i++) canvas->fillRoundRect(cx - 13 + (i % 2) * 15, cy - 13 + (i / 2) * 15, 11, 11, 3, INK);
@@ -3719,6 +3735,8 @@ static std::vector<ListRow> settingsRows() {
   if (settings.turn == TURN_AUTO) snprintf(v, sizeof v, T(S_AUTO_NOW), T(rotation & 1 ? S_PORTRAIT_LOWER : S_LANDSCAPE_LOWER));
   else utf8Copy(v, T(TURN_LABELS[settings.turn]), sizeof v);
   add(ROW_LINK, SP_ROTATION, SI_ROTATION, T(S_SET_ROTATION), v);
+  bool inverted = cfg::flag("screen.invert");
+  add(ROW_SWITCH, 106, SI_INVERT, T(S_OKM_INVERT), T(inverted ? S_OKM_INVERT_HINT : S_OFF), inverted);
   add(ROW_LINK, SP_TEMPERATURE, SI_TEMPERATURE, T(S_SET_TEMPERATURE), T(settings.fahrenheit ? S_FAHRENHEIT : S_CELSIUS));
   add(ROW_SWITCH, 100, SI_SOUND, T(S_BUTTON_SOUNDS), T(settings.sound ? S_SOUND_ON : S_SOUND_OFF), settings.sound);
   if (SLEEP_MINUTES[settings.sleepChoice]) snprintf(v, sizeof v, T(S_SLEEP_AFTER), SLEEP_MINUTES[settings.sleepChoice]);
@@ -3938,6 +3956,8 @@ static void settingsTap(int y) {
         } else {
           return render(false);  // a row from before the apps changed: show the list as it is now
         }
+      } else if (settingsPage == SP_MAIN && r.id == 106) {
+        return screenInvertToggle();
       } else if (settingsPage == SP_MAIN && (r.id == 104 || r.id == 105)) {  // quotes.online, games.ai: settings the setup app also sets
         const char *key = r.id == 104 ? "quotes.online" : "games.ai";
         String err;
@@ -6778,6 +6798,16 @@ static const uint32_t SHOT_NOTE_MS = 4000;  // how long "Screenshot saved" stays
 
 // The OK menu's Screenshot (or `shot save` on the serial port): the menu is gone by now
 // (btnRun closed it), so the next refresh shows what was under it, and that's what's saved.
+// screen.invert, turned over: show() sees the change and refreshes the whole panel.
+static void screenInvertToggle() {
+  const char *text = cfg::flag("screen.invert") ? "false" : "true";
+  String err;
+  pj::Val val;
+  bool ok = pj::parse(text, strlen(text), val) && cfg::setInPlace("screen.invert", val, err);
+  Serial.printf("screen: invert %s%s%s\n", text, ok ? "" : ": ", err.c_str());
+  render(true);
+}
+
 static void shotAsk() {
   shotNote = "";
   shotPending = true;
@@ -6801,7 +6831,15 @@ static void shotTake(bool four) {
   }
   uint32_t t0 = millis();
   std::vector<uint8_t> png;
-  bool ok = four ? shotPngGrey(grey, NW, NH, rotation, png) : shotPngMono(canvas->getBuffer(), NW, NH, rotation, png);
+  bool ok;
+  if (four) ok = shotPngGrey(grey, NW, NH, rotation, png);
+  else {  // what the panel shows: white on black too, with screen.invert
+    uint8_t *px = canvas->getBuffer();
+    const size_t n = NW / 8 * NH;
+    if (invertMask) for (size_t i = 0; i < n; i++) px[i] ^= 0xFF;
+    ok = shotPngMono(px, NW, NH, rotation, png);
+    if (invertMask) for (size_t i = 0; i < n; i++) px[i] ^= 0xFF;
+  }
   String dir = String(CARD_ROOT) + "/screenshots", name, path;
   mkdir(dir.c_str(), 0777);
   time_t now = time(nullptr);
@@ -6922,6 +6960,7 @@ static void actionIcon(const BtnRef &t, int cx, int cy) {
     case BTN_REFRESH: settingsIcon(SI_UPDATE, cx, cy); break;
     case BTN_QUICK: settingsIcon(SI_APPS, cx, cy); break;
     case BTN_LOCK: settingsIcon(SI_LOCK, cx, cy); break;
+    case BTN_INVERT: settingsIcon(SI_INVERT, cx, cy); break;
     case BTN_SHOT:  // a camera
       canvas->fillRoundRect(cx - 17, cy - 9, 34, 24, 5, INK);
       canvas->fillRect(cx - 7, cy - 14, 14, 6, INK);

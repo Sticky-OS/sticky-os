@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "Головний екран"},
 {S_OKM_SHOT, "Знімок екрана"},
 {S_OKM_SHOT_HINT, "На SD-картку"},
+{S_OKM_INVERT, "Інверсія екрана"},
+{S_OKM_INVERT_HINT, "Білим по чорному"},
 {S_SHOT_SAVED, "Знімок екрана збережено"},
 {S_SHOT_NO_CARD, "Немає картки microSD: вставте картку"},
 {S_SHOT_FAILED, "Не вдалося зберегти знімок"},

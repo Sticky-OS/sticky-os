@@ -73,6 +73,7 @@ const KEYS = [
   { key: 'update.url', type: 'string', secret: false, max_len: 200 },
   { key: 'quotes.online', type: 'bool', secret: false, default: true },
   { key: 'games.ai', type: 'bool', secret: false, default: true },
+  { key: 'screen.invert', type: 'bool', secret: false, default: false },
   { key: 'sleep.screen', type: 'string', secret: false, default: 'screen', max_len: 7, options: ['screen', 'picture', 'photos'] },
   { key: 'sleep.photo', type: 'string', secret: false, max_len: 8, photo: true },
   { key: 'refresh.interval', type: 'string', secret: false, default: 'off', max_len: 8,

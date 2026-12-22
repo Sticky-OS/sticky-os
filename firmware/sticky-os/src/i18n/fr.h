@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "L'écran d'accueil"},
 {S_OKM_SHOT, "Capture d'écran"},
 {S_OKM_SHOT_HINT, "Sur la carte SD"},
+{S_OKM_INVERT, "Inverser l'écran"},
+{S_OKM_INVERT_HINT, "Blanc sur noir"},
 {S_SHOT_SAVED, "Capture enregistrée"},
 {S_SHOT_NO_CARD, "Pas de carte microSD : insérez-en une"},
 {S_SHOT_FAILED, "Capture non enregistrée"},
