@@ -43,6 +43,10 @@ covers (position), locks, alarm panels, weather, gauges (with a bar), headings, 
 markdown, with conditional cards and visibility rules honoured. Anything else (maps, graphs, history,
 pictures, templates) is counted in "N cards not shown".
 
+A state that is a moment (a timestamp sensor, when a button was last pressed or a scene last activated) is
+said as Home Assistant's dashboards say it: "9 minutes ago", "In 3 hours", in the board's language, and
+kept right as the minutes pass. A row's own `format` (`date`, `time`, `total`...) isn't followed.
+
 ## Tests
 
 - `test/run.sh`: the app with a stand-in firmware and a stand-in Home Assistant, plus `ha.c` against

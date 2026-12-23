@@ -125,7 +125,7 @@ static const char *HOME_CFG = R"({"views":[
   {"type":"map","entities":["person.x"]}]},
  {"title":"Energy","cards":[{"type":"gauge","entity":"sensor.power","name":"Power now","max":3000},
   {"type":"markdown","title":"Note","content":"Heating is on the **eco** schedule."}]},
- {"title":"Outside","cards":[{"type":"weather-forecast","entity":"weather.home"},{"type":"heading","heading":"Sun"},{"type":"tile","entity":"sun.sun","name":"Sun"}]},
+ {"title":"Outside","cards":[{"type":"weather-forecast","entity":"weather.home"},{"type":"tile","entity":"sensor.boot"},{"type":"heading","heading":"Sun"},{"type":"tile","entity":"sun.sun","name":"Sun"}]},
  {"title":"Hidden","visible":false,"cards":[]},{"title":"Sub","subview":true,"cards":[]}]})";
 static const char *HOME_STATES = R"({
  "sensor.outside":{"s":"15.63","a":{"friendly_name":"Outside","unit_of_measurement":"°C","device_class":"temperature"}},
@@ -139,6 +139,7 @@ static const char *HOME_STATES = R"({
  "binary_sensor.garage":{"s":"off","a":{"friendly_name":"Garage Door","device_class":"garage_door"}},
  "binary_sensor.backyard":{"s":"on","a":{"friendly_name":"Backyard","device_class":"motion"}},
  "binary_sensor.basement":{"s":"off","a":{"friendly_name":"Basement floor","device_class":"moisture"}},
+ "sensor.boot":{"s":"2026-12-18T13:11:00+00:00","a":{"friendly_name":"Last boot","device_class":"timestamp"}},
  "sensor.power":{"s":"100","a":{"friendly_name":"Power","unit_of_measurement":"W"}},
  "weather.home":{"s":"partlycloudy","a":{"friendly_name":"Home","temperature":8,"temperature_unit":"°C"}},
  "sun.sun":{"s":"below_horizon","a":{"friendly_name":"Sun"}}})";
@@ -335,6 +336,58 @@ int main() {
     draw("outside");
     CHECK(has("Outside") && has("3/3") && hasPart("8 °C, Partly") && has("Below horizon"));
     CHECK(ev(STICKY_EV_SWIPE, -200, 0) == STICKY_IGNORED);  // the last of this dashboard's
+
+    // A timestamp, said as how long ago or until; the minutes pass with nothing sent.
+    CHECK(has("Last boot") && has("9 minutes ago") && !hasPart("2026-"));
+    nowUtc += 60;
+    draw("a minute later");
+    CHECK(has("10 minutes ago"));
+    nowUtc -= 60;
+    auto boot = [&](const std::string &s) { change(app, st, &api, "{\"sensor.boot\":{\"+\":{\"s\":\"" + s + "\"}}}"), draw(s.c_str()); };
+    const std::pair<const char *, const char *> ages[] = {  // the clock: 2026-12-18T13:20:00Z
+        {"2026-12-18T13:19:50.123456+00:00", "Now"}, {"2026-12-18T13:19:00Z", "1 minute ago"}, {"2026-12-18T15:11:00+02:00", "9 minutes ago"},
+        {"2026-12-18T07:41:00-05:30", "9 minutes ago"}, {"2026-12-18T12:35:00+00:00", "1 hour ago"}, {"2026-12-18T16:20:00+00:00", "In 3 hours"},
+        {"2026-12-17T13:20:00+00:00", "1 day ago"}, {"2026-12-12T13:20:00+00:00", "6 days ago"}, {"2026-12-04T13:20:00+00:00", "2 weeks ago"},
+        {"2026-11-16T13:20:00+00:00", "1 month ago"}, {"2026-02-28T13:20:00+00:00", "10 months ago"}, {"2024-02-29T13:20:00+00:00", "3 years ago"},
+        {"2026-12-25T13:20:00+00:00", "In 1 week"}};
+    for (auto &a : ages) {
+      boot(a.first);
+      if (!has(a.second)) printf("FAIL %s isn't \"%s\"\n", a.first, a.second), fails++;
+    }
+    // Not moments: shown as they came, or cut.
+    for (const char *s : {"2026-12-18 13:11:00", "2026-12-18", "2026-13-18T13:11:00Z", "2026-12-18T13:11:00+00:00x", "2026-12-18T13:11:00+0"}) {
+      boot(s);
+      CHECK(hasPart("2026-1") && !hasPart(" ago"));
+    }
+    boot("2026-12-18T13:11:00+00:00");
+    // Every language: its words, its plurals, nothing cut.
+    const std::vector<const char *> said[] = {  // 1, 3, 9, 21 minutes ago, in 25 minutes
+        {"en", "1 minute ago", "3 minutes ago", "9 minutes ago", "21 minutes ago", "In 25 minutes"},
+        {"ro", "Acum 1 minut", "Acum 3 minute", "Acum 9 minute", "Acum 21 de minute", "Peste 25 de minute"},
+        {"es", "Hace 1 minuto", "Hace 3 minutos", "Hace 9 minutos", "Hace 21 minutos", "Dentro de 25 minutos"},
+        {"pt", "Há 1 minuto", "Há 3 minutos", "Há 9 minutos", "Há 21 minutos", "Dentro de 25 minutos"},
+        {"fr", "Il y a 1 minute", "Il y a 3 minutes", "Il y a 9 minutes", "Il y a 21 minutes", "Dans 25 minutes"},
+        {"de", "Vor 1 Minute", "Vor 3 Minuten", "Vor 9 Minuten", "Vor 21 Minuten", "In 25 Minuten"},
+        {"it", "1 minuto fa", "3 minuti fa", "9 minuti fa", "21 minuti fa", "Tra 25 minuti"},
+        {"ru", "1 минуту назад", "3 минуты назад", "9 минут назад", "21 минуту назад", "Через 25 минут"},
+        {"tr", "1 dakika önce", "3 dakika önce", "9 dakika önce", "21 dakika önce", "25 dakika sonra"},
+        {"pl", "1 minutę temu", "3 minuty temu", "9 minut temu", "21 minut temu", "Za 25 minut"},
+        {"uk", "1 хвилину тому", "3 хвилини тому", "9 хвилин тому", "21 хвилину тому", "Через 25 хвилин"}};
+    int64_t bootAt = nowUtc - 9 * 60;
+    for (auto &l : said) {
+      langCode = l[0];
+      const int mins[] = {1, 3, 9, 21, -25};
+      for (int k = 0; k < 5; k++) {
+        nowUtc = bootAt + mins[k] * 60;
+        draw(l[0]);
+        if (!has(l[k + 1])) printf("FAIL %s: no \"%s\"\n", l[0], l[k + 1]), fails++;
+      }
+    }
+    langCode = "en", nowUtc = 0;
+    draw("no clock");
+    CHECK(has("—") && !hasPart("ago"));
+    nowUtc = bootAt + 9 * 60;
+    draw("outside again");
 
     // The connection drops: what was shown stays, and says since when once it's old.
     CHECK(connect(app, st, &api, STICKY_HASS_CONNECTING, "Home Assistant stopped answering") == STICKY_REDRAW);
