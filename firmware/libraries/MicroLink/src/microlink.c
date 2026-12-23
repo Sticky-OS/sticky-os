@@ -481,6 +481,7 @@ microlink_t *microlink_init(const microlink_config_t *config) {
     if (ml->config.max_peers == 0) ml->config.max_peers = ML_MAX_PEERS;
     if (ml->config.max_peers > ML_MAX_PEERS) ml->config.max_peers = ML_MAX_PEERS;
     ml->config.enable_derp = true;  /* Always need DERP for relay */
+    ml->derp_preferred = ml->config.derp_region ? ml->config.derp_region : ML_DERP_REGION;
 #ifdef CONFIG_ML_CTRL_STREAMING_MAP_FETCH
     ml->config.streaming_map_fetch = true;
 #endif
@@ -698,6 +699,7 @@ esp_err_t microlink_start(microlink_t *ml) {
      * COORD_REGISTERED/WG_READY/DERP_* bits would skip startup steps. */
     xEventGroupClearBits(ml->events, ML_EVT_ALL_BITS);
     ml->started = true;
+    ml->derp_measured = false;  /* the board may have moved: measure again */
 
     /* First boot of an OTA-updated firmware: arm its rollback timer */
     ml_ota_check_pending();
@@ -1049,6 +1051,11 @@ const char *microlink_get_self_name(const microlink_t *ml) {
 
 int64_t microlink_get_key_expiry(const microlink_t *ml) {
     return ml ? ml->key_expiry_epoch : 0;
+}
+
+uint16_t microlink_get_derp_region(const microlink_t *ml, uint16_t *rtt_ms) {
+    if (rtt_ms) *rtt_ms = ml ? ml->derp_rtt_ms : 0;
+    return ml ? ml->derp_home_region : 0;
 }
 
 int microlink_get_peer_count(const microlink_t *ml) {

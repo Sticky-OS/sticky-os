@@ -73,6 +73,7 @@ static const CfgKey KEYS[] = {
   {"tailscale.enabled",   "ts_on",       CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Join your tailnet while awake (experimental)"},
   {"tailscale.auth_key",  "ts_key",      CFG_STR,    true,  CHK_TOKEN,  0,    128,   "",                       "Tailscale auth key (tskey-auth-...)"},
   {"tailscale.name",      "ts_name",     CFG_STR,    false, CHK_HOST,   0,    63,    "",                       "Name on the tailnet; empty: the board's name"},
+  {"tailscale.relay",     "ts_relay",    CFG_INT,    false, CHK_TEXT,   0,    999,   "0",                      "Tailscale relay (DERP) region id; 0: the nearest, measured each start"},
 };
 static const size_t N = sizeof(KEYS) / sizeof(KEYS[0]);
 

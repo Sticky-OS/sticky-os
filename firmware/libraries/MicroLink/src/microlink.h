@@ -75,6 +75,13 @@ typedef struct {
      * Tailscale's default. NULL = CONFIG_ML_ADVERTISE_ROUTES. The string
      * must stay valid until microlink_init() returns. */
     const char *advertise_routes;
+
+    /* The DERP relay region to call home: Tailscale's region id (1 New York,
+     * 4 Frankfurt, 7 Tokyo...). 0: find the nearest. Each start, once the
+     * DERPMap has come, one STUN ping goes to every region and the first to
+     * answer is chosen (Tailscale's own clients do the same). Until then, or
+     * if none answers, CONFIG_ML_DERP_REGION. */
+    uint16_t derp_region;
 } microlink_config_t;
 
 /* Peer info (read-only snapshot) */
@@ -223,6 +230,12 @@ const char *microlink_get_self_name(const microlink_t *ml);
  * @brief When our node key expires (Unix time), 0: it doesn't, or not known yet.
  */
 int64_t microlink_get_key_expiry(const microlink_t *ml);
+
+/**
+ * @brief The DERP relay region in use (0 before one is known), and, if it
+ * was measured, its round trip in ms (else 0).
+ */
+uint16_t microlink_get_derp_region(const microlink_t *ml, uint16_t *rtt_ms);
 
 /**
  * @brief Get the login URL of a pending interactive login

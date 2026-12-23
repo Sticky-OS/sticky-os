@@ -41,7 +41,9 @@ static void tsOnState(microlink_t *ml, microlink_state_t st, void *) {
   if (st == ML_STATE_CONNECTED) {
     char ip[16];
     microlink_ip_to_str(microlink_get_vpn_ip(ml), ip);
-    Serial.printf("tailscale: on the tailnet as %s (%s)\n", tsName.c_str(), ip);
+    uint16_t rtt = 0, region = microlink_get_derp_region(ml, &rtt);
+    Serial.printf("tailscale: on the tailnet as %s (%s), relay region %u", tsName.c_str(), ip, region);
+    Serial.printf(rtt ? " (nearest, %u ms)\n" : "\n", rtt);
   } else if (st == ML_STATE_NEEDS_LOGIN) {
     Serial.println("tailscale: waiting for a login: the QR codes app shows the link");
   } else if (st == ML_STATE_AUTH_FAILED) {
@@ -62,6 +64,7 @@ static void tsStart() {
     c.enable_stun = true;
     c.enable_disco = true;
     c.max_peers = CONFIG_ML_MAX_PEERS;
+    c.derp_region = (uint16_t)cfg::num("tailscale.relay");  // 0: the nearest
     microlink_t *ml = microlink_init(&c);
     if (!ml) {
       Serial.println("tailscale: microlink_init failed");

@@ -20,6 +20,7 @@
 #include "esp_crc.h"
 #include "lwip/sockets.h"
 #include "lwip/netdb.h"
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 
@@ -143,6 +144,99 @@ static esp_err_t ensure_stun_socket(microlink_t *ml) {
 }
 
 /* ============================================================================
+ * The Nearest DERP Region
+ * ========================================================================== */
+
+/* STUN binding requests to the first node (with an IPv4 address and STUN) of
+ * every region not marked Avoid, from a socket of its own: ML_NEAREST_ROUNDS
+ * rounds, ML_NEAREST_GAP_MS apart (a first packet is often slow: ARP, the
+ * radio waking), each timed alone. The region with the quickest answer is the
+ * nearest, as in Tailscale's netcheck. 0 if none answered within timeout_ms.
+ * Blocks for timeout_ms at most; no DNS (the DERPMap gives addresses). */
+#define ML_NEAREST_ROUNDS 3
+#define ML_NEAREST_GAP_MS 150
+uint16_t ml_stun_nearest_region(microlink_t *ml, uint32_t timeout_ms, uint16_t *rtt_ms) {
+    struct probe { uint8_t txid[12]; uint16_t region; uint32_t sent_ms; };
+    struct sockaddr_in to[ML_MAX_DERP_REGIONS];
+    uint16_t to_region[ML_MAX_DERP_REGIONS];
+    int targets = 0, sent = 0, rounds = 0;
+    struct probe *pr = malloc(sizeof(struct probe) * ML_MAX_DERP_REGIONS * ML_NEAREST_ROUNDS);
+    if (!pr) return 0;
+
+    for (int i = 0; i < ml->derp_region_count && targets < ML_MAX_DERP_REGIONS; i++) {
+        const ml_derp_region_t *r = &ml->derp_regions[i];
+        if (r->avoid || !r->region_id) continue;
+        for (int k = 0; k < r->node_count; k++) {
+            const ml_derp_node_t *n = &r->nodes[k];
+            if (n->stun_port == 0xFFFF) continue;  /* STUNPort -1: no STUN here */
+            struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(n->stun_port ? n->stun_port : 3478) };
+            if (!n->ipv4[0] || inet_pton(AF_INET, n->ipv4, &a.sin_addr) != 1) continue;
+            to[targets] = a, to_region[targets++] = r->region_id;
+            break;  /* one node a region */
+        }
+    }
+    int sock = targets ? ml_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) : -1;
+    if (sock < 0) {
+        free(pr);
+        ESP_LOGW(TAG, "Nearest DERP: %s", targets ? "no socket" : "no region to ask");
+        return 0;
+    }
+    int flags = ml_fcntl(sock, F_GETFL, 0);
+    ml_fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+    struct sockaddr_in any = { .sin_family = AF_INET, .sin_port = 0, .sin_addr.s_addr = INADDR_ANY };
+    ml_bind(sock, (struct sockaddr *)&any, sizeof(any));
+
+    uint64_t start = ml_get_time_ms(), next_round = start;
+    uint16_t best = 0;
+    uint32_t best_rtt = UINT32_MAX;
+    int answers = 0;
+    for (;;) {
+        uint64_t now = ml_get_time_ms();
+        if (now - start >= timeout_ms) break;
+        if (rounds < ML_NEAREST_ROUNDS && now >= next_round) {
+            for (int t = 0; t < targets; t++) {
+                uint8_t req[STUN_REQUEST_SIZE];
+                struct probe *p = &pr[sent];
+                size_t len = build_stun_request(req, p->txid);
+                p->region = to_region[t];
+                p->sent_ms = (uint32_t)ml_get_time_ms();
+                if (ml_sendto(sock, req, len, 0, (struct sockaddr *)&to[t], sizeof(to[t])) == (int)len) sent++;
+            }
+            rounds++;
+            next_round = now + ML_NEAREST_GAP_MS;
+            continue;
+        }
+        uint64_t until = start + timeout_ms;
+        if (rounds < ML_NEAREST_ROUNDS && next_round < until) until = next_round;
+        uint32_t wait = until > now ? (uint32_t)(until - now) : 0;
+        fd_set rd;
+        FD_ZERO(&rd);
+        FD_SET(sock, &rd);
+        struct timeval tv = { .tv_sec = wait / 1000, .tv_usec = (wait % 1000) * 1000 };
+        if (ml_select_fds(sock + 1, &rd, NULL, NULL, &tv) < 0) break;
+        uint8_t buf[256];
+        int got;
+        while ((got = ml_recvfrom(sock, buf, sizeof(buf), 0, NULL, NULL)) >= STUN_HEADER_SIZE) {
+            if (buf[0] != (STUN_BINDING_RESPONSE >> 8) || buf[1] != (STUN_BINDING_RESPONSE & 0xFF)) continue;
+            uint32_t at = (uint32_t)ml_get_time_ms();
+            for (int j = 0; j < sent; j++)
+                if (!memcmp(buf + 8, pr[j].txid, 12)) {
+                    uint32_t rtt = at - pr[j].sent_ms;
+                    answers++;
+                    if (rtt < best_rtt) best_rtt = rtt, best = pr[j].region;
+                    break;
+                }
+        }
+    }
+    ml_close_sock(sock);
+    free(pr);
+    if (best && rtt_ms) *rtt_ms = (uint16_t)(best_rtt ? best_rtt : 1);
+    if (best) ESP_LOGI(TAG, "Nearest DERP: %d answers from %d regions", answers, targets);
+    else ESP_LOGW(TAG, "Nearest DERP: no answer from %d regions in %u ms", targets, (unsigned)timeout_ms);
+    return best;
+}
+
+/* ============================================================================
  * DNS Pre-Resolution
  * ========================================================================== */
 
@@ -155,7 +249,7 @@ esp_err_t ml_stun_resolve_servers(microlink_t *ml) {
 
     if (ml->derp_region_count > 0) {
         /* Find home region (derp_home_region) or fallback to first region */
-        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ML_DERP_REGION;
+        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ml->derp_preferred;
         for (int i = 0; i < ml->derp_region_count; i++) {
             if (ml->derp_regions[i].region_id == target_region &&
                 ml->derp_regions[i].node_count > 0 &&

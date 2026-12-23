@@ -1067,7 +1067,7 @@ static void add_hostinfo(microlink_t *ml, cJSON *root) {
 
     cJSON *netinfo = cJSON_CreateObject();
     if (netinfo) {
-        cJSON_AddNumberToObject(netinfo, "PreferredDERP", ML_DERP_REGION);
+        cJSON_AddNumberToObject(netinfo, "PreferredDERP", ml->derp_preferred);
         if (ml->stun_nat_checked) {
             cJSON_AddBoolToObject(netinfo, "MappingVariesByDestIP", ml->nat_mapping_varies);
         }
@@ -1444,10 +1444,11 @@ static int do_register(microlink_t *ml, ml_noise_state_t *noise) {
                 }
             }
         }
-        /* Fallback: if server didn't assign a DERP region, use our configured default */
-        if (ml->derp_home_region == 0) {
-            ml->derp_home_region = ML_DERP_REGION;
-            ESP_LOGI(TAG, "Home DERP region: %d (default)", ML_DERP_REGION);
+        /* The server's HomeDERP is our PreferredDERP said back, from the
+         * last time we sent it: the region is ours to choose. */
+        if (ml->derp_home_region != ml->derp_preferred) {
+            ml->derp_home_region = ml->derp_preferred;
+            ESP_LOGI(TAG, "Home DERP region: %d (ours)", ml->derp_preferred);
         }
         cJSON *self_key = cJSON_GetObjectItem(node, "Key");
         if (self_key && self_key->valuestring) {
@@ -1908,10 +1909,11 @@ static void parse_self_node_from_map(microlink_t *ml, cJSON *map_json) {
             }
         }
     }
-    /* Fallback: if server didn't assign a DERP region, use our configured default */
-    if (ml->derp_home_region == 0) {
-        ml->derp_home_region = ML_DERP_REGION;
-        ESP_LOGI(TAG, "Home DERP region: %d (default)", ML_DERP_REGION);
+    /* The server's HomeDERP is our PreferredDERP said back, from the last
+     * time we sent it: the region is ours to choose. */
+    if (ml->derp_home_region != ml->derp_preferred) {
+        ml->derp_home_region = ml->derp_preferred;
+        ESP_LOGI(TAG, "Home DERP region: %d (ours)", ml->derp_preferred);
     }
     cJSON *self_key = cJSON_GetObjectItem(node, "Key");
     if (self_key && self_key->valuestring) {
@@ -3226,6 +3228,20 @@ void ml_coord_task(void *arg) {
             }
 
             xEventGroupSetBits(ml->events, ML_EVT_COORD_REGISTERED);
+
+            /* The nearest region, once a start, before DERP connects to it:
+             * the endpoint update and long-poll below then report it. */
+            if (!ml->config.derp_region && !ml->derp_measured && ml->derp_region_count > 0) {
+                ml->derp_measured = true;
+                uint16_t rtt = 0, best = ml_stun_nearest_region(ml, 800, &rtt);
+                if (best) {
+                    bool moved = best != ml->derp_preferred;
+                    ml->derp_preferred = ml->derp_home_region = best;
+                    ml->derp_rtt_ms = rtt;
+                    ESP_LOGI(TAG, "Nearest DERP region: %u (%u ms)", best, rtt);
+                    if (moved && ml->derp.connected) xEventGroupSetBits(ml->events, ML_EVT_DERP_RECONNECT);
+                }
+            }
 
             /* Signal DERP I/O task to connect (connection now owned by I/O task) */
             if (!ml->derp.connected) {

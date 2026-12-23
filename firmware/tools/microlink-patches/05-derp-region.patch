@@ -1,0 +1,274 @@
+--- microlink.c
++++ microlink.c
+@@ -481,6 +481,7 @@ microlink_t *microlink_init(const microlink_config_t *config) {
+     if (ml->config.max_peers == 0) ml->config.max_peers = ML_MAX_PEERS;
+     if (ml->config.max_peers > ML_MAX_PEERS) ml->config.max_peers = ML_MAX_PEERS;
+     ml->config.enable_derp = true;  /* Always need DERP for relay */
++    ml->derp_preferred = ml->config.derp_region ? ml->config.derp_region : ML_DERP_REGION;
+ #ifdef CONFIG_ML_CTRL_STREAMING_MAP_FETCH
+     ml->config.streaming_map_fetch = true;
+ #endif
+@@ -698,6 +699,7 @@ esp_err_t microlink_start(microlink_t *ml) {
+      * COORD_REGISTERED/WG_READY/DERP_* bits would skip startup steps. */
+     xEventGroupClearBits(ml->events, ML_EVT_ALL_BITS);
+     ml->started = true;
++    ml->derp_measured = false;  /* the board may have moved: measure again */
+ 
+     /* First boot of an OTA-updated firmware: arm its rollback timer */
+     ml_ota_check_pending();
+@@ -1051,6 +1053,11 @@ int64_t microlink_get_key_expiry(const microlink_t *ml) {
+     return ml ? ml->key_expiry_epoch : 0;
+ }
+ 
++uint16_t microlink_get_derp_region(const microlink_t *ml, uint16_t *rtt_ms) {
++    if (rtt_ms) *rtt_ms = ml ? ml->derp_rtt_ms : 0;
++    return ml ? ml->derp_home_region : 0;
++}
++
+ int microlink_get_peer_count(const microlink_t *ml) {
+     return ml ? ml->peer_count : 0;
+ }
+--- microlink.h
++++ microlink.h
+@@ -75,6 +75,13 @@ typedef struct {
+      * Tailscale's default. NULL = CONFIG_ML_ADVERTISE_ROUTES. The string
+      * must stay valid until microlink_init() returns. */
+     const char *advertise_routes;
++
++    /* The DERP relay region to call home: Tailscale's region id (1 New York,
++     * 4 Frankfurt, 7 Tokyo...). 0: find the nearest. Each start, once the
++     * DERPMap has come, one STUN ping goes to every region and the first to
++     * answer is chosen (Tailscale's own clients do the same). Until then, or
++     * if none answers, CONFIG_ML_DERP_REGION. */
++    uint16_t derp_region;
+ } microlink_config_t;
+ 
+ /* Peer info (read-only snapshot) */
+@@ -224,6 +231,12 @@ const char *microlink_get_self_name(const microlink_t *ml);
+  */
+ int64_t microlink_get_key_expiry(const microlink_t *ml);
+ 
++/**
++ * @brief The DERP relay region in use (0 before one is known), and, if it
++ * was measured, its round trip in ms (else 0).
++ */
++uint16_t microlink_get_derp_region(const microlink_t *ml, uint16_t *rtt_ms);
++
+ /**
+  * @brief Get the login URL of a pending interactive login
+  *
+--- microlink_internal.h
++++ microlink_internal.h
+@@ -636,6 +636,10 @@ struct microlink_s {
+     ml_derp_region_t derp_regions[ML_MAX_DERP_REGIONS];
+     uint8_t derp_region_count;
+     uint16_t derp_home_region;      /* Our PreferredDERP region */
++    uint16_t derp_preferred;        /* the region we ask for: config.derp_region,
++                                       the measured nearest, or ML_DERP_REGION */
++    uint16_t derp_rtt_ms;           /* its measured round trip; 0: not measured */
++    bool derp_measured;             /* this start's measuring is done */
+ 
+     /* Key expiry (parsed from MapResponse self-node) */
+     int64_t key_expiry_epoch;       /* Unix epoch seconds, 0 = no expiry */
+@@ -768,6 +772,7 @@ void ml_wg_mgr_update_transport(microlink_t *ml);
+ esp_err_t ml_stun_resolve_servers(microlink_t *ml);
+ esp_err_t ml_stun_send_probe(microlink_t *ml, const char *server, uint16_t port);
+ esp_err_t ml_stun_send_probe_to(microlink_t *ml, uint32_t server_ip, uint16_t port);
++uint16_t ml_stun_nearest_region(microlink_t *ml, uint32_t timeout_ms, uint16_t *rtt_ms);
+ esp_err_t ml_stun_send_probe_ipv6(microlink_t *ml, const uint8_t *server_ip6, uint16_t port);
+ bool ml_stun_parse_response(const uint8_t *data, size_t len,
+                              uint32_t *out_ip, uint16_t *out_port);
+--- ml_coord.c
++++ ml_coord.c
+@@ -1067,7 +1067,7 @@ static void add_hostinfo(microlink_t *ml, cJSON *root) {
+ 
+     cJSON *netinfo = cJSON_CreateObject();
+     if (netinfo) {
+-        cJSON_AddNumberToObject(netinfo, "PreferredDERP", ML_DERP_REGION);
++        cJSON_AddNumberToObject(netinfo, "PreferredDERP", ml->derp_preferred);
+         if (ml->stun_nat_checked) {
+             cJSON_AddBoolToObject(netinfo, "MappingVariesByDestIP", ml->nat_mapping_varies);
+         }
+@@ -1444,10 +1444,11 @@ static int do_register(microlink_t *ml, ml_noise_state_t *noise) {
+                 }
+             }
+         }
+-        /* Fallback: if server didn't assign a DERP region, use our configured default */
+-        if (ml->derp_home_region == 0) {
+-            ml->derp_home_region = ML_DERP_REGION;
+-            ESP_LOGI(TAG, "Home DERP region: %d (default)", ML_DERP_REGION);
++        /* The server's HomeDERP is our PreferredDERP said back, from the
++         * last time we sent it: the region is ours to choose. */
++        if (ml->derp_home_region != ml->derp_preferred) {
++            ml->derp_home_region = ml->derp_preferred;
++            ESP_LOGI(TAG, "Home DERP region: %d (ours)", ml->derp_preferred);
+         }
+         cJSON *self_key = cJSON_GetObjectItem(node, "Key");
+         if (self_key && self_key->valuestring) {
+@@ -1908,10 +1909,11 @@ static void parse_self_node_from_map(microlink_t *ml, cJSON *map_json) {
+             }
+         }
+     }
+-    /* Fallback: if server didn't assign a DERP region, use our configured default */
+-    if (ml->derp_home_region == 0) {
+-        ml->derp_home_region = ML_DERP_REGION;
+-        ESP_LOGI(TAG, "Home DERP region: %d (default)", ML_DERP_REGION);
++    /* The server's HomeDERP is our PreferredDERP said back, from the last
++     * time we sent it: the region is ours to choose. */
++    if (ml->derp_home_region != ml->derp_preferred) {
++        ml->derp_home_region = ml->derp_preferred;
++        ESP_LOGI(TAG, "Home DERP region: %d (ours)", ml->derp_preferred);
+     }
+     cJSON *self_key = cJSON_GetObjectItem(node, "Key");
+     if (self_key && self_key->valuestring) {
+@@ -3227,6 +3229,20 @@ void ml_coord_task(void *arg) {
+ 
+             xEventGroupSetBits(ml->events, ML_EVT_COORD_REGISTERED);
+ 
++            /* The nearest region, once a start, before DERP connects to it:
++             * the endpoint update and long-poll below then report it. */
++            if (!ml->config.derp_region && !ml->derp_measured && ml->derp_region_count > 0) {
++                ml->derp_measured = true;
++                uint16_t rtt = 0, best = ml_stun_nearest_region(ml, 800, &rtt);
++                if (best) {
++                    bool moved = best != ml->derp_preferred;
++                    ml->derp_preferred = ml->derp_home_region = best;
++                    ml->derp_rtt_ms = rtt;
++                    ESP_LOGI(TAG, "Nearest DERP region: %u (%u ms)", best, rtt);
++                    if (moved && ml->derp.connected) xEventGroupSetBits(ml->events, ML_EVT_DERP_RECONNECT);
++                }
++            }
++
+             /* Signal DERP I/O task to connect (connection now owned by I/O task) */
+             if (!ml->derp.connected) {
+                 xEventGroupSetBits(ml->events, ML_EVT_DERP_CONNECT_REQ);
+--- ml_derp.c
++++ ml_derp.c
+@@ -793,7 +793,7 @@ esp_err_t ml_derp_connect(microlink_t *ml) {
+     const char *derp_host = ML_DERP_HOST;
+     int derp_port = ML_DERP_PORT;
+     /* Track the region actually used, for logging (differs from HomeDERP on fallback) */
+-    uint16_t derp_region_used = ml->derp_home_region ? ml->derp_home_region : ML_DERP_REGION;
++    uint16_t derp_region_used = ml->derp_home_region ? ml->derp_home_region : ml->derp_preferred;
+     bool node_selected = false;
+ 
+     if (ml->derp_region_count > 0 && ml->derp_home_region > 0) {
+--- ml_stun.c
++++ ml_stun.c
+@@ -20,6 +20,7 @@
+ #include "esp_crc.h"
+ #include "lwip/sockets.h"
+ #include "lwip/netdb.h"
++#include <stdlib.h>
+ #include <string.h>
+ #include <errno.h>
+ 
+@@ -142,6 +143,99 @@ static esp_err_t ensure_stun_socket(microlink_t *ml) {
+     return ESP_OK;
+ }
+ 
++/* ============================================================================
++ * The Nearest DERP Region
++ * ========================================================================== */
++
++/* STUN binding requests to the first node (with an IPv4 address and STUN) of
++ * every region not marked Avoid, from a socket of its own: ML_NEAREST_ROUNDS
++ * rounds, ML_NEAREST_GAP_MS apart (a first packet is often slow: ARP, the
++ * radio waking), each timed alone. The region with the quickest answer is the
++ * nearest, as in Tailscale's netcheck. 0 if none answered within timeout_ms.
++ * Blocks for timeout_ms at most; no DNS (the DERPMap gives addresses). */
++#define ML_NEAREST_ROUNDS 3
++#define ML_NEAREST_GAP_MS 150
++uint16_t ml_stun_nearest_region(microlink_t *ml, uint32_t timeout_ms, uint16_t *rtt_ms) {
++    struct probe { uint8_t txid[12]; uint16_t region; uint32_t sent_ms; };
++    struct sockaddr_in to[ML_MAX_DERP_REGIONS];
++    uint16_t to_region[ML_MAX_DERP_REGIONS];
++    int targets = 0, sent = 0, rounds = 0;
++    struct probe *pr = malloc(sizeof(struct probe) * ML_MAX_DERP_REGIONS * ML_NEAREST_ROUNDS);
++    if (!pr) return 0;
++
++    for (int i = 0; i < ml->derp_region_count && targets < ML_MAX_DERP_REGIONS; i++) {
++        const ml_derp_region_t *r = &ml->derp_regions[i];
++        if (r->avoid || !r->region_id) continue;
++        for (int k = 0; k < r->node_count; k++) {
++            const ml_derp_node_t *n = &r->nodes[k];
++            if (n->stun_port == 0xFFFF) continue;  /* STUNPort -1: no STUN here */
++            struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(n->stun_port ? n->stun_port : 3478) };
++            if (!n->ipv4[0] || inet_pton(AF_INET, n->ipv4, &a.sin_addr) != 1) continue;
++            to[targets] = a, to_region[targets++] = r->region_id;
++            break;  /* one node a region */
++        }
++    }
++    int sock = targets ? ml_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) : -1;
++    if (sock < 0) {
++        free(pr);
++        ESP_LOGW(TAG, "Nearest DERP: %s", targets ? "no socket" : "no region to ask");
++        return 0;
++    }
++    int flags = ml_fcntl(sock, F_GETFL, 0);
++    ml_fcntl(sock, F_SETFL, flags | O_NONBLOCK);
++    struct sockaddr_in any = { .sin_family = AF_INET, .sin_port = 0, .sin_addr.s_addr = INADDR_ANY };
++    ml_bind(sock, (struct sockaddr *)&any, sizeof(any));
++
++    uint64_t start = ml_get_time_ms(), next_round = start;
++    uint16_t best = 0;
++    uint32_t best_rtt = UINT32_MAX;
++    int answers = 0;
++    for (;;) {
++        uint64_t now = ml_get_time_ms();
++        if (now - start >= timeout_ms) break;
++        if (rounds < ML_NEAREST_ROUNDS && now >= next_round) {
++            for (int t = 0; t < targets; t++) {
++                uint8_t req[STUN_REQUEST_SIZE];
++                struct probe *p = &pr[sent];
++                size_t len = build_stun_request(req, p->txid);
++                p->region = to_region[t];
++                p->sent_ms = (uint32_t)ml_get_time_ms();
++                if (ml_sendto(sock, req, len, 0, (struct sockaddr *)&to[t], sizeof(to[t])) == (int)len) sent++;
++            }
++            rounds++;
++            next_round = now + ML_NEAREST_GAP_MS;
++            continue;
++        }
++        uint64_t until = start + timeout_ms;
++        if (rounds < ML_NEAREST_ROUNDS && next_round < until) until = next_round;
++        uint32_t wait = until > now ? (uint32_t)(until - now) : 0;
++        fd_set rd;
++        FD_ZERO(&rd);
++        FD_SET(sock, &rd);
++        struct timeval tv = { .tv_sec = wait / 1000, .tv_usec = (wait % 1000) * 1000 };
++        if (ml_select_fds(sock + 1, &rd, NULL, NULL, &tv) < 0) break;
++        uint8_t buf[256];
++        int got;
++        while ((got = ml_recvfrom(sock, buf, sizeof(buf), 0, NULL, NULL)) >= STUN_HEADER_SIZE) {
++            if (buf[0] != (STUN_BINDING_RESPONSE >> 8) || buf[1] != (STUN_BINDING_RESPONSE & 0xFF)) continue;
++            uint32_t at = (uint32_t)ml_get_time_ms();
++            for (int j = 0; j < sent; j++)
++                if (!memcmp(buf + 8, pr[j].txid, 12)) {
++                    uint32_t rtt = at - pr[j].sent_ms;
++                    answers++;
++                    if (rtt < best_rtt) best_rtt = rtt, best = pr[j].region;
++                    break;
++                }
++        }
++    }
++    ml_close_sock(sock);
++    free(pr);
++    if (best && rtt_ms) *rtt_ms = (uint16_t)(best_rtt ? best_rtt : 1);
++    if (best) ESP_LOGI(TAG, "Nearest DERP: %d answers from %d regions", answers, targets);
++    else ESP_LOGW(TAG, "Nearest DERP: no answer from %d regions in %u ms", targets, (unsigned)timeout_ms);
++    return best;
++}
++
+ /* ============================================================================
+  * DNS Pre-Resolution
+  * ========================================================================== */
+@@ -155,7 +249,7 @@ esp_err_t ml_stun_resolve_servers(microlink_t *ml) {
+ 
+     if (ml->derp_region_count > 0) {
+         /* Find home region (derp_home_region) or fallback to first region */
+-        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ML_DERP_REGION;
++        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ml->derp_preferred;
+         for (int i = 0; i < ml->derp_region_count; i++) {
+             if (ml->derp_regions[i].region_id == target_region &&
+                 ml->derp_regions[i].node_count > 0 &&
