@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "Ana ekran"},
 {S_OKM_SHOT, "Ekran görüntüsü"},
 {S_OKM_SHOT_HINT, "SD karta"},
+{S_OKM_INVERT, "Ekranı ters çevir"},
+{S_OKM_INVERT_HINT, "Siyah üzerine beyaz"},
 {S_SHOT_SAVED, "Ekran görüntüsü kaydedildi"},
 {S_SHOT_NO_CARD, "microSD kart yok: önce bir kart takın"},
 {S_SHOT_FAILED, "Ekran görüntüsü kaydedilemedi"},

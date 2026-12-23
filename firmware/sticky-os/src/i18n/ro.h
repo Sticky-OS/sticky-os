@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "Ecranul principal"},
 {S_OKM_SHOT, "Captură de ecran"},
 {S_OKM_SHOT_HINT, "Pe cardul SD"},
+{S_OKM_INVERT, "Inversează ecranul"},
+{S_OKM_INVERT_HINT, "Alb pe negru"},
 {S_SHOT_SAVED, "Captură salvată"},
 {S_SHOT_NO_CARD, "Niciun card microSD: introdu unul"},
 {S_SHOT_FAILED, "Captura nu a putut fi salvată"},

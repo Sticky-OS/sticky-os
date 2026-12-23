@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "Der Startbildschirm"},
 {S_OKM_SHOT, "Bildschirmfoto"},
 {S_OKM_SHOT_HINT, "Auf die SD-Karte"},
+{S_OKM_INVERT, "Bildschirm umkehren"},
+{S_OKM_INVERT_HINT, "Weiß auf Schwarz"},
 {S_SHOT_SAVED, "Bildschirmfoto gespeichert"},
 {S_SHOT_NO_CARD, "Keine microSD-Karte: bitte einlegen"},
 {S_SHOT_FAILED, "Bildschirmfoto nicht gespeichert"},

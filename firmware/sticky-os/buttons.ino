@@ -21,7 +21,7 @@ static bool btnAvail(const BtnRef &r, void *) { return btnCanRun(r); }
 
 static String btnName(const BtnRef &r) {
   static const StrId NAMES[] = {S_OKM_TITLE, S_OKM_OFF, S_OKM_SLEEP, S_OKM_VOICE, S_OK_REFRESH,
-                                S_Q_CLEAN,   S_OKM_HOME, S_BAR_QUICK, S_Q_LOCK, S_OKM_SHOT};
+                                S_Q_CLEAN,   S_OKM_HOME, S_BAR_QUICK, S_Q_LOCK, S_OKM_SHOT, S_OKM_INVERT};
   if (r.kind != BTN_APP) return T(NAMES[r.kind]);
   int a = appById(r.app);
   return a >= 0 ? String(appName(a)) : String(r.app);  // not on this board: its id
@@ -29,7 +29,8 @@ static String btnName(const BtnRef &r) {
 
 static const char *btnHint(const BtnRef &r) {
   static const StrId HINTS[] = {S_BTN_MENU_HINT, S_OKM_OFF_HINT, S_OKM_SLEEP_HINT, S_OKM_VOICE_HINT, S_BTN_REFRESH_HINT,
-                                S_Q_FULL_REFRESH, S_OKM_HOME_HINT, S_BTN_QUICK_HINT, S_Q_LOCK_HINT, S_OKM_SHOT_HINT, S_BTN_APP_HINT};
+                                S_Q_FULL_REFRESH, S_OKM_HOME_HINT, S_BTN_QUICK_HINT, S_Q_LOCK_HINT, S_OKM_SHOT_HINT,
+                                S_OKM_INVERT_HINT, S_BTN_APP_HINT};
   return T(HINTS[r.kind]);
 }
 
@@ -124,6 +125,7 @@ static void btnRun(const BtnRef &r, BtnFrom from) {
       lockNow();
       return render(false);
     case BTN_SHOT: return shotAsk();
+    case BTN_INVERT: return screenInvertToggle();
     case BTN_APP: {
       int a = appById(r.app);
       if (a >= 0) return openApp(a);
@@ -185,7 +187,7 @@ static void btnSettingsTap(const ListRow &r) {
 // tile (choosing it swaps the two). UP / DOWN move the ring, OK chooses, a tap outside closes.
 
 enum PickFor : uint8_t { PICK_HOLD_OK, PICK_UPDOWN, PICK_TILE };
-static const int PICK_PAGE = 10;  // chips on the card: 2 x 5, or 1 x 10 in portrait
+static const int PICK_PAGE = 10;  // chips on the card: 2 x 5, or 1 x 10 in portrait (a tile's card has 11, a little lower)
 static uint8_t pickFor;
 static bool pickApps;  // the apps level
 static int pickPage;   // its page
@@ -215,7 +217,7 @@ static std::vector<PickItem> pickItems() {
     return out;
   }
   for (int k = pickFor == PICK_TILE ? BTN_SLEEP : BTN_MENU; k < BTN_APP; k++) {  // a tile: not the menu, and Turn off stays where it is
-    if (k == BTN_SHOT && pickFor != PICK_TILE) continue;  // the card holds PICK_PAGE: a hold key takes "shot" from the setup app
+    if ((k == BTN_SHOT || k == BTN_INVERT) && pickFor != PICK_TILE) continue;  // the card holds PICK_PAGE: a hold key takes these from the setup app
     PickItem it{PI_ACTION, BtnRef()};
     it.ref.kind = (BtnKind)k;
     out.push_back(it);
@@ -265,16 +267,19 @@ static void pickBox(int i, int n, int &x, int &y, int &w, int &h) {
   int cx, cy, cw, ch;
   pickCard(cx, cy, cw, ch);
   int pad = TALL ? 20 : 26, cols = TALL ? 1 : 2, chipH = TALL ? 48 : 54, gap = TALL ? 6 : 10, top = cy + 68;
+  // PICK_PAGE chips fill the card; more (a tile's actions: 9, then Apps and No tile) share the same height.
+  int span = PICK_PAGE / cols * (chipH + gap), rows = max(PICK_PAGE / cols, (n + cols - 1) / cols);
+  chipH = span / rows - gap;
   if (i < 0) {
     x = cx + pad - 8, y = cy + 14, h = 40;
     w = 34 + textW(&FreeSansBold12pt7b, T(S_BTN_APPS)) + 16;
   } else if (i == n) {
     w = pickCancelW(), h = TALL ? 44 : 42;
-    if (TALL) x = cx + (cw - w) / 2, y = top + PICK_PAGE * (chipH + gap) + 8;
+    if (TALL) x = cx + (cw - w) / 2, y = top + span + 8;
     else x = cx + cw - pad - w, y = cy + 12;
   } else {
     w = (cw - 2 * pad - (cols - 1) * 16) / cols, h = chipH;
-    x = cx + pad + (i % cols) * (w + 16), y = top + (i / cols) * (chipH + gap);
+    x = cx + pad + (i % cols) * (w + 16), y = top + (i / cols) * (span / rows);
   }
 }
 

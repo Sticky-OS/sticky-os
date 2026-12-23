@@ -103,7 +103,7 @@ static void testParse() {
 
 static void testValidate() {
   // buttons.hold_ok, buttons.hold_updown
-  for (const char *v : {"menu", "off", "sleep", "voice", "refresh", "clean", "home", "quick", "lock", "shot", "app:weather", "app:calc"})
+  for (const char *v : {"menu", "off", "sleep", "voice", "refresh", "clean", "home", "quick", "lock", "shot", "invert", "app:weather", "app:calc"})
     CHECK(btnValidAction(v));
   for (const char *v : {"", "nothing", "off,sleep", "app:", " menu", "MENU"}) CHECK(!btnValidAction(v));
 

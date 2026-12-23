@@ -380,6 +380,8 @@
 {S_OKM_HOME_HINT, "Ekran główny"},
 {S_OKM_SHOT, "Zrzut ekranu"},
 {S_OKM_SHOT_HINT, "Na kartę SD"},
+{S_OKM_INVERT, "Odwróć ekran"},
+{S_OKM_INVERT_HINT, "Biały na czarnym"},
 {S_SHOT_SAVED, "Zrzut ekranu zapisany"},
 {S_SHOT_NO_CARD, "Brak karty microSD: włóż kartę"},
 {S_SHOT_FAILED, "Nie zapisano zrzutu ekranu"},

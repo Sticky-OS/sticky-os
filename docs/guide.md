@@ -468,6 +468,13 @@ Controls inside an app:
   instead of *Voice note* without an OpenAI key) and *Cancel*. UP / DOWN move
   the ring, OK chooses; a tap chooses too, a tap outside the card or 10
   seconds left alone closes it. *Power* in quick settings opens it as well.
+- **Invert screen:** the whole screen white on black, like a dark mode, or
+  back. A switch in Settings, under Rotation; a tile you can add to the OK
+  menu (Settings → Buttons → OK menu); or `screen.invert` in the setup app
+  (which can also put `invert` on *Hold OK* or *Hold UP + DOWN*). Turning it
+  over refreshes the whole screen once, so nothing of the old picture shows
+  through. Photos and the picture while asleep stay as they are; a screenshot
+  is saved as the screen shows it.
 - **Settings → Buttons** chooses what the buttons do:
   - *Hold OK*: the OK menu (the default), or any one action straight away.
     Boards with an OpenAI key that never chose keep *Voice note*, as before

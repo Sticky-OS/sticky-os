@@ -690,6 +690,7 @@ export const KEY_INFO = {
   'telemetry.enabled': { label: 'Send readings to my broker' },
   'quotes.online':     { label: 'Quotes from ZenQuotes', help: 'Once a day, and when you tap New quote, the board asks zenquotes.io for a quote. Without WiFi, or when ZenQuotes asks for a pause, the board’s own list stands in.' },
   'games.ai':          { label: 'AI in Quiz and Adventure', help: 'With an AI key, Quiz asks the AI for eight questions on the theme you pick, and Adventure for each scene of your story. Off, or without a key or WiFi: the board’s own questions and story.' },
+  'screen.invert':     { label: 'White on black', group: 'device', help: 'The whole screen inverted, like a dark mode: white text on black. Photos stay as they are. Also an Invert screen tile for the OK menu, and a switch in Settings on the board.' },
   'sleep.screen':      { label: 'The screen shows', options: {
     screen: 'The screen as it was', picture: 'My picture', photos: 'My photos, a different one each time',
   }, help: 'My photos takes turns: the board’s photos first, then the ones on its microSD card. With background refresh on, Weather, Calendar and Home Assistant stay on and keep updating; Home shows the picture. Turn off has its own screen.' },
