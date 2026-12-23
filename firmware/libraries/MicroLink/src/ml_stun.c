@@ -143,6 +143,73 @@ static esp_err_t ensure_stun_socket(microlink_t *ml) {
 }
 
 /* ============================================================================
+ * The Nearest DERP Region
+ * ========================================================================== */
+
+/* One STUN binding request to the first node (with an IPv4 address and STUN)
+ * of every region not marked Avoid, from a socket of its own, and the region
+ * of the first answer: the nearest. 0 if none answered within timeout_ms.
+ * Blocks for at most timeout_ms; no DNS (the DERPMap gives addresses). */
+uint16_t ml_stun_nearest_region(microlink_t *ml, uint32_t timeout_ms, uint16_t *rtt_ms) {
+    uint8_t txid[ML_MAX_DERP_REGIONS][12];
+    uint16_t region[ML_MAX_DERP_REGIONS];
+    int sent = 0;
+
+    int sock = ml_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sock < 0) {
+        ESP_LOGW(TAG, "Nearest DERP: no socket (%d)", errno);
+        return 0;
+    }
+    int flags = ml_fcntl(sock, F_GETFL, 0);
+    ml_fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+    struct sockaddr_in any = { .sin_family = AF_INET, .sin_port = 0, .sin_addr.s_addr = INADDR_ANY };
+    ml_bind(sock, (struct sockaddr *)&any, sizeof(any));
+
+    uint64_t start = ml_get_time_ms();
+    for (int i = 0; i < ml->derp_region_count && sent < ML_MAX_DERP_REGIONS; i++) {
+        const ml_derp_region_t *r = &ml->derp_regions[i];
+        if (r->avoid || !r->region_id) continue;
+        for (int k = 0; k < r->node_count; k++) {
+            const ml_derp_node_t *n = &r->nodes[k];
+            if (n->stun_port == 0xFFFF) continue;  /* STUNPort -1: no STUN here */
+            struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(n->stun_port ? n->stun_port : 3478) };
+            if (!n->ipv4[0] || inet_pton(AF_INET, n->ipv4, &to.sin_addr) != 1) continue;
+            uint8_t req[STUN_REQUEST_SIZE];
+            size_t len = build_stun_request(req, txid[sent]);
+            if (ml_sendto(sock, req, len, 0, (struct sockaddr *)&to, sizeof(to)) == (int)len)
+                region[sent++] = r->region_id;
+            break;  /* one node a region */
+        }
+    }
+
+    uint16_t best = 0;
+    while (sent && !best) {
+        uint64_t now = ml_get_time_ms();
+        if (now - start >= timeout_ms) break;
+        uint32_t left = (uint32_t)(timeout_ms - (now - start));
+        fd_set rd;
+        FD_ZERO(&rd);
+        FD_SET(sock, &rd);
+        struct timeval tv = { .tv_sec = left / 1000, .tv_usec = (left % 1000) * 1000 };
+        if (ml_select_fds(sock + 1, &rd, NULL, NULL, &tv) <= 0) break;
+        uint8_t buf[256];
+        int got;
+        while (!best && (got = ml_recvfrom(sock, buf, sizeof(buf), 0, NULL, NULL)) >= STUN_HEADER_SIZE) {
+            if (buf[0] != (STUN_BINDING_RESPONSE >> 8) || buf[1] != (STUN_BINDING_RESPONSE & 0xFF)) continue;
+            for (int j = 0; j < sent; j++)
+                if (!memcmp(buf + 8, txid[j], 12)) {
+                    best = region[j];
+                    if (rtt_ms) *rtt_ms = (uint16_t)(ml_get_time_ms() - start);
+                    break;
+                }
+        }
+    }
+    ml_close_sock(sock);
+    if (!best) ESP_LOGW(TAG, "Nearest DERP: no answer from %d regions in %u ms", sent, (unsigned)timeout_ms);
+    return best;
+}
+
+/* ============================================================================
  * DNS Pre-Resolution
  * ========================================================================== */
 
@@ -155,7 +222,7 @@ esp_err_t ml_stun_resolve_servers(microlink_t *ml) {
 
     if (ml->derp_region_count > 0) {
         /* Find home region (derp_home_region) or fallback to first region */
-        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ML_DERP_REGION;
+        uint16_t target_region = ml->derp_home_region ? ml->derp_home_region : ml->derp_preferred;
         for (int i = 0; i < ml->derp_region_count; i++) {
             if (ml->derp_regions[i].region_id == target_region &&
                 ml->derp_regions[i].node_count > 0 &&
