@@ -6,7 +6,8 @@
 //                                  its states were last current (UTC seconds; 0: now), its dashboard
 //   H|heading                      a section's or a card's title: a new row
 //   E|name|state|unit|kind         an entity, as a tile; kind "alert" is drawn black (needs looking at: a
-//                                  door open, a link down), "on" with a heavy edge (a light on)
+//                                  door open, a link down), "on" with a heavy edge (a light on), "time" a moment
+//                                  (state: UTC seconds), said as how long ago or until each time it's drawn
 //   G|name|value|unit|pct          a gauge: a tile with a bar, pct 0..100
 //   M|text                         a line of text
 //   N|n                            cards the board can't draw, left out
@@ -39,6 +40,7 @@ enum { K_PLAIN, K_ON, K_ALERT };
 typedef struct {
   unsigned char type, kind, pct;
   char name[44], state[40], unit[16];
+  uint32_t at;  // a moment (UTC seconds) to say instead of state, or 0
 } item;
 
 typedef struct {
@@ -169,6 +171,36 @@ static const words UK = {"Стор. %d/%d", "1 картка не показан�
 static const struct { char code[3]; const words *w; } LANGS[] = {{"en", &EN}, {"ro", &RO}, {"es", &ES}, {"pt", &PT}, {"fr", &FR},
                                                               {"de", &DE}, {"it", &IT}, {"ru", &RU}, {"tr", &TR}, {"pl", &PL}, {"uk", &UK}};
 
+// How long ago, or until: LANGS' order. A unit's forms: one, a few, many (which is which: plural()).
+typedef struct {
+  const char *now, *ago, *in, *unit[6][3];  // minutes, hours, days, weeks, months, years
+} ages;
+#define TWO(a, b) {a, b, b}
+static const ages AGES[] = {
+  {"Now", "%s ago", "In %s", {TWO("minute", "minutes"), TWO("hour", "hours"), TWO("day", "days"), TWO("week", "weeks"),
+                              TWO("month", "months"), TWO("year", "years")}},
+  {"Acum", "Acum %s", "Peste %s", {{"minut", "minute", "de minute"}, {"oră", "ore", "de ore"}, {"zi", "zile", "de zile"},
+                                   {"săptămână", "săptămâni", "de săptămâni"}, {"lună", "luni", "de luni"}, {"an", "ani", "de ani"}}},
+  {"Ahora", "Hace %s", "Dentro de %s", {TWO("minuto", "minutos"), TWO("hora", "horas"), TWO("día", "días"), TWO("semana", "semanas"),
+                                        TWO("mes", "meses"), TWO("año", "años")}},
+  {"Agora", "Há %s", "Dentro de %s", {TWO("minuto", "minutos"), TWO("hora", "horas"), TWO("dia", "dias"), TWO("semana", "semanas"),
+                                      TWO("mês", "meses"), TWO("ano", "anos")}},
+  {"Maintenant", "Il y a %s", "Dans %s", {TWO("minute", "minutes"), TWO("heure", "heures"), TWO("jour", "jours"), TWO("semaine", "semaines"),
+                                          TWO("mois", "mois"), TWO("an", "ans")}},
+  {"Jetzt", "Vor %s", "In %s", {TWO("Minute", "Minuten"), TWO("Stunde", "Stunden"), TWO("Tag", "Tagen"), TWO("Woche", "Wochen"),
+                                TWO("Monat", "Monaten"), TWO("Jahr", "Jahren")}},
+  {"Ora", "%s fa", "Tra %s", {TWO("minuto", "minuti"), TWO("ora", "ore"), TWO("giorno", "giorni"), TWO("settimana", "settimane"),
+                              TWO("mese", "mesi"), TWO("anno", "anni")}},
+  {"Сейчас", "%s назад", "Через %s", {{"минуту", "минуты", "минут"}, {"час", "часа", "часов"}, {"день", "дня", "дней"},
+                                      {"неделю", "недели", "недель"}, {"месяц", "месяца", "месяцев"}, {"год", "года", "лет"}}},
+  {"Şimdi", "%s önce", "%s sonra", {TWO("dakika", "dakika"), TWO("saat", "saat"), TWO("gün", "gün"), TWO("hafta", "hafta"),
+                                    TWO("ay", "ay"), TWO("yıl", "yıl")}},
+  {"Teraz", "%s temu", "Za %s", {{"minutę", "minuty", "minut"}, {"godzinę", "godziny", "godzin"}, {"dzień", "dni", "dni"},
+                                 {"tydzień", "tygodnie", "tygodni"}, {"miesiąc", "miesiące", "miesięcy"}, {"rok", "lata", "lat"}}},
+  {"Зараз", "%s тому", "Через %s", {{"хвилину", "хвилини", "хвилин"}, {"годину", "години", "годин"}, {"день", "дні", "днів"},
+                                    {"тиждень", "тижні", "тижнів"}, {"місяць", "місяці", "місяців"}, {"рік", "роки", "років"}}}};
+_Static_assert(sizeof AGES / sizeof AGES[0] == sizeof LANGS / sizeof LANGS[0], "a language without its ages");
+
 typedef struct {
   view v[MAX_VIEWS];
   int nv, sel, page, pages;
@@ -193,12 +225,13 @@ typedef struct {
   int nrows;
 } hass_state;
 
-static const words *W_(const sticky_api *api) {
+static unsigned lang_no(const sticky_api *api) {  // its place in LANGS; English for one that isn't there
   const char *l = api->language ? api->language() : 0;
   for (unsigned i = 0; l && i < sizeof LANGS / sizeof LANGS[0]; i++)
-    if (l[0] == LANGS[i].code[0] && l[1] == LANGS[i].code[1] && !l[2]) return LANGS[i].w;
-  return &EN;
+    if (l[0] == LANGS[i].code[0] && l[1] == LANGS[i].code[1] && !l[2]) return i;
+  return 0;
 }
+static const words *W_(const sticky_api *api) { return LANGS[lang_no(api)].w; }
 
 static int same(const char *a, const char *b) {
   while (*a && *a == *b) a++, b++;
@@ -293,7 +326,7 @@ static void parse(view *v, const char *msg) {
       continue;
     }
     item *it = &v->it[v->n];
-    it->name[0] = it->state[0] = it->unit[0] = 0, it->kind = K_PLAIN, it->pct = 0;
+    it->name[0] = it->state[0] = it->unit[0] = 0, it->kind = K_PLAIN, it->pct = 0, it->at = 0;
     if (t == 'H') it->type = IT_HEAD, field(q, it->name, sizeof it->name);
     else if (t == 'M') it->type = IT_TEXT, field(q, it->name, sizeof it->name);
     else if (t == 'E' || t == 'G') {
@@ -306,6 +339,10 @@ static void parse(view *v, const char *msg) {
         if (t == 'E') {
           it->kind = same(num, "alert") ? K_ALERT : same(num, "on") ? K_ON : K_PLAIN;
           if (it->kind == K_ALERT) v->alerts++;
+          if (same(num, "time")) {
+            uint32_t at = number(it->state, &ok);
+            if (ok) it->at = at;
+          }
         }
         else {
           uint32_t pct = number(num, &ok);
@@ -510,20 +547,56 @@ static void layout(hass_state *s, const sticky_api *api) {
   if (s->page >= s->pages) s->page = s->pages - 1;
 }
 
+// Which of a unit's three forms goes with n (> 0) in LANGS[lang].
+static int plural(unsigned lang, int n) {
+  char a = LANGS[lang].code[0], b = LANGS[lang].code[1];
+  int ten = n % 10, hundred = n % 100;
+  if (a == 'r' && b == 'o') return n == 1 ? 0 : hundred >= 1 && hundred <= 19 ? 1 : 2;
+  int slavic = (a == 'r' && b == 'u') || (a == 'u' && b == 'k');
+  if (slavic ? ten == 1 && hundred != 11 : n == 1) return 0;
+  return ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14) ? 1 : 2;  // the same word where there's no "a few"
+}
+// A moment as Home Assistant's own dashboards say it: "9 minutes ago", "In 3 hours". The units change where
+// they do there (45 minutes are an hour, 22 hours a day); seconds aren't counted: the board draws once a minute.
+static void ago(const sticky_api *api, uint32_t at, char *out, int cap) {
+  int64_t u = api->utc ? api->utc() : 0;
+  if (u <= 0) return copy(out, "—", cap);  // the board doesn't know the time yet
+  int64_t d = u - (int64_t)at;
+  int past = d >= 0;
+  int s = (int)(past ? d : -d);  // both are within 32-bit seconds, the board's clock before 2038
+  unsigned lang = lang_no(api);
+  const ages *A = &AGES[lang];
+  if (s < 45) return copy(out, A->now, cap);
+  int mins = (s + 30) / 60, hours = (s + 1800) / 3600, days = (s + 43200) / 86400;
+  int unit, n;
+  if (mins < 45) unit = 0, n = mins;
+  else if (hours < 22) unit = 1, n = hours;
+  else if (days < 7) unit = 2, n = days;
+  else if (days < 32) unit = 3, n = (days + 3) / 7;
+  else if (days < 350) unit = 4, n = (days * 10 + 152) / 304;
+  else unit = 5, n = (days + 182) / 365;
+  char t[40];
+  api->format(t, sizeof t, "%d %s", n, A->unit[unit][plural(lang, n)]);
+  api->format(out, (uint32_t)cap, past ? A->ago : A->in, t);
+}
+
 static void tile(const sticky_api *api, const item *it, int x, int y, int w, int h) {
   int ink = it->kind == K_ALERT ? STICKY_PAPER : STICKY_INK;
   api->round_rect(x, y, w, h, 10, STICKY_INK, it->kind == K_ALERT);
   if (it->kind == K_ON)  // a heavy edge: on, but nothing to look at
     for (int k = 1; k <= 2; k++) api->round_rect(x + k, y + k, w - 2 * k, h - 2 * k, 10 - k, STICKY_INK, 0);
-  char t[48];
+  char t[48], age[48];
+  const char *state = it->state;
+  if (it->at) ago(api, it->at, age, sizeof age), state = age;
   fit(api, STICKY_FONT_SMALL, it->name, w - 24, t, sizeof t);
   api->text(x + 12, y + 24, STICKY_FONT_SMALL, ink, t);
   int uw = it->unit[0] ? api->text_width(STICKY_FONT_BODY, it->unit) + 6 : 0;
   int room = w - 24 - uw;
   // The biggest type the state fits in: a number big, a sentence ("8.0 °C, Partly cloudy") smaller.
-  int f = api->text_width(STICKY_FONT_TITLE, it->state) <= room ? STICKY_FONT_TITLE
-          : api->text_width(STICKY_FONT_BOLD, it->state) <= room ? STICKY_FONT_BOLD : STICKY_FONT_BODY;
-  fit(api, f, it->state, room, t, sizeof t);
+  int f = api->text_width(STICKY_FONT_TITLE, state) <= room ? STICKY_FONT_TITLE
+          : api->text_width(STICKY_FONT_BOLD, state) <= room ? STICKY_FONT_BOLD : STICKY_FONT_BODY;
+  if (it->at && api->text_width(f, state) > room) f = STICKY_FONT_SMALL;  // an age is read whole, not cut
+  fit(api, f, state, room, t, sizeof t);
   int base = it->type == IT_GAUGE ? y + 52 : y + 60;
   api->text(x + 12, base, f, ink, t);
   if (uw) api->text(x + 12 + api->text_width(f, t) + 6, base, STICKY_FONT_BODY, ink, it->unit);

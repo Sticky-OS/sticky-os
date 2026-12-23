@@ -7,6 +7,7 @@
 // A view, a line each (what render.py in the old integration made, and what app.c reads):
 //   V|title|index|views|epoch|dashboard|n
 //   H|heading                      E|name|state|unit|kind (alert, on, off, num, text)
+//                                  or time: state is then a moment, UTC seconds, for app.c to say how long ago
 //   G|name|value|unit|pct          M|text          N|cards left out
 #pragma once
 #include <stdint.h>

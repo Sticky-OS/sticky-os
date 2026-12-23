@@ -124,6 +124,43 @@ static int number(const char *s, double *out) {
   *out = neg ? -v : v;
   return 1;
 }
+// k digits at s as a number, or -1.
+static int digits(const char *s, int k) {
+  int v = 0;
+  for (; k; k--, s++) {
+    if (*s < '0' || *s > '9') return -1;
+    v = v * 10 + (*s - '0');
+  }
+  return v;
+}
+// s, all of it, as a moment ("2026-12-23T08:12:34.5+00:00", "...Z"): its UTC seconds, or 0. One without an
+// offset is no moment (an input_datetime's), nor is one the board's 32-bit seconds can't hold.
+static long moment(const char *s) {
+  if (strlen(s) < 17 || s[4] != '-' || s[7] != '-' || (s[10] != 'T' && s[10] != ' ') || s[13] != ':') return 0;
+  int y = digits(s, 4), mo = digits(s + 5, 2), d = digits(s + 8, 2), hh = digits(s + 11, 2), mm = digits(s + 14, 2), ss = 0;
+  if (y < 1970 || y > 2037 || mo < 1 || mo > 12 || d < 1 || d > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59) return 0;
+  s += 16;
+  if (*s == ':') {
+    ss = digits(s + 1, 2);
+    if (ss < 0 || ss > 60) return 0;
+    s += 3;
+    if (*s == '.')
+      for (s++; *s >= '0' && *s <= '9';) s++;
+  }
+  long off = 0;
+  if (*s == 'Z') s++;
+  else if (*s == '+' || *s == '-') {
+    int oh = digits(s + 1, 2), om = oh < 0 ? -1 : digits(s + (s[3] == ':' ? 4 : 3), 2);
+    if (oh > 23 || om < 0 || om > 59) return 0;
+    off = (oh * 60L + om) * (*s == '-' ? -60 : 60);
+    s += s[3] == ':' ? 6 : 5;
+  } else return 0;
+  if (*s) return 0;
+  int m = mo > 2 ? mo - 3 : mo + 9, yy = mo > 2 ? y : y - 1;  // years from March: the leap day comes last
+  long days = yy * 365L + yy / 4 - yy / 100 + yy / 400 + (153 * m + 2) / 5 + d - 1 - 719468L;
+  long t = days * 86400L + hh * 3600L + mm * 60L + ss - off;
+  return t > 0 ? t : 0;
+}
 static long round_half(double v) { return v < 0 ? -(long)(-v + 0.5) : (long)(v + 0.5); }
 static void fixed(double f, int dec, char *o, int cap) {
   sb b;
@@ -512,6 +549,13 @@ static const char *describe(const ha *h, const ha_ent *e, char *words, int wcap,
     pretty(s, words, wcap);
     copy(unit, e->unit, ucap);
     return !strcmp(dc, "battery") && !strcmp(e->unit, "%") && f <= LOW_BATTERY ? "alert" : "num";
+  }
+  long at = moment(s);  // a timestamp sensor; a button, a scene, an event: when it last was
+  if (at) {
+    sb b;
+    sb_init(&b, words, wcap);
+    sb_int(&b, at);
+    return "time";
   }
   if (has_word) copy(words, w, wcap);
   else {
