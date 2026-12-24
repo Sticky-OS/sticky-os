@@ -1204,3 +1204,16 @@
 {S_TS_UP, "Verbunden als %s, %s"},
 {S_TS_LOGOUT_ARMED, "Zum Abmelden nochmal tippen"},
 {S_TS_LOGGING_OUT, "Abmeldung..."},
+
+// Climate (climateapp.ino)
+{S_APP_CLIMATE, "Klimalog"},
+{S_CLM_ON, "Zeichnet alle %d Min. auf"},
+{S_CLM_OFF, "Keine Aufzeichnung"},
+{S_CLM_N, "%ld Messung|%ld Messungen"},
+{S_CLM_SINCE, "seit %e. %b, %H:%M"},
+{S_CLM_NEW, "Neue Messreihe"},
+{S_CLM_HUMIDITY, "Luftfeuchte"},
+{S_CLM_LEAVE, "Du kannst es jetzt liegen lassen. Das Gerät schläft und wacht zum Messen von selbst auf, ohne WiFi."},
+{S_CLM_ABOUT, "Zeichnet Temperatur und Luftfeuchte hier tagelang auf, im Schlaf und ohne WiFi."},
+{S_CLM_NO_TIME, "Das Gerät kennt die Uhrzeit noch nicht. Verbinde es einmal mit dem WiFi, dann starte."},
+{S_CLM_CANT_SAVE, "Die letzte Messung ließ sich nicht speichern. Ist der Speicher voll?"},

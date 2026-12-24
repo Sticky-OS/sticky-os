@@ -609,3 +609,16 @@ S(S_KB_ABC, "ABC")  // the key back to the letters, ~110 px, bold 12pt (Russian:
 #include "strings_qr.h"   // the QR codes app
 #include "strings_sdapps.h"  // SD apps (a test)
 #include "strings_clujbus.h"  // the ClujBus app
+
+// Climate (climateapp.ino)
+S(S_APP_CLIMATE, "Climate log")  // the app's name: under its icon, and in the status bar; at most 141 px of FreeSans 12pt (as "Einstellungen") or it's cut on the portrait home screen
+S(S_CLM_ON, "Recording, every %d min")  // bold 12pt, with S_CLM_N and S_CLM_SINCE on the same line
+S(S_CLM_OFF, "Not recording")
+S(S_CLM_N, "%ld reading|%ld readings")
+S(S_CLM_SINCE, "since %e %b, %H:%M")  // a date format, after S_CLM_N
+S(S_CLM_NEW, "New recording")  // button
+S(S_CLM_HUMIDITY, "Humidity")
+S(S_CLM_LEAVE, "You can leave it now. The board sleeps and wakes by itself to measure, with no WiFi.")
+S(S_CLM_ABOUT, "Records the temperature and humidity here for days, asleep and with no WiFi.")
+S(S_CLM_NO_TIME, "The board doesn't know the time yet. Connect it to WiFi once, then start.")
+S(S_CLM_CANT_SAVE, "Couldn't save the last reading. Is the storage full?")

@@ -127,6 +127,7 @@
 #include "glyphs.h"
 #include "i18n.h"
 #include "calendar.h"
+#include "climatelog.h"
 #include "influx.h"
 #include "json.h"
 #include "lock.h"
@@ -277,20 +278,20 @@ static Readings now;
 // "app <n>" uses them): a new app takes the next number, and APP_ORDER says
 // where it goes on the home screen.
 enum App { APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS, APP_CLAUDE, APP_SETTINGS, APP_ABOUT,
-           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_CLUJBUS, APP_SDAPPS, APP_COUNT };
+           APP_QUOTE, APP_RECIPES, APP_GAMES, APP_BOOKS, APP_BUS, APP_QR, APP_CLUJBUS, APP_SDAPPS, APP_CLIMATE, APP_COUNT };
 // English, for the log; the screens use appName().
 static const char *const APP_NAMES[] = {"Clock", "Weather", "Calendar", "Notes", "Timer", "Photos", "Claude", "Settings", "About",
-                                        "Quote", "Recipes", "Games", "Books", "Bus UK", "QR", "ClujBus", "SD apps"};
+                                        "Quote", "Recipes", "Games", "Books", "Bus UK", "QR", "ClujBus", "SD apps", "Climate log"};
 static const StrId APP_LABELS[] = {S_APP_CLOCK, S_APP_WEATHER, S_APP_CALENDAR, S_APP_NOTES, S_APP_TIMER, S_APP_PHOTOS,
                                    S_APP_CLAUDE, S_APP_SETTINGS, S_APP_ABOUT, S_APP_QUOTE, S_APP_RECIPES, S_APP_GAMES, S_APP_BOOKS,
-                                   S_APP_BUS, S_APP_QR, S_APP_CLUJBUS, S_APP_SDAPPS};
+                                   S_APP_BUS, S_APP_QR, S_APP_CLUJBUS, S_APP_SDAPPS, S_APP_CLIMATE};
 // Installed apps (sdapps.ino) have numbers from APP_PKG on: APP_PKG + their place in its list.
 // One runs in the APP_SDAPPS slot, which has no icon of its own.
 static const int APP_PKG = 64;
 static const char *sdPkgName(int k);
 #define appName(a) ((a) >= APP_PKG ? sdPkgName((a) - APP_PKG) : T(APP_LABELS[a]))  // a macro: Arduino puts its prototypes above the first function
 static const int APP_ORDER[APP_COUNT] = {APP_CLOCK, APP_WEATHER, APP_CALENDAR, APP_NOTES, APP_TIMER, APP_PHOTOS,
-                                         APP_BOOKS, APP_BUS, APP_CLUJBUS, APP_SDAPPS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
+                                         APP_BOOKS, APP_CLIMATE, APP_BUS, APP_CLUJBUS, APP_SDAPPS, APP_QR, APP_QUOTE, APP_RECIPES, APP_GAMES, APP_CLAUDE, APP_SETTINGS, APP_ABOUT};
 
 // What fills the screen: the home screen, an app, the quick settings over
 // either, or the welcome screen of a board with no WiFi saved.
@@ -4254,6 +4255,7 @@ static void appIcon(int a, int cx, int cy, int s) {
     case APP_BUS: busIcon(cx, cy, s, t); break;
     case APP_QR: qrIcon(cx, cy, s, t); break;
     case APP_SDAPPS: sdAppsIcon(cx, cy, s, t); break;
+    case APP_CLIMATE: climateIcon(cx, cy, s, t); break;
     case APP_ABOUT: {
       ring(cx, cy, r, t);
       canvas->fillCircle(cx, cy - r * 45 / 100, t, INK);
@@ -5990,6 +5992,7 @@ static void render(bool full) {
     case APP_BUS: xSemaphoreTake(dataLock, portMAX_DELAY); drawBus(); xSemaphoreGive(dataLock); break;
     case APP_QR: drawQrApp(); break;
     case APP_SDAPPS: drawSdApps(); break;
+    case APP_CLIMATE: drawClimate(); break;
     case APP_CALENDAR: xSemaphoreTake(dataLock, portMAX_DELAY); drawCalendar(); xSemaphoreGive(dataLock); break;
     case APP_NOTES: drawNotes(); break;
     case APP_SETTINGS: drawSettings(); break;
@@ -6289,7 +6292,8 @@ static void deepSleep(bool redraw, bool off) {
 
   sleepPins(off);
 
-  uint32_t wakeAfterS = rtcSleepPicture ? 0 : sleepNextRefresh(off);  // a picture has nothing to refresh
+  uint32_t wakeAfterS = climateOn() ? climateNext()  // the Climate app records: its wakes only, off too
+                        : rtcSleepPicture ? 0 : sleepNextRefresh(off);  // a picture has nothing to refresh
   if (wakeAfterS > 0) {
     esp_sleep_enable_timer_wakeup((uint64_t)wakeAfterS * 1000000ULL);
     Serial.printf("power: deep sleep, a button or timer in %lu s (fails %u, battery %d%%%s)\n",
@@ -6335,6 +6339,7 @@ static void offSleepAgain() {
   Serial.println("power: OK let go too soon, still off");
   rtcOff = true;
   sleepPins(true);
+  if (uint32_t wait = climateNext()) esp_sleep_enable_timer_wakeup(wait * 1000000ULL);
   gpio_deep_sleep_hold_en();
   Serial.flush();
   esp_deep_sleep_start();
@@ -7170,6 +7175,7 @@ static void openApp(int next) {
   if (pkg < 0 || pkg != sdPkgCurrent()) sdAppsLeave();         // the one open is closed first
   tapWait.on = false;
   pickDrop();  // Settings > Buttons' cards are Settings' own
+  bool fromHome = screen == SCREEN_HOME;
   screen = SCREEN_APP;
   noteOpen = -1;
   notesTyping = false;
@@ -7185,6 +7191,7 @@ static void openApp(int next) {
   if (app == APP_BOOKS) booksOpenApp();  // the book left open, else the library
   if (app == APP_BUS) busPage = 0;       // it opens on the live times
   if (app == APP_SDAPPS) sdAppsOpen(pkg);  // checked afresh, all its files, then started
+  if (app == APP_CLIMATE) climateOpen(fromHome);
   Serial.printf("app: %s\n", app == APP_SDAPPS ? sdBarTitle() : APP_NAMES[app]);
   fetchFor(app, false);  // nothing to show yet: ask for it; the screen redraws when it arrives
   photoAt = millis();
@@ -7380,6 +7387,7 @@ static void tap(int x, int y) {
   if (app == APP_BUS) return busTap(x, y);
   if (app == APP_QR) return qrTap(x, y);
   if (app == APP_SDAPPS) return sdAppsTap(x, y);
+  if (app == APP_CLIMATE) return climateTap(x, y);
   if (app == APP_RECIPES) return recipesTap(x, y);
   if (app == APP_GAMES) return gamesTap(x, y);
   if (app == APP_NOTES && notesTyping) return typedNoteTap(x, y);
@@ -7738,6 +7746,8 @@ static void devCommands() {
       dumpAbout();
     } else if (line == "gauge") {  // the battery gauge's registers as read, and the scale chosen
       gaugeDump();
+    } else if (line == "climate" || line.startsWith("climate ")) {  // the Climate app's recordings (climateapp.ino)
+      climateCommand(line.substring(7));
     } else if (line == "bus" || line.startsWith("bus ")) {  // the Bus app's stops and what each last got (busapp.ino)
       busCommand(line.substring(3));
     } else if (line == "qr" || line.startsWith("qr ")) {  // the QR app's cards (qrapp.ino; never prints WiFi passwords)
@@ -8114,6 +8124,7 @@ static bool runSilentRefresh(bool &screenOk, bool &notesInited, bool &netInited,
 void setup() {
   powerLatch();
   chargerEnable();
+  climateWake();  // woken only for a reading of the Climate app: takes it and sleeps again
   // A setup app request line must fit while the loop waits on a refresh (provserial.h).
   Serial.setRxBufferSize(PROV_SERIAL_LINE + 256);
   Serial.begin(115200);
@@ -8151,7 +8162,7 @@ void setup() {
       Serial.println("power: turned on, OK held");
     }
   }
-  bool timerWake = wakeCause == ESP_SLEEP_WAKEUP_TIMER;
+  bool timerWake = wakeCause == ESP_SLEEP_WAKEUP_TIMER && !climateOn();  // the Climate app's wakes end in climateWake()
   // DOWN alone woke it: refresh the screen quietly and sleep again, as a timer wake does.
   bool downWake = wakeCause == ESP_SLEEP_WAKEUP_EXT1 && esp_sleep_get_ext1_wakeup_status() == 1ULL << PIN_BTN_DOWN;
   if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) {
@@ -8167,8 +8178,8 @@ void setup() {
     Serial.printf("screen: %s (%s)\n", screenOk ? "ok" : "FAILED", panelName);
   }
 
-  sensorBus = i2cBus(I2C_NUM_1, PIN_SENSOR_SDA, PIN_SENSOR_SCL);
-  if (sensorBus) {
+  if (!sensorBus) sensorBus = i2cBus(I2C_NUM_1, PIN_SENSOR_SDA, PIN_SENSOR_SCL);
+  if (sensorBus && !sht40) {
     sht40 = i2cDevice(sensorBus, ADDR_SHT40);
     gauge = i2cDevice(sensorBus, ADDR_BQ27220);
   }
@@ -8221,6 +8232,7 @@ void setup() {
   touchOk = touchBegin() && touchSamplerBegin();
   Serial.printf("touch: %s\n", touchOk ? "ok" : "FAILED");
   if (!notesInited) notesBegin();  // mounts LittleFS
+  climateBegin();
   recipesBegin();
   gamesBegin();
   chessRoomBegin(deviceId());
@@ -8290,6 +8302,7 @@ void loop() {
   if (millis() - cardCheckAt > 1000) {
     cardCheckAt = millis();
     appAutoApplyOnLoop();
+    climateLoop();
     // Tailscale's login link came or went (tailscale.h): show it in the QR codes app, or redraw.
     tsNamesSave();
     if (tsTakeScreenChange() && !setupMode) {
@@ -8578,6 +8591,7 @@ void loop() {
 
   // On battery, sleep after the chosen time without a touch or a button.
   int sleepMin = SLEEP_MINUTES[settings.sleepChoice];
+  if (climateOn()) sleepMin = 2;  // a recording must last for days
   // Not while an update installs or a voice note is being worked on: it waits for them.
   if (sleepMin && !now.usb && !timerRunning && !setupMode && millis() - lastActivity > sleepMin * 60000UL &&
       !voiceBusy && !wifiBusy && updInfo().state == UPD_IDLE)
