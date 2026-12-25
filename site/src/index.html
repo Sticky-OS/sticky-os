@@ -158,7 +158,7 @@
     <div>
       <p class="release-pill"><span class="pill-dot" aria-hidden="true"></span> v{{VERSION}} · Open-source firmware · 11 languages</p>
       <h1><span class="eyebrow">For the Seeed reTerminal Sticky</span> <span class="h1-main">A quiet home screen for the fridge door</span></h1>
-      <p class="lede">{{NAME}} is independent e-paper firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Weather, calendar, voice notes, photos, an e-reader, twelve games and installable apps—set up in your browser, with no account and no cloud.</p>
+      <p class="lede">{{NAME}} is independent e-paper firmware for the <a href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Seeed reTerminal Sticky</a>. Weather, calendar, voice notes, photos, an e-reader, a climate log, twelve games and installable apps—set up in your browser, with no account and no cloud.</p>
       <div class="actions">
         <a class="button" href="install/">Install in your browser →</a>
         <a class="button outline" href="https://stickyos.org/buy" target="_blank" rel="sponsored noopener noreferrer">Buy Now (5% off)</a>
@@ -239,6 +239,7 @@
         <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hl-tab="media">Books, Photos &amp; Files</button>
         <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hl-tab="voice">Voice Notes &amp; Recipes</button>
         <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hl-tab="games">12 Games &amp; Store</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-hl-tab="climate">Climate log</button>
       </div>
 
       <div class="hl-panel" role="tabpanel" data-hl-panel="daily">
@@ -289,6 +290,19 @@
         <figure class="device portrait">
           <div class="screen">
             <img src="shots/games-twelve.png" width="480" height="800" loading="lazy" decoding="async" alt="The Games folder, twelve tiles three across">
+          </div>
+        </figure>
+      </div>
+
+      <div class="hl-panel" role="tabpanel" data-hl-panel="climate" hidden>
+        <div class="copy">
+          <h3>A climate log for a cellar, a greenhouse or a storage room</h3>
+          <p>Leave the board somewhere and it records the temperature and humidity every 5 minutes for days, asleep and with no WiFi, then shows the whole recording as two charts. Copy the readings as a CSV file over USB, or have each one sent to your own MQTT broker as well.</p>
+          <p><a href="tour/#climate">See the Climate log in the tour</a></p>
+        </div>
+        <figure class="device">
+          <div class="screen">
+            <img src="shots/climate-log.png" width="800" height="480" loading="lazy" decoding="async" alt="The Climate log in landscape: five days of temperature and humidity as two charts, recording every 5 minutes">
           </div>
         </figure>
       </div>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visual tour of {{NAME}}: screenshots, touch and buttons</title>
-<meta name="description" content="Screen-by-screen tour of {{NAME}} on the Seeed reTerminal Sticky: Home, Weather, Calendar, Photos, Books, Voice Notes, Recipes, 12 Games, SD Card Files, and button controls.">
+<meta name="description" content="Screen-by-screen tour of {{NAME}} on the Seeed reTerminal Sticky: Home, Weather, Calendar, Photos, Books, Voice Notes, Recipes, 12 Games, SD Card Files, the Climate log, and button controls.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ecede8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1d1e20" media="(prefers-color-scheme: dark)">
@@ -315,10 +315,31 @@
         </div>
       </article>
 
-      <article class="feature flip" id="settings">
+      <article class="feature flip" id="climate">
+        <div class="copy">
+          <h3>Climate log</h3>
+          <p>Open it and it starts recording the temperature and humidity where the board is, every 5 minutes, for days: in other apps, asleep and with no WiFi, until you tap Stop. The whole recording shows as two charts, in landscape or upright. The readings come out as a CSV file over USB, and with <code>climate.mqtt</code> on, each one also goes to your own MQTT broker; readings taken asleep go the next time the board is on WiFi.</p>
+        </div>
+        <div class="shots">
+          <figure class="device">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/climate-log.png" width="800" height="480" alt="The Climate log in landscape: five days of temperature and humidity as two charts">
+            </div>
+            <figcaption>Five days, every 5 minutes</figcaption>
+          </figure>
+          <figure class="device portrait">
+            <div class="screen">
+              <img loading="lazy" decoding="async" src="../shots/climate-log-portrait.png" width="480" height="800" alt="The Climate log held upright: the reading now, then the temperature and humidity charts, and a Stop button">
+            </div>
+            <figcaption>Held upright</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature" id="settings">
         <div class="copy">
           <h3>Rotation, settings &amp; WiFi updates</h3>
-          <p>Automatic four-way rotation via the motion sensor, plain phone-style settings, and over-the-air updates straight from GitHub Releases with automatic rollback if a build fails to start.</p>
+          <p>Automatic four-way rotation via the motion sensor, plain phone-style settings, white on black (invert screen) from Settings or the OK menu, and over-the-air updates straight from GitHub Releases with automatic rollback if a build fails to start.</p>
         </div>
         <div class="shots two-portrait">
           <figure class="device portrait">
