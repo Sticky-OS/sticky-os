@@ -54,6 +54,7 @@ static const CfgKey KEYS[] = {
   {"influx.bucket",       "ifx_bucket",  CFG_STR,    false, CHK_TEXT,   1,    64,    "sensors",                "InfluxDB bucket"},
   {"influx.token",        "ifx_token",   CFG_STR,    true,  CHK_TOKEN,  0,    256,   "",                       "InfluxDB read token"},
   {"telemetry.enabled",   "telemetry",   CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Send readings to my MQTT broker"},
+  {"climate.mqtt",        "clm_mqtt",    CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Climate log: each reading to my MQTT broker too"},
   {"update.auto",         "upd_auto",    CFG_BOOL,   false, CHK_TEXT,   0,    0,     "false",                  "Install updates automatically"},
   {"update.url",          "upd_url",     CFG_STR,    false, CHK_URL,    0,    200,   "",                       "Release feed URL (empty: GitHub)"},
   {"quotes.online",       "quote_online",CFG_BOOL,   false, CHK_TEXT,   0,    0,     "true",                   "Quote of the Day from ZenQuotes (off: the board's own list)"},

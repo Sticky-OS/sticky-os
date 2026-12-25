@@ -6624,6 +6624,7 @@ static void netTask(void *) {
       if (netUp()) sdHostNetTick();  // only while an installed app that takes messages is on screen (sdapps.ino)
     }
     serviceWifiAsks();
+    if (netUp() && !voiceBusy) climateMqttTick();  // the Climate app's readings, when climate.mqtt is on (climateapp.ino)
     if (netUp() && telemetryConfigured() && !voiceBusy && (!telemetryAt || millis() - telemetryAt > telemetryGap)) {
       telemetryAt = millis();
       bool ok = sendTelemetry();

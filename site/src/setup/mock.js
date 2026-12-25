@@ -70,6 +70,7 @@ const KEYS = [
   { key: 'influx.bucket', type: 'string', secret: false, max_len: 64 },
   { key: 'influx.token', type: 'string', secret: true, max_len: 200 },
   { key: 'telemetry.enabled', type: 'bool', secret: false, default: false },
+  { key: 'climate.mqtt', type: 'bool', secret: false, default: false },
   { key: 'update.auto', type: 'bool', secret: false, default: false },
   { key: 'update.url', type: 'string', secret: false, max_len: 200 },
   { key: 'quotes.online', type: 'bool', secret: false, default: true },
