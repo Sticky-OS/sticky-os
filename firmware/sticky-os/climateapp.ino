@@ -13,6 +13,9 @@
 // start: the timer that runs in deep sleep would drift by minutes in a few days.
 //
 // firmware/tools/climate.py gets the readings as a CSV file, over the cable.
+// With climate.mqtt on and a broker set, each reading also goes to the broker,
+// climate/<id>/reading, while the board is awake and on WiFi: the ones taken
+// asleep go the next time it is (climateMqttTick(), from the net task).
 
 static const uint32_t CLIMATE_EVERY_S = 300;
 static const int CLIMATE_FLAT_MV = 3300;        // on battery, no more waking: the cell is empty
@@ -28,6 +31,9 @@ static i2c_master_dev_handle_t clChip;          // the PCF8563
 static ClimateRec *clData;                      // the recording on screen, in PSRAM
 static uint32_t clN, clTotal, clDataOf;
 static bool clNoTime, clCantSave, clDemo;
+static uint32_t clSent;                         // the readings of clStart's file already on the broker
+static uint32_t clMqttAt, clMqttGap;            // the last try, and the wait before the next
+static uint8_t clMqttFails;
 static int clBtnX, clBtnY, clBtnW, clBtnH;
 
 static bool climateOn() { return clOn; }
@@ -130,6 +136,7 @@ static void climateBegin() {
     if (f && f.size() >= sizeof r && f.seek(f.size() / sizeof r * sizeof r - sizeof r) && f.read((uint8_t *)&r, sizeof r) == sizeof r)
       clLast = climateSlot(r.at, clEvery, climateEarly(clEvery));
   }
+  clSent = prefs.getUInt("clm_sent", 0);
   if (!clOn) return;
   if (!asleep && !cfg::isSet("device.timezone")) {  // the zone came from the internet, which may not be there now
     setenv("TZ", prefs.getString("clm_tz", getenv("TZ")).c_str(), 1);
@@ -151,8 +158,9 @@ static void climateStart(uint32_t every = CLIMATE_EVERY_S) {
   clNoTime = !timeKnown();
   if (clNoTime) return;
   bool chip = climateSetChip();
-  clOn = true, clEvery = every, clStart = time(nullptr), clLast = clWakes = clFails = 0;
+  clOn = true, clEvery = every, clStart = time(nullptr), clLast = clWakes = clFails = clSent = 0;
   prefs.putBool("clm_on", true);
+  prefs.putUInt("clm_sent", 0);
   prefs.putUInt("clm_every", clEvery);
   prefs.putUInt("clm_start", clStart);
   prefs.putString("clm_tz", getenv("TZ"));
@@ -170,6 +178,37 @@ static void climateStop() {
 static void climateOpen(bool fromHome) {
   clNoTime = false;
   if (fromHome && !clOn && !LittleFS.exists(climatePath(clStart))) climateStart();
+}
+
+// ---------------------------------------------------------------- the broker
+
+// From the net task, with WiFi up: the readings not yet on the broker, 50 at a time; a
+// recording that was stopped too, until all of it is there. A broker that fails waits longer each time.
+static void climateMqttTick() {
+  if (!clStart || !cfg::flag("climate.mqtt") || !cfg::str("mqtt.host").length()) return;
+  if (clMqttAt && millis() - clMqttAt < clMqttGap) return;
+  uint32_t start = clStart;
+  File f = LittleFS.open(climatePath(start), "r");
+  uint32_t n = f ? f.size() / sizeof(ClimateRec) : 0;
+  if (clSent > n) clSent = 0;  // another file under the same name: send it all
+  if (clSent >= n) return;
+  static const int BATCH = 50;
+  ClimateRec batch[BATCH];
+  int k = f.seek(clSent * sizeof(ClimateRec)) ? f.read((uint8_t *)batch, min<uint32_t>(n - clSent, BATCH) * sizeof(ClimateRec)) / sizeof(ClimateRec) : 0;
+  f.close();
+  if (k <= 0) return;
+  String why;
+  clMqttAt = millis();
+  bool ok = publishClimate(start, batch, k, why);
+  if (start != clStart) return;  // a new recording began meanwhile: it starts from 0
+  clMqttFails = ok ? 0 : min<uint8_t>(clMqttFails + 1, 6);
+  clMqttGap = ok ? 0 : backoffMs(clMqttFails);
+  if (ok) {
+    clSent += k;
+    prefs.putUInt("clm_sent", clSent);
+  }
+  Serial.printf("climate: %d readings %s the broker%s%s (%lu of %lu there)\n", k, ok ? "sent to" : "NOT sent to", ok ? "" : ": ", why.c_str(),
+                (unsigned long)clSent, (unsigned long)n);
 }
 
 // ---------------------------------------------------------------- the screen

@@ -7,6 +7,7 @@
 #include "netclient.h"
 #include <algorithm>
 
+#include "climatelog.h"
 #include "config.h"
 #include "glyphs.h"
 #include "i18n.h"
@@ -1003,6 +1004,32 @@ String deviceId() {
   char s[9];
   snprintf(s, sizeof s, "%02x%02x%02x%02x", m[2], m[3], m[4], m[5]);
   return s;
+}
+
+// The Climate app's readings, one message each to climate/<id>/reading; the newest
+// one retained, so a subscriber that comes later sees the latest at once.
+bool publishClimate(uint32_t start, const ClimateRec *recs, int count, String &why) {
+  why = "";
+  if (!netUp()) return why = T(S_N_NO_WIFI), false;
+  Broker b;
+  String id = deviceId();
+  if (!b.open(id + "-sticky-climate", 384)) return why = b.why, false;
+  String topic = "climate/" + id + "/reading";
+  bool ok = true;
+  for (int i = 0; i < count && ok; i++) {
+    const ClimateRec &r = recs[i];
+    char measured[48] = "\"temp_c\":null,\"humidity\":null";
+    if (r.temp != CLIMATE_NONE) snprintf(measured, sizeof measured, "\"temp_c\":%.2f,\"humidity\":%.1f", r.temp / 100.0, r.hum / 100.0);
+    char msg[256];
+    snprintf(msg, sizeof msg, "{\"at\":%lu,%s,\"battery_v\":%.3f,\"battery_mah\":%.1f,\"usb\":%s,\"awake\":%s,\"recording\":%lu}",
+             (unsigned long)r.at, measured, (r.mv & CLIMATE_MV) / 1000.0, r.cap / 10.0, r.mv & CLIMATE_USB ? "true" : "false",
+             r.mv & CLIMATE_AWAKE ? "true" : "false", (unsigned long)start);
+    ok = b.mqtt.publish(topic.c_str(), msg, i == count - 1);
+    b.mqtt.loop();
+  }
+  b.mqtt.disconnect();
+  if (!ok) why = T(S_N_BROKER_NO_NUMBERS);
+  return ok;
 }
 
 bool publishTelemetry(const Metric *metrics, int count, const String &info, String &why) {

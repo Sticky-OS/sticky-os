@@ -167,3 +167,5 @@ void netUnlockWifi();
 struct Metric { const char *name; String value; };
 String deviceId();  // the last four bytes of the MAC address, in hex
 bool publishTelemetry(const Metric *metrics, int count, const String &info, String &why);  // info "": not sent
+struct ClimateRec;
+bool publishClimate(uint32_t start, const ClimateRec *recs, int count, String &why);  // climatelog.h's readings, to climate/<id>/reading
