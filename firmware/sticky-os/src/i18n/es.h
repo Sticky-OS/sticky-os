@@ -1186,3 +1186,16 @@
 {S_TS_UP, "Conectada como %s, %s"},
 {S_TS_LOGOUT_ARMED, "Toca otra vez para cerrar sesión"},
 {S_TS_LOGGING_OUT, "Cerrando sesión..."},
+
+// Climate (climateapp.ino)
+{S_APP_CLIMATE, "Diario clima"},
+{S_CLM_ON, "Registrando cada %d min"},
+{S_CLM_OFF, "Registro detenido"},
+{S_CLM_N, "%ld medición|%ld mediciones"},
+{S_CLM_SINCE, "desde el %e %b, %H:%M"},
+{S_CLM_NEW, "Nuevo registro"},
+{S_CLM_HUMIDITY, "Humedad"},
+{S_CLM_LEAVE, "Ya puedes dejarla. La placa duerme y se despierta sola para medir, sin WiFi."},
+{S_CLM_ABOUT, "Registra la temperatura y la humedad de aquí durante días, dormida y sin WiFi."},
+{S_CLM_NO_TIME, "La placa aún no sabe la hora. Conéctala a la WiFi una vez y luego empieza."},
+{S_CLM_CANT_SAVE, "No se pudo guardar la última medición. ¿Está llena la memoria?"},

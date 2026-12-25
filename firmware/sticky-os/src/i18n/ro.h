@@ -1244,3 +1244,16 @@
 {S_TS_UP, "Conectată ca %s, %s"},
 {S_TS_LOGOUT_ARMED, "Atinge din nou pentru deconectare"},
 {S_TS_LOGGING_OUT, "Se deconectează..."},
+
+// Climate (climateapp.ino)
+{S_APP_CLIMATE, "Jurnal climat"},
+{S_CLM_ON, "Înregistrează la fiecare %d min"},
+{S_CLM_OFF, "Înregistrare oprită"},
+{S_CLM_N, "%ld măsurătoare|%ld măsurători|%ld de măsurători"},
+{S_CLM_SINCE, "din %e %b, %H:%M"},
+{S_CLM_NEW, "Înregistrare nouă"},
+{S_CLM_HUMIDITY, "Umiditate"},
+{S_CLM_LEAVE, "Îl puteți lăsa acum. Dispozitivul doarme și se trezește singur pentru măsurători, fără WiFi."},
+{S_CLM_ABOUT, "Înregistrează temperatura și umiditatea de aici zile la rând, în somn și fără WiFi."},
+{S_CLM_NO_TIME, "Dispozitivul nu știe încă ora. Conectați-l o dată la WiFi, apoi porniți."},
+{S_CLM_CANT_SAVE, "Ultima măsurătoare nu a putut fi salvată. Memoria e plină?"},

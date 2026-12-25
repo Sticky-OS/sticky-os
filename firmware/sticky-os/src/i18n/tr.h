@@ -1184,3 +1184,16 @@
 {S_TS_UP, "Bağlı: %s, %s"},
 {S_TS_LOGOUT_ARMED, "Çıkmak için yeniden dokunun"},
 {S_TS_LOGGING_OUT, "Çıkış yapılıyor..."},
+
+// Climate (climateapp.ino)
+{S_APP_CLIMATE, "İklim kaydı"},
+{S_CLM_ON, "Her %d dakikada kayıt"},
+{S_CLM_OFF, "Kayıt durdu"},
+{S_CLM_N, "%ld ölçüm|%ld ölçüm"},
+{S_CLM_SINCE, "başlangıç %e %b, %H:%M"},
+{S_CLM_NEW, "Yeni kayıt"},
+{S_CLM_HUMIDITY, "Nem"},
+{S_CLM_LEAVE, "Artık bırakabilirsiniz. Cihaz uyur ve ölçüm için kendiliğinden uyanır, WiFi gerekmez."},
+{S_CLM_ABOUT, "Buradaki sıcaklığı ve nemi günlerce kaydeder, uykudayken ve WiFi olmadan."},
+{S_CLM_NO_TIME, "Cihaz henüz saati bilmiyor. Bir kez WiFi'ye bağlayın, sonra başlatın."},
+{S_CLM_CANT_SAVE, "Son ölçüm kaydedilemedi. Depolama dolu mu?"},

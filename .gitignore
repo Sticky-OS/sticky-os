@@ -13,6 +13,7 @@ firmware/test/hass/build/
 firmware/test/tsroute/build/
 firmware/test/qr/build/
 apps/clujbus/test/build/
+firmware/test/climate/build/
 site/dist/
 apps/dist/
 *.pem

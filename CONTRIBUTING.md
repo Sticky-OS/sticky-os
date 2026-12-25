@@ -38,7 +38,7 @@ without touching the board:
 
 | Command | Does |
 |---|---|
-| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus UK, 14 QR, 15 ClujBus). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
+| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus UK, 14 QR, 15 ClujBus, 17 Climate log). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
 | `home`, `quick`, `ok`, `move <n>` | home screen, quick settings, the OK button, UP / DOWN |
 | `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos, Quote and QR: full screen on or off). In Photos, Quote and QR a single tap acts 0.35 s later, once no second one came |
 | `full` | which apps are full screen: `full: photos on/off, quote on/off, qr on/off, on screen yes/no` |
@@ -53,6 +53,7 @@ without touching the board:
 | `shot4` | the four-grey frame last sent to the panel (a photo with its status bar): `SHOT4 800 480 <rotation> <on screen 0/1>`, 480 rows of 2 bits a pixel (0 black), `END` |
 | `about` | everything About shows: the website, source and videos, then the device |
 | `gauge` | the battery gauge's registers as read (`gauge: 0x0C Current -1234 (0xFB2E)` ...), then `gauge: design capacity <n>, scale 10`. The board's 100 mOhm sense resistor makes the gauge count current, capacity and power in tenths, so the board always divides them by 10 where it shows or sends them; DesignCapacity (7500 on Seeed's 750 mAh cell) is shown as a check: another value means the gauge lost its setup |
+| `climate`, `climate start [secs]`, `climate stop`, `climate list`, `climate dump [start]`, `climate rm <start>`, `climate nap <n> [off]`, `climate demo` | the Climate log app: `climate: on/off, every <s> s, recording <start>, next reading in <s> s; <n> wakes, the last one <ms> ms, <n> not saved; clock chip ok`; `start` a new recording (every 300 s, or `secs`, at least 10), `stop`; `list` each recording (`climate: <start> <readings>`, then `climate: END`), `dump` one as CSV between `CLIMATE time,...` and `CLIMATE END` (the newest; `firmware/tools/climate.py` saves it to a file), `rm` deletes one; `nap <n>` sleeps (turned off with `off`) for n readings and then starts in full, to test the wakes with the cable in; `demo` five made-up days on the screen, nothing saved |
 | `update check`, `update install` | Settings → Software update: Check now, and Install |
 | `fsget <path>` | a LittleFS file as `FSGET <path> <bytes> <base64>` (up to 3 KB) |
 | `fsput <path> <base64>` | writes that file whole (`FSPUT <path> <bytes>`); restart afterwards |
@@ -128,6 +129,7 @@ What each section needs:
 | Games | the rules of Solitaire, Mines, Four in a Row and Chess (CrossPlay's own tests), and Sticky OS's code around them; Bimaru: puzzles at each size (a proper fleet, one solution by two solvers and a brute-force search), its play helpers; Solitaire's taps, Mines' sizes, the board's play at each level; the daily Sudoku: a year of puzzles at each level (one solution, clues in range, the level's techniques), fixed dates' puzzles, timing; the daily Nonogram: the line solver against brute force, a year of puzzles at each size (one solution, found line by line), fixed dates' puzzles, the hint | `firmware/test/games/run.sh` |
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
 | Bus | the Bus app's stop codes and its TfL and NextBuses parsers | `firmware/test/bus/run.sh` |
+| Climate log | when a reading is due (one in each slot, whatever the sleep timer's error), the clock chip's dates over 2024 to 2099, the charts' scale | `firmware/test/climate/run.sh` |
 | ClujBus (an app) | Romania's time zone (summer time's boundaries), the 20 minute window (day types, midnight, 24:xx tails, the direction filter, line 21's swap), the lists' order, the generated timetables | `apps/clujbus/test/run.sh` |
 | Calculator (an app) | the sums (× and ÷ first, what shows after an operator, = again, percent, the sign, back), a double's error kept out of results (0.1 + 0.2 − 0.3 = 0), numbers as text (12 digits, E notation, Error), the decimal comma, a million random keys; the app with a stand-in firmware: every key where it's drawn, nothing drawn off the screen or out of the display, OK, saved state | `apps/calc/test/run.sh` |
 | Installed apps | where apps go (the board's quota and the room kept free, the card), the card going in and out, moving, the hidden and stopped lists | `firmware/sticky-os/test/run.sh` |
@@ -175,7 +177,7 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
 ## How the code is laid out
 
 - `firmware/sticky-os/sticky-os.ino`: the apps, the home screen, input and drawing.
-- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus UK app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `notes.*` notes and
+- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus UK app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `climatelog.h` the Climate log app's readings as saved, when one is due, the clock chip's dates and the charts' scale and time marks (plain C++, tested on a computer: `firmware/test/climate/run.sh`) and `climateapp.ino` the app, its wakes and its serial commands; `notes.*` notes and
   voice, and the network part of a recipe; `recipes.*` the recipe JSON (the
   schema the AI answers in, the defensive parser, the saved ones);
   `quotes.*` ZenQuotes, the built-in quotes and today's cache; `games.h` /

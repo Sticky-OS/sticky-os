@@ -1186,3 +1186,16 @@
 {S_TS_UP, "Połączono jako %s, %s"},
 {S_TS_LOGOUT_ARMED, "Dotknij ponownie, aby wylogować"},
 {S_TS_LOGGING_OUT, "Wylogowywanie..."},
+
+// Climate (climateapp.ino)
+{S_APP_CLIMATE, "Zapis klimatu"},
+{S_CLM_ON, "Zapis co %d min"},
+{S_CLM_OFF, "Zapis zatrzymany"},
+{S_CLM_N, "%ld pomiar|%ld pomiary|%ld pomiarów"},
+{S_CLM_SINCE, "od %e %b, %H:%M"},
+{S_CLM_NEW, "Nowy zapis"},
+{S_CLM_HUMIDITY, "Wilgotność"},
+{S_CLM_LEAVE, "Możesz je już zostawić. Urządzenie śpi i samo budzi się na pomiary, bez WiFi."},
+{S_CLM_ABOUT, "Zapisuje temperaturę i wilgotność tutaj przez wiele dni, w uśpieniu i bez WiFi."},
+{S_CLM_NO_TIME, "Urządzenie nie zna jeszcze godziny. Połącz je raz z WiFi, potem zacznij."},
+{S_CLM_CANT_SAVE, "Nie udało się zapisać ostatniego pomiaru. Czy pamięć jest pełna?"},
