@@ -6,10 +6,10 @@
 
 Sticky OS is a free, open-source ESP32-S3 e-ink firmware for the [Seeed reTerminal Sticky](https://stickyos.org/buy), the 3.97" magnetic
 touch e-paper board. It turns the board into a small app device: a home
-screen of app icons, a status bar, quick settings, and fourteen apps (clock,
+screen of app icons, a status bar, quick settings, and fifteen apps (clock,
 weather, calendar, notes with voice, timer, photos, quote of the day,
 recipes, an e-reader for the books on a
-microSD card, a folder of games and more), made to be read at a glance from
+microSD card, a climate log, a folder of games and more), made to be read at a glance from
 across the room. Settings live on the board and are made from a setup app
 in your browser, over USB or Bluetooth; nothing personal is built into the
 firmware.
@@ -22,7 +22,9 @@ firmware.
 - **Notes and voice notes**: typed or spoken, sorted by AI (your own OpenAI or OpenRouter key)
 - **E-reader**: EPUB, MOBI, AZW3 (without DRM), FB2, PDF (as text) and plain text from a microSD card
 - **E-paper photo frame**: photos in four greys, sent from the browser or read from microSD
+- **Climate log**: the temperature and humidity where the board is, for days, asleep and with no WiFi, as charts and a CSV file; each reading to your own MQTT broker too, if you like
 - **Clock, timer, quote of the day, recipes, and games**: 2048, Solitaire, Mines, Chess, Bimaru and more, and a daily Sudoku, the same puzzle on every board
+- **White on black** (invert screen) from Settings or the OK menu
 - **Eleven languages**; no account and no cloud; updates over WiFi that roll back if they fail
 
 It runs on the reTerminal Sticky (3.97", 800 x 480, ESP32-S3) only, not on
@@ -61,7 +63,7 @@ The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy
 | Books | An e-reader for the books on a microSD card: EPUB, MOBI and AZW3 without DRM, FB2, PDF (as text), plain text and HTML; a library with each book's page (cover, description, chapters, progress), justified serif pages in seven sizes, contents, bookmarks and reading statistics |
 | Bus UK | The next buses at one or two stops in Great Britain, counting down, and the timetable for the rest of today and tomorrow (swipe up): London's live from TfL (no key), elsewhere from NextBuses (a free TransportAPI key). Hidden until a stop is set |
 | QR codes | A Guest WiFi QR code (password kept secret and never shown on screen) and up to six website, link or text QR cards; double-tap for full screen. Hidden until configured |
-| Climate log | A log of the temperature and humidity where the board is, a reading every 5 minutes for days, asleep and with no WiFi (a storage room, a cellar, a greenhouse): two charts of the whole recording, and the readings as a CSV file over USB |
+| Climate log | A log of the temperature and humidity where the board is, a reading every 5 minutes for days, asleep and with no WiFi (a storage room, a cellar, a greenhouse): two charts of the whole recording, and the readings as a CSV file over USB, or each one to your own MQTT broker as well |
 | ClujBus | An optional app (install it from the setup app: *Apps* → *Get more apps*). Cluj-Napoca's buses, trams and trolleybuses from the timetables in the app (no network or key): the departures of your favorite neighborhood for the next 20 minutes, all lines or each end's, or only your favorite lines; every neighborhood, and every line's own page. Romanian too. Live arrivals on the map: [clujbus.live](https://clujbus.live/en/) |
 | Calculator | An optional app (install it from the setup app: *Apps* → *Get more apps*). A pocket calculator with big seven-segment digits: + − × ÷ (× and ÷ first, as on a phone), percent, ± and a back key, the sum shown above the result; OK is =. The decimal comma in every language but English |
 | Recipes | Say or type a dish; the AI writes the recipe (needs an OpenAI or OpenRouter key) |
