@@ -1217,3 +1217,14 @@
 {S_CLM_ABOUT, "Zeichnet Temperatur und Luftfeuchte hier tagelang auf, im Schlaf und ohne WiFi."},
 {S_CLM_NO_TIME, "Das Gerät kennt die Uhrzeit noch nicht. Verbinde es einmal mit dem WiFi, dann starte."},
 {S_CLM_CANT_SAVE, "Die letzte Messung ließ sich nicht speichern. Ist der Speicher voll?"},
+
+// Draw (draw.ino)
+{S_APP_DRAW, "Zeichnen"},
+{S_DRAW_UNDO, "Zurück"},
+{S_DRAW_THIN, "Dünn"},
+{S_DRAW_THICK, "Dick"},
+{S_DRAW_ERASER, "Radierer"},
+{S_DRAW_CLEAR, "Löschen"},
+{S_DRAW_SAVE, "Sichern"},
+{S_DRAW_SAVED, "Zeichnung gesichert"},
+{S_DRAW_FAILED, "Zeichnung nicht gespeichert"},

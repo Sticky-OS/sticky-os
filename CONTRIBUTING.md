@@ -38,7 +38,7 @@ without touching the board:
 
 | Command | Does |
 |---|---|
-| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus UK, 14 QR, 15 ClujBus, 17 Climate log). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
+| `app <n>` | open app n (0 Clock, 1 Weather, 2 Calendar, 3 Notes, 4 Timer, 5 Photos, 6 Claude, 7 Settings, 8 About, 9 Quote, 10 Recipes, 11 Games, 12 Books, 13 Bus UK, 14 QR, 15 ClujBus, 17 Climate log, 18 Draw). The numbers stay put (Settings keeps hidden apps as a bit each); `APP_ORDER` sets the home screen's order |
 | `home`, `quick`, `ok`, `move <n>` | home screen, quick settings, the OK button, UP / DOWN |
 | `tap <x> <y>`, `dtap <x> <y>`, `swipe <x0> <y0> <dx> <dy>` | touch, in the picture's own coordinates; `dtap` a double tap (Photos, Quote and QR: full screen on or off). In Photos, Quote and QR a single tap acts 0.35 s later, once no second one came |
 | `full` | which apps are full screen: `full: photos on/off, quote on/off, qr on/off, on screen yes/no` |
@@ -130,6 +130,7 @@ What each section needs:
 | Tutor | every exercise and lesson, in every language | `firmware/test/tutor7/run.sh` |
 | Bus | the Bus app's stop codes and its TfL and NextBuses parsers | `firmware/test/bus/run.sh` |
 | Climate log | when a reading is due (one in each slot, whatever the sleep timer's error), the clock chip's dates over 2024 to 2099, the charts' scale | `firmware/test/climate/run.sh` |
+| Draw | the nib's path (ends included, kept between the bar and the toolbar), Undo, the eraser and Clear, when the screen may turn | `firmware/test/draw/run.sh` |
 | ClujBus (an app) | Romania's time zone (summer time's boundaries), the 20 minute window (day types, midnight, 24:xx tails, the direction filter, line 21's swap), the lists' order, the generated timetables | `apps/clujbus/test/run.sh` |
 | Calculator (an app) | the sums (× and ÷ first, what shows after an operator, = again, percent, the sign, back), a double's error kept out of results (0.1 + 0.2 − 0.3 = 0), numbers as text (12 digits, E notation, Error), the decimal comma, a million random keys; the app with a stand-in firmware: every key where it's drawn, nothing drawn off the screen or out of the display, OK, saved state | `apps/calc/test/run.sh` |
 | Installed apps | where apps go (the board's quota and the room kept free, the card), the card going in and out, moving, the hidden and stopped lists | `firmware/sticky-os/test/run.sh` |
@@ -177,7 +178,7 @@ before and after. Big buffers and task stacks go in PSRAM, images go in flash
 ## How the code is laid out
 
 - `firmware/sticky-os/sticky-os.ino`: the apps, the home screen, input and drawing.
-- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus UK app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `climatelog.h` the Climate log app's readings as saved, when one is due, the clock chip's dates and the charts' scale and time marks (plain C++, tested on a computer: `firmware/test/climate/run.sh`) and `climateapp.ino` the app, its wakes and its serial commands; `notes.*` notes and
+- `net.*` WiFi, weather (and a day's hours), a bus stop's departures and MQTT; `bus.*` the Bus UK app's stop codes and its TfL and NextBuses parsers (plain C++, tested on a computer: `firmware/test/bus/run.sh`) and `busapp.ino` its screen; `qr.*` the MIT QR encoder (Versions 1–10), WiFi QR payload builder and card parser (plain C++, tested on a computer: `firmware/test/qr/run.sh`) and `qrapp.ino` its screen; `climatelog.h` the Climate log app's readings as saved, when one is due, the clock chip's dates and the charts' scale and time marks (plain C++, tested on a computer: `firmware/test/climate/run.sh`) and `climateapp.ino` the app, its wakes and its serial commands; `drawpad.h` the Draw app's strokes, Undo and Clear (plain C++, tested on a computer: `firmware/test/draw/run.sh`) and `draw.ino` its screen; `notes.*` notes and
   voice, and the network part of a recipe; `recipes.*` the recipe JSON (the
   schema the AI answers in, the defensive parser, the saved ones);
   `quotes.*` ZenQuotes, the built-in quotes and today's cache; `games.h` /

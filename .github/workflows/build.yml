@@ -105,6 +105,8 @@ jobs:
         run: firmware/sticky-os/test/run.sh
       - name: Climate app (when readings are due, the clock chip, the chart's scale)
         run: firmware/test/climate/run.sh
+      - name: Draw app (strokes, Undo, the eraser and Clear)
+        run: firmware/test/draw/run.sh
       - name: Translations
         run: firmware/test/i18n/run.sh
 

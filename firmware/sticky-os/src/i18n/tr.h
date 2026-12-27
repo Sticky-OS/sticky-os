@@ -1197,3 +1197,14 @@
 {S_CLM_ABOUT, "Buradaki sıcaklığı ve nemi günlerce kaydeder, uykudayken ve WiFi olmadan."},
 {S_CLM_NO_TIME, "Cihaz henüz saati bilmiyor. Bir kez WiFi'ye bağlayın, sonra başlatın."},
 {S_CLM_CANT_SAVE, "Son ölçüm kaydedilemedi. Depolama dolu mu?"},
+
+// Draw (draw.ino)
+{S_APP_DRAW, "Çizim"},
+{S_DRAW_UNDO, "Geri al"},
+{S_DRAW_THIN, "İnce"},
+{S_DRAW_THICK, "Kalın"},
+{S_DRAW_ERASER, "Silgi"},
+{S_DRAW_CLEAR, "Temizle"},
+{S_DRAW_SAVE, "Kaydet"},
+{S_DRAW_SAVED, "Çizim kaydedildi"},
+{S_DRAW_FAILED, "Çizim kaydedilemedi"},

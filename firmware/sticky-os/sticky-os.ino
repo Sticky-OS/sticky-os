@@ -128,6 +128,7 @@
 #include "i18n.h"
 #include "calendar.h"
 #include "climatelog.h"
+#include "drawpad.h"
 #include "influx.h"
 #include "json.h"
 #include "lock.h"
@@ -261,10 +262,10 @@ struct TouchSample {
   uint32_t at;   // millis()
 };
 static bool touchOk;
-// Draw (draw.ino): the finger writes, so the sampler keeps every move; and the
-// quarter turns its ink was made in, -1 while it is empty.
+// Draw (draw.ino): the finger writes, so the sampler keeps every move; and its
+// picture's state (drawpad.h).
 static volatile bool touchKeepMoves;
-static int drawRotation = -1;
+static DrawPad drawPad;
 static bool drawBegin();
 static bool drawActive();
 static void drawTick();
@@ -1028,6 +1029,9 @@ static void readSensors() {
 
 // ---------------------------------------------------------------- touch
 
+static const int TOUCH_Q = 256;  // the sampler's queue (below), room for Draw's every move
+static TouchSample *touchQ;      // in PSRAM: its size costs no internal RAM
+
 static bool touchBegin() {
   pinMode(PIN_TOUCH_EN, OUTPUT);
   digitalWrite(PIN_TOUCH_EN, HIGH);
@@ -1036,6 +1040,8 @@ static bool touchBegin() {
   if (!touchBus || !touch.begin(PIN_TOUCH_INT, PIN_TOUCH_RST, NW, NH, touchBus)) return false;
   uint16_t w = 0, h = 0;
   touch.readResolution(w, h);  // the driver falls back to the Sticky's 480 x 800 when the chip reports none
+  touchQ = (TouchSample *)heap_caps_malloc(TOUCH_Q * sizeof *touchQ, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!touchQ) return false;
   Serial.printf("touch: GT911 at 0x%02X, sensor %u x %u\n", touch.address(), w, h);
   return true;
 }
@@ -1050,13 +1056,12 @@ static bool touchBegin() {
 // queued samples as it did on its own reads. Moves are folded: only where a
 // finger went down and where it was last matter to those rules. (Draw keeps
 // them all, touchKeepMoves: they are the line.)
-static const int TOUCH_Q = 256;
-static TouchSample touchQ[TOUCH_Q];
 static int touchQHead, touchQLen;
 static portMUX_TYPE touchQLock = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t touchQDropped;
 
 static void touchQPush(const TouchSample &t) {
+  if (!touchQ) return;  // no touch on this board, or not begun
   portENTER_CRITICAL(&touchQLock);
   int last = (touchQHead + touchQLen - 1) % TOUCH_Q, prev = (touchQHead + touchQLen - 2 + TOUCH_Q) % TOUCH_Q;
   if (!touchKeepMoves && t.count > 0 && touchQLen >= 2 && touchQ[last].count > 0 && touchQ[prev].count > 0) {
@@ -1208,7 +1213,7 @@ static int heldRotation() {
 
 // The rotation the settings ask for now. Automatic keeps the last one while the board lies flat.
 static int wantedRotation() {
-  if (screen == SCREEN_APP && app == APP_DRAW && drawRotation >= 0) return drawRotation;
+  if (screen == SCREEN_APP && app == APP_DRAW && drawPad.rotation >= 0) return drawPad.rotation;
   switch (settings.turn) {
     case TURN_LANDSCAPE: return 0;
     case TURN_LANDSCAPE_FLIPPED: return 2;

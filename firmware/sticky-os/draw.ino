@@ -10,13 +10,8 @@ static const int DRAW_RADIUS[DRAW_PENS] = {2, 5, 16};
 enum { DRAW_B_UNDO, DRAW_B_PEN, DRAW_B_CLEAR, DRAW_B_SAVE, DRAW_BUTTONS };
 static const char *const DRAW_FILE = "/draw.bin";  // on LittleFS: one byte of rotation, then the picture
 
-static GFXcanvas1 *drawInk;  // NW x NH, drawn with the screen's rotation
-static uint8_t *drawBefore;  // the picture before the last stroke or Clear (Undo)
-static uint8_t *drawStart;   // the picture as the stroke under the finger found it
-static int drawStartRotation;
-static bool drawStroking;
-static int drawBeforeRotation = -1;  // drawRotation as it was then
-static bool drawHasBefore, drawUnsaved, drawScreenDirty;
+static GFXcanvas1 *drawInk;  // NW x NH, drawn with the screen's rotation; drawPad holds its bytes
+static bool drawScreenDirty;
 static int drawPen = DRAW_THIN;
 
 // What the finger on the glass is doing.
@@ -46,26 +41,28 @@ static bool drawBegin() {
   File f = LittleFS.exists(DRAW_FILE) ? LittleFS.open(DRAW_FILE, "r") : File();
   if (f && f.size() == DRAW_BYTES + 1) {
     int turn = f.read();
-    if (turn >= 0 && turn < 4 && f.read(c->getBuffer(), DRAW_BYTES) == DRAW_BYTES) drawRotation = turn;
+    if (turn >= 0 && turn < 4 && f.read(c->getBuffer(), DRAW_BYTES) == DRAW_BYTES) drawPad.rotation = turn;
     else c->fillScreen(PAPER);
   }
   if (f) f.close();
-  drawBefore = before;
-  drawStart = start;
+  drawPad.ink = c->getBuffer();
+  drawPad.before = before;
+  drawPad.start = start;
+  drawPad.bytes = DRAW_BYTES;
   drawInk = c;
   return true;
 }
 
 // Onto flash: before a deep sleep, which forgets PSRAM, after Clear, and from drawTick().
 static void drawSync() {
-  if (!drawInk || !drawUnsaved) return;
-  drawUnsaved = false;
-  if (drawRotation < 0) {  // cleared: nothing to bring back
+  if (!drawInk || !drawPad.unsaved) return;
+  drawPad.unsaved = false;
+  if (drawPad.rotation < 0) {  // cleared: nothing to bring back
     LittleFS.remove(DRAW_FILE);
     return;
   }
   File f = LittleFS.open(DRAW_FILE, "w");
-  bool ok = f && f.write((uint8_t)drawRotation) == 1 && f.write(drawInk->getBuffer(), DRAW_BYTES) == DRAW_BYTES;
+  bool ok = f && f.write((uint8_t)drawPad.rotation) == 1 && f.write(drawPad.ink, DRAW_BYTES) == DRAW_BYTES;
   if (f) f.close();
   if (!ok) {
     LittleFS.remove(DRAW_FILE);
@@ -77,7 +74,7 @@ static void drawSync() {
 // also written on leaving Draw, or after half a minute with no finger.
 static void drawTick() {
   bool here = screen == SCREEN_APP && app == APP_DRAW;
-  if (drawUnsaved && drawFinger == DRAW_UP && (!here || millis() - drawSeen > 30000)) drawSync();
+  if (drawPad.unsaved && drawFinger == DRAW_UP && (!here || millis() - drawSeen > 30000)) drawSync();
 }
 
 // Draw is what the finger writes on: nothing is over it.
@@ -108,8 +105,8 @@ static void drawDrawApp() {
     return;
   }
   // Turned since it was drawn: the screen goes back the way the ink is.
-  if (drawRotation >= 0 && drawRotation != rotation) setRotation(drawRotation);
-  memcpy(canvas->getBuffer(), drawInk->getBuffer(), DRAW_BYTES);
+  if (drawPad.rotation >= 0 && drawPad.rotation != rotation) setRotation(drawPad.rotation);
+  memcpy(canvas->getBuffer(), drawPad.ink, DRAW_BYTES);
   drawBar();
   drawToolbar();
 }
@@ -118,45 +115,18 @@ static void drawDrawApp() {
 static void drawSegment(int x0, int y0, int x1, int y1) {
   int r = DRAW_RADIUS[drawPen];
   uint16_t colour = drawPen == DRAW_ERASE ? PAPER : INK;
-  int top = BAR_H + r, bottom = H - DRAW_TOOL_H - r - 1;
   drawInk->setRotation(rotation);  // x, y are the screen's
-  y0 = constrain(y0, top, bottom);
-  y1 = constrain(y1, top, bottom);
-  int steps = max(abs(x1 - x0), abs(y1 - y0)), gap = max(1, r / 3);
-  for (int i = 0; i < steps; i += gap) drawInk->fillCircle(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, r, colour);
-  drawInk->fillCircle(x1, y1, r, colour);
-  drawUnsaved = drawScreenDirty = true;
-}
-
-static void drawKeep() {
-  memcpy(drawBefore, drawInk->getBuffer(), DRAW_BYTES);
-  drawBeforeRotation = drawRotation;
-  drawHasBefore = true;
-}
-
-// The stroke is over: an Undo step, unless it changed nothing (the eraser on bare paper).
-static void drawStrokeDone() {
-  if (!drawStroking) return;
-  drawStroking = false;
-  if (!memcmp(drawStart, drawInk->getBuffer(), DRAW_BYTES)) return;
-  std::swap(drawStart, drawBefore);
-  drawBeforeRotation = drawStartRotation;
-  drawHasBefore = true;
-}
-
-static bool drawBlank() {
-  const uint8_t *p = drawInk->getBuffer();
-  for (size_t i = 0; i < DRAW_BYTES; i++)
-    if (p[i] != 0xFF) return false;
-  return true;
+  drawpadSegment(x0, y0, x1, y1, r, BAR_H + r, H - DRAW_TOOL_H - r - 1,
+                 [r, colour](int x, int y) { drawInk->fillCircle(x, y, r, colour); });
+  drawPad.unsaved = drawScreenDirty = true;
 }
 
 // The drawing alone, without the bar or the toolbar, as a PNG on the card.
 static void drawExport() {
-  if (drawBlank()) return;  // nothing to save
+  if (drawPad.blank()) return;  // nothing to save
   if (!cardMount()) return shotSay(T(S_SHOT_NO_CARD), "");
   std::vector<uint8_t> png;
-  bool ok = shotPngMono(drawInk->getBuffer(), NW, NH, drawRotation < 0 ? rotation : drawRotation, png);
+  bool ok = shotPngMono(drawPad.ink, NW, NH, drawPad.rotation < 0 ? rotation : drawPad.rotation, png);
   String name;
   if (!ok || !cardSavePng("drawings", png, name)) {
     return shotSay(T(S_DRAW_FAILED), "");
@@ -168,25 +138,12 @@ static void drawExport() {
 static void drawButton(int b) {
   beep(2600, 30);
   switch (b) {
-    case DRAW_B_UNDO: {  // again puts it back
-      if (!drawHasBefore) return;
-      uint8_t *ink = drawInk->getBuffer();
-      for (size_t i = 0; i < DRAW_BYTES; i++) std::swap(ink[i], drawBefore[i]);
-      std::swap(drawRotation, drawBeforeRotation);
-      drawUnsaved = true;
+    case DRAW_B_UNDO:
+      if (!drawPad.undo()) return;
       break;
-    }
     case DRAW_B_PEN: drawPen = (drawPen + 1) % DRAW_PENS; break;
     case DRAW_B_CLEAR:
-      if (drawBlank()) {  // empty already: clean the ghosts, keep what Undo has
-        drawRotation = -1;
-        return render(true);
-      }
-      drawKeep();
-      drawInk->fillScreen(PAPER);
-      drawRotation = -1;
-      drawUnsaved = true;
-      drawSync();  // now: a restart mustn't bring back what was cleared
+      if (drawPad.clear()) drawSync();  // now: a restart mustn't bring back what was cleared
       return render(true);  // a full refresh: no ghosts of what was there
     case DRAW_B_SAVE: return drawExport();
   }
@@ -197,8 +154,7 @@ static void drawLift() {
   int was = drawFinger;
   drawFinger = DRAW_UP;
   int dy = drawY - drawY0;
-  drawStrokeDone();
-  if (was == DRAW_STROKE && drawPen == DRAW_ERASE && drawBlank()) drawRotation = -1;
+  drawPad.end(drawPen == DRAW_ERASE);
   if (was == DRAW_BAR) {  // as everywhere: pull down for quick settings, tap for home
     if (dy > 70) openQuick();
     else if (abs(drawX - drawX0) < 40 && abs(dy) < 40) goHome();
@@ -236,7 +192,7 @@ static void drawTouch() {
         continue;
       }
       if (down) {
-        drawStrokeDone();  // if its lift was missed
+        drawPad.end(drawPen == DRAW_ERASE);  // if its lift was missed
         drawPressAt = ts.at;
         touchDowns++;
       }
@@ -247,12 +203,7 @@ static void drawTouch() {
       else if (tool) drawFinger = DRAW_TOOL;
       else {
         drawFinger = DRAW_STROKE;
-        if (down) {
-          memcpy(drawStart, drawInk->getBuffer(), DRAW_BYTES);
-          drawStartRotation = drawRotation;
-          drawStroking = true;
-          if (drawPen != DRAW_ERASE && drawRotation < 0) drawRotation = rotation;
-        }
+        if (down) drawPad.begin(drawPen == DRAW_ERASE, rotation);
         drawSegment(x, y, x, y);
       }
       continue;
@@ -276,7 +227,7 @@ static void drawLeave() {
   if (drawFinger != DRAW_UP) {
     drawFinger = DRAW_UP;
     drawSwallow = true;
-    drawStrokeDone();
+    drawPad.end(drawPen == DRAW_ERASE);
   }
   if (!drawSwallow) return;
   TouchSample ts;

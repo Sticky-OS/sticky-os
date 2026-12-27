@@ -12,6 +12,9 @@ APIs only (spi_master, i2c_master), which arduino-esp32 3.x ships.
 
 Changed here since (CONTRIBUTING.md says how a change gets in):
 
+- the GT911 driver reads each touch point's track id from that point's own bytes (8 bytes a
+  point from 0x814F: id, x, y, size), as Linux's `goodix.c` does, so a second finger can be
+  told from the first. Draw needs it; every app's touch goes through it.
 - from Seeed's https://github.com/Seeed-Projects/sticky-esp-idf-peripherals
   (commit 2c43a26), `seeed_epaper_panel_set_external_temperature()` (and `_clear_`): the
   SSD2677 picks its waveforms for the board's SHT40 reading instead of its own sensor.

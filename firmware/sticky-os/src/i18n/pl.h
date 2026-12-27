@@ -1199,3 +1199,14 @@
 {S_CLM_ABOUT, "Zapisuje temperaturę i wilgotność tutaj przez wiele dni, w uśpieniu i bez WiFi."},
 {S_CLM_NO_TIME, "Urządzenie nie zna jeszcze godziny. Połącz je raz z WiFi, potem zacznij."},
 {S_CLM_CANT_SAVE, "Nie udało się zapisać ostatniego pomiaru. Czy pamięć jest pełna?"},
+
+// Draw (draw.ino)
+{S_APP_DRAW, "Rysunek"},
+{S_DRAW_UNDO, "Cofnij"},
+{S_DRAW_THIN, "Cienki"},
+{S_DRAW_THICK, "Gruby"},
+{S_DRAW_ERASER, "Gumka"},
+{S_DRAW_CLEAR, "Wyczyść"},
+{S_DRAW_SAVE, "Zapisz"},
+{S_DRAW_SAVED, "Rysunek zapisany"},
+{S_DRAW_FAILED, "Nie udało się zapisać rysunku"},
