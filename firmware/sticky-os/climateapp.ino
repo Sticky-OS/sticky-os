@@ -174,8 +174,14 @@ static void climateStop() {
   Serial.println("climate: stopped");
 }
 
+// The made-up days gone: the log's own again, read afresh (no recording has this start).
+static void climateDemoOff() {
+  if (clDemo) clDemo = false, clDataOf = UINT32_MAX;
+}
+
 // Opened from the home screen it records; but a recording that was stopped stays up, to look at.
 static void climateOpen(bool fromHome) {
+  climateDemoOff();
   clNoTime = false;
   if (fromHome && !clOn && !LittleFS.exists(climatePath(clStart))) climateStart();
 }
@@ -305,17 +311,19 @@ static void drawClimate() {
   // The reading now, large, and the button.
   clBtnW = TALL ? W - 48 : 220, clBtnH = 50;
   clBtnX = W - 24 - clBtnW, clBtnY = TALL ? H - 70 : BODY_Y + 12;
-  pillButton(clBtnX, clBtnY, clBtnW, clBtnH, T(clOn ? S_TIMER_STOP : S_CLM_NEW), !clOn, &FreeSansBold12pt7b);
+  pillButton(clBtnX, clBtnY, clBtnW, clBtnH, T(clOn || clDemo ? S_TIMER_STOP : S_CLM_NEW), !clOn && !clDemo, &FreeSansBold12pt7b);
   int y = BODY_Y + 46;
-  if (now.climate) {
-    int x = tempText(24, y, &FreeSansBold24pt7b, shownTemp(now.tempC), 1, tempUnit());
+  if (now.climate || clDemo) {  // the demo's: its last reading
+    float tc = clDemo ? clData[clN - 1].temp / 100.0f : now.tempC, rh = clDemo ? clData[clN - 1].hum / 100.0f : now.humidity;
+    int x = tempText(24, y, &FreeSansBold24pt7b, shownTemp(tc), 1, tempUnit());
     char hum[12];
-    snprintf(hum, sizeof hum, "%.0f%%", now.humidity);
+    snprintf(hum, sizeof hum, "%.0f%%", rh);
     text(x + 36, y, &FreeSansBold24pt7b, hum);
   }
   // Is it recording, how much there is.
   char line[96], since[48];
-  if (clOn) snprintf(line, sizeof line, clEvery % 60 ? "%s (%lu s)" : "%s", TF(S_CLM_ON, (int)(clEvery / 60)).c_str(), (unsigned long)clEvery);
+  if (clDemo) snprintf(line, sizeof line, "%s", TF(S_CLM_ON, 5).c_str());
+  else if (clOn) snprintf(line, sizeof line, clEvery % 60 ? "%s (%lu s)" : "%s", TF(S_CLM_ON, (int)(clEvery / 60)).c_str(), (unsigned long)clEvery);
   else snprintf(line, sizeof line, "%s", T(S_CLM_OFF));
   text(24, y + 40, &FreeSansBold12pt7b, line);
   if (clN) {
@@ -340,6 +348,7 @@ static void drawClimate() {
 static void climateTap(int x, int y) {
   if (x < clBtnX || x > clBtnX + clBtnW || y < clBtnY - 8 || y > clBtnY + clBtnH + 8) return;
   beep(2600, 25);
+  climateDemoOff();
   if (clOn) climateStop();
   else climateStart();
   render(true);
@@ -365,7 +374,8 @@ static void climateIcon(int cx, int cy, int s, int t) {  // a thermometer, with 
 //   climate list            every recording: its start, how many readings
 //   climate dump [start]    one as CSV (the newest)
 //   climate rm <start>      one deleted
-//   climate demo            five made-up days on the screen, to look at the charts (nothing is saved)
+//   climate demo [off]      five made-up days on the screen, to look at the charts (nothing is saved);
+//                           they stay until the app is opened again, its button tapped, or "demo off"
 static void climateCommand(String rest) {
   rest.trim();
   if (rest.startsWith("start")) {
@@ -397,8 +407,11 @@ static void climateCommand(String rest) {
                     !!(r.mv & CLIMATE_USB), !!(r.mv & CLIMATE_AWAKE));
     }
     Serial.println("CLIMATE END");
+  } else if (rest == "demo off") {
+    climateDemoOff();
+    if (screen == SCREEN_APP && app == APP_CLIMATE) render(true);
   } else if (rest == "demo") {
-    climateLoad();
+    if (!clData) clData = (ClimateRec *)heap_caps_malloc(CLIMATE_KEEP * sizeof(ClimateRec), MALLOC_CAP_SPIRAM);
     if (!clData) return;
     clDemo = true, clN = clTotal = 1440;
     for (uint32_t k = 0; k < clN; k++) {
@@ -408,7 +421,6 @@ static void climateCommand(String rest) {
     }
     screen = SCREEN_APP, app = APP_CLIMATE;
     render(true);
-    clDemo = false, clDataOf = 0;
   } else if (rest.startsWith("rm ")) {
     uint32_t start = strtoul(rest.c_str() + 3, nullptr, 10);
     if (clOn && start == clStart) Serial.println("climate: it's recording, stop it first");

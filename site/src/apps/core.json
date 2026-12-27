@@ -152,6 +152,18 @@
       "guide": "blog/guest-wifi-qr-code-e-paper-airbnb-reterminal-sticky/"
     },
     {
+      "id": "climate",
+      "name": "Climate log",
+      "kind": "core",
+      "category": "home",
+      "summary": "Temperature and humidity every 5 minutes for days, asleep and with no WiFi: two charts, a CSV file, or each reading to your own MQTT broker.",
+      "tags": ["climate", "temperature", "humidity", "logger", "greenhouse", "cellar", "mqtt"],
+      "needs": ["Offline"],
+      "shot": "shots/climate-log.png",
+      "w": 800,
+      "h": 480
+    },
+    {
       "id": "bus",
       "name": "Bus UK",
       "kind": "core",
