@@ -6894,6 +6894,7 @@ static void shotTake(bool four) {
     if (invertMask) for (size_t i = 0; i < n; i++) px[i] ^= 0xFF;
   }
   String name;
+  if (!ok) Serial.println("shot: couldn't make the PNG");
   if (!ok || !cardSavePng("screenshots", png, name)) {
     return shotSay(T(S_SHOT_FAILED), "");
   }

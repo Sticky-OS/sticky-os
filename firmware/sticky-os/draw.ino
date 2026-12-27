@@ -9,10 +9,13 @@ enum { DRAW_THIN, DRAW_THICK, DRAW_ERASE, DRAW_PENS };
 static const int DRAW_RADIUS[DRAW_PENS] = {2, 5, 16};
 enum { DRAW_B_UNDO, DRAW_B_PEN, DRAW_B_CLEAR, DRAW_B_SAVE, DRAW_BUTTONS };
 static const char *const DRAW_FILE = "/draw.bin";  // on LittleFS: one byte of rotation, then the picture
+static const char *const DRAW_TMP = "/draw.tmp";   // the next one, until it is whole
 
 static GFXcanvas1 *drawInk;  // NW x NH, drawn with the screen's rotation; drawPad holds its bytes
 static bool drawScreenDirty;
 static int drawPen = DRAW_THIN;
+static bool drawFailed;      // the last write to flash didn't work: it is tried again
+static uint32_t drawFailAt;  // when, so that isn't on every pass of loop()
 
 // What the finger on the glass is doing.
 enum { DRAW_UP, DRAW_STROKE, DRAW_BAR, DRAW_TOOL, DRAW_IGNORE };
@@ -53,28 +56,41 @@ static bool drawBegin() {
   return true;
 }
 
-// Onto flash: before a deep sleep, which forgets PSRAM, after Clear, and from drawTick().
+// Onto flash: before a deep sleep, which forgets PSRAM, after Clear, and from
+// drawTick(). The copy there is replaced only by a whole new one.
 static void drawSync() {
   if (!drawInk || !drawPad.unsaved) return;
-  drawPad.unsaved = false;
   if (drawPad.rotation < 0) {  // cleared: nothing to bring back
     LittleFS.remove(DRAW_FILE);
+    drawPad.unsaved = drawFailed = false;
     return;
   }
-  File f = LittleFS.open(DRAW_FILE, "w");
+  File f = LittleFS.open(DRAW_TMP, "w");
   bool ok = f && f.write((uint8_t)drawPad.rotation) == 1 && f.write(drawPad.ink, DRAW_BYTES) == DRAW_BYTES;
   if (f) f.close();
-  if (!ok) {
-    LittleFS.remove(DRAW_FILE);
-    Serial.println("draw: couldn't keep the drawing on flash");
+  if (ok) {  // close() says nothing: look at what got there
+    File w = LittleFS.open(DRAW_TMP, "r");
+    ok = w && w.size() == DRAW_BYTES + 1;
+    if (w) w.close();
   }
+  if (ok && LittleFS.rename(DRAW_TMP, DRAW_FILE)) {
+    drawPad.unsaved = drawFailed = false;
+    return;
+  }
+  LittleFS.remove(DRAW_TMP);
+  Serial.println("draw: couldn't keep the drawing on flash");
+  if (!drawFailed) shotSay(T(S_DRAW_FAILED), "");  // said once, not at every try
+  drawFailed = true;
+  drawFailAt = millis();
 }
 
 // From loop(): a restart (an update, a reset) doesn't pass through a sleep, so
 // also written on leaving Draw, or after half a minute with no finger.
 static void drawTick() {
   bool here = screen == SCREEN_APP && app == APP_DRAW;
-  if (drawPad.unsaved && drawFinger == DRAW_UP && (!here || millis() - drawSeen > 30000)) drawSync();
+  if (drawPad.unsaved && drawFinger == DRAW_UP && (!here || millis() - drawSeen > 30000) &&
+      (!drawFailed || millis() - drawFailAt > 60000))
+    drawSync();
 }
 
 // Draw is what the finger writes on: nothing is over it.

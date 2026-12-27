@@ -1227,4 +1227,4 @@
 {S_DRAW_CLEAR, "Löschen"},
 {S_DRAW_SAVE, "Sichern"},
 {S_DRAW_SAVED, "Zeichnung gesichert"},
-{S_DRAW_FAILED, "Zeichnung nicht gespeichert"},
+{S_DRAW_FAILED, "Zeichnung nicht gesichert"},

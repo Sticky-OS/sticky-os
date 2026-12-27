@@ -6,10 +6,10 @@
 
 Sticky OS is a free, open-source ESP32-S3 e-ink firmware for the [Seeed reTerminal Sticky](https://stickyos.org/buy), the 3.97" magnetic
 touch e-paper board. It turns the board into a small app device: a home
-screen of app icons, a status bar, quick settings, and fifteen apps (clock,
+screen of app icons, a status bar, quick settings, and sixteen apps (clock,
 weather, calendar, notes with voice, timer, photos, quote of the day,
 recipes, an e-reader for the books on a
-microSD card, a climate log, a folder of games and more), made to be read at a glance from
+microSD card, a climate log, a drawing pad, a folder of games and more), made to be read at a glance from
 across the room. Settings live on the board and are made from a setup app
 in your browser, over USB or Bluetooth; nothing personal is built into the
 firmware.
