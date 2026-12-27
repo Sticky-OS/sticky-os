@@ -6,10 +6,10 @@
 
 Sticky OS is a free, open-source ESP32-S3 e-ink firmware for the [Seeed reTerminal Sticky](https://stickyos.org/buy), the 3.97" magnetic
 touch e-paper board. It turns the board into a small app device: a home
-screen of app icons, a status bar, quick settings, and fifteen apps (clock,
+screen of app icons, a status bar, quick settings, and sixteen apps (clock,
 weather, calendar, notes with voice, timer, photos, quote of the day,
 recipes, an e-reader for the books on a
-microSD card, a climate log, a folder of games and more), made to be read at a glance from
+microSD card, a climate log, a drawing pad, a folder of games and more), made to be read at a glance from
 across the room. Settings live on the board and are made from a setup app
 in your browser, over USB or Bluetooth; nothing personal is built into the
 firmware.
@@ -57,6 +57,7 @@ The board itself: **[reTerminal Sticky at Seeed Studio](https://stickyos.org/buy
 | Weather | Now and five days, and any day's hours (Open-Meteo, no key needed) |
 | Calendar | What's on now and next, the week, the agenda (your Google, iCloud or Outlook calendar's iCal link; or your InfluxDB) |
 | Notes | Tasks and notes, typed or spoken; the AI sorts them (needs an OpenAI or OpenRouter key) |
+| Draw | Quick scribbles with a finger: two pens, an eraser, undo; kept through sleep, saved as a PNG to a microSD card |
 | Timer | A countdown that rings even with sounds off |
 | Photos | Photos sent from the setup app, and JPEGs from a microSD card; double-tap for full screen |
 | Quote | Quote of the Day from ZenQuotes, or the board's own list offline; double-tap for full screen |

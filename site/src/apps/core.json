@@ -164,6 +164,19 @@
       "h": 480
     },
     {
+      "id": "draw",
+      "name": "Draw",
+      "kind": "core",
+      "category": "home",
+      "summary": "Quick scribbles with a finger: a thin pen, a thick one and an eraser, Undo, and Save as a PNG to a microSD card.",
+      "tags": ["draw", "drawing", "sketch", "scribble", "handwriting", "microsd"],
+      "needs": ["Offline", "microSD optional"],
+      "shot": "shots/draw.png",
+      "w": 800,
+      "h": 480,
+      "tour": "tour/#draw"
+    },
+    {
       "id": "bus",
       "name": "Bus UK",
       "kind": "core",

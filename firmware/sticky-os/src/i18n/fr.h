@@ -1199,3 +1199,14 @@
 {S_CLM_ABOUT, "Enregistre la température et l'humidité ici pendant des jours, en veille et sans WiFi."},
 {S_CLM_NO_TIME, "L'appareil ne connaît pas encore l'heure. Connectez-le une fois au WiFi, puis lancez."},
 {S_CLM_CANT_SAVE, "Impossible d'enregistrer la dernière mesure. La mémoire est-elle pleine?"},
+
+// Draw (draw.ino)
+{S_APP_DRAW, "Dessin"},
+{S_DRAW_UNDO, "Annuler"},
+{S_DRAW_THIN, "Fin"},
+{S_DRAW_THICK, "Épais"},
+{S_DRAW_ERASER, "Gomme"},
+{S_DRAW_CLEAR, "Effacer"},
+{S_DRAW_SAVE, "Garder"},
+{S_DRAW_SAVED, "Dessin enregistré"},
+{S_DRAW_FAILED, "Impossible d'enregistrer le dessin"},

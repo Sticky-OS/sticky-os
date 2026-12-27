@@ -1257,3 +1257,14 @@
 {S_CLM_ABOUT, "Înregistrează temperatura și umiditatea de aici zile la rând, în somn și fără WiFi."},
 {S_CLM_NO_TIME, "Dispozitivul nu știe încă ora. Conectați-l o dată la WiFi, apoi porniți."},
 {S_CLM_CANT_SAVE, "Ultima măsurătoare nu a putut fi salvată. Memoria e plină?"},
+
+// Draw (draw.ino)
+{S_APP_DRAW, "Desen"},
+{S_DRAW_UNDO, "Anulează"},
+{S_DRAW_THIN, "Subțire"},
+{S_DRAW_THICK, "Gros"},
+{S_DRAW_ERASER, "Radieră"},
+{S_DRAW_CLEAR, "Șterge"},
+{S_DRAW_SAVE, "Salvează"},
+{S_DRAW_SAVED, "Desen salvat"},
+{S_DRAW_FAILED, "Desenul nu a putut fi salvat"},
