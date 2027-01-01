@@ -1886,8 +1886,8 @@ static void drawClaude() {
   if (TALL) text(40, BODY_Y + 92, updFont, upd.c_str());
   else textRight(W - 40, BODY_Y + 54, updFont, upd.c_str());
   // The plan's limits: the 5-hour session, when it's published, then the
-  // week, everything together and Fable on its own.
-  bool session = claude.sessionPct >= 0, compact = session && !TALL;
+  // week, everything together and, when the plan has a cap for it, Fable on its own.
+  bool session = claude.sessionPct >= 0, fable = claude.fablePct >= 0, compact = session && fable && !TALL;
   int y = BODY_Y + (TALL ? 180 : compact ? 114 : 132), gap = TALL ? 200 : compact ? 108 : 160;
   if (session) {
     // A reset that has passed is the last session's: the next one starts when Claude is used again.
@@ -1896,7 +1896,7 @@ static void drawClaude() {
     y += gap;
   }
   usageRow(y, T(S_CLAUDE_WEEK_ALL), claude.weekPct, claude.weekReset, T(S_CLAUDE_RESETS), compact);
-  usageRow(y + gap, T(S_CLAUDE_WEEK_FABLE), claude.fablePct, claude.fableReset, T(S_CLAUDE_RESETS), compact);
+  if (fable) usageRow(y + gap, T(S_CLAUDE_WEEK_FABLE), claude.fablePct, claude.fableReset, T(S_CLAUDE_RESETS), compact);
   if (stale && claudeError.length()) {  // why it isn't updating
     textCentre(W / 2, H - 14, &FreeSansBold12pt7b, fitted(&FreeSansBold12pt7b, claudeError, W - 40).c_str());
   } else if (claude.ageSeconds > 1800) {  // the publisher has stopped getting fresh numbers
